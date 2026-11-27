@@ -1,45 +1,65 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 export type House = 'red' | 'blue' | 'green' | 'purple' | 'none';
 
 interface ThemeContextType {
   house: House;
-  setHouse: (house: House) => void;
+  setHouse: (house: House | string) => void;
   isDarkMode: boolean;
   toggleDarkMode: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+function normalizeHouse(value: unknown): House {
+  if (typeof value !== 'string') return 'none';
+  const lower = value.trim().toLowerCase();
+  if (lower === 'red' || lower === 'blue' || lower === 'green' || lower === 'purple') {
+    return lower;
+  }
+  return 'none';
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [house, setHouse] = useState<House>('none');
-  
-  // Check local storage or system preference on mount
+  const [house, setHouseState] = useState<House>('none');
+
+  const setHouse = useCallback((nextHouse: House | string) => {
+    setHouseState(normalizeHouse(nextHouse));
+  }, []);
+
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
     const stored = localStorage.getItem('theme-mode');
     if (stored) return stored === 'dark';
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   });
 
-  const toggleDarkMode = () => {
+  const toggleDarkMode = useCallback(() => {
     setIsDarkMode(prev => {
       const next = !prev;
       localStorage.setItem('theme-mode', next ? 'dark' : 'light');
       return next;
     });
-  };
+  }, []);
 
   useEffect(() => {
-    // Remove all theme classes
-    document.body.classList.remove('theme-red', 'theme-blue', 'theme-green', 'theme-purple');
-    
-    // Add the current house theme if it exists
-    if (house !== 'none') {
-      document.body.classList.add(`theme-${house}`);
-    } else {
-      // Default fallback for development/public landing page
-      document.body.classList.add('theme-red');
+    const normalized = normalizeHouse(house);
+    document.body.classList.remove(
+      'theme-red',
+      'theme-blue',
+      'theme-green',
+      'theme-purple',
+      'theme-RED',
+      'theme-BLUE',
+      'theme-GREEN',
+      'theme-PURPLE'
+    );
+
+    if (normalized !== 'none') {
+      document.body.classList.add(`theme-${normalized}`);
     }
+
+    document.documentElement.dataset.house = normalized;
   }, [house]);
 
   useEffect(() => {

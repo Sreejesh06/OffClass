@@ -1,47 +1,58 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, Check, Trash2, X } from "lucide-react";
+import { Bell, Trash2, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
+import { cn } from "@/lib/utils";
 
-export function NotificationBell() {
+interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export function NotificationBell({ className }: { className?: string }) {
   const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
+  const prefersReducedMotion = useReducedMotion();
 
-  const { data: notifications = [] } = useQuery({
-    queryKey: ['notifications'],
+  const { data: notifications = [] } = useQuery<NotificationItem[]>({
+    queryKey: ["notifications"],
     queryFn: async () => {
-      const res = await api.get('/notifications');
+      const res = await api.get("/notifications");
       return res.data.notifications || [];
     },
     enabled: !!user,
-    refetchInterval: 30000 // poll every 30s
+    refetchInterval: 30000,
   });
 
   const markAsReadMutation = useMutation({
-    mutationFn: async () => api.put('/notifications/read'),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    mutationFn: async () => api.put("/notifications/read"),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
   });
 
   const deleteOneMutation = useMutation({
     mutationFn: async (id: string) => api.delete(`/notifications/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
   });
 
   const deleteAllMutation = useMutation({
-    mutationFn: async () => api.delete('/notifications'),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    mutationFn: async () => api.delete("/notifications"),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
   });
 
-  const unreadCount = notifications.filter((n: any) => !n.isRead).length;
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   useEffect(() => {
     if (isOpen && unreadCount > 0) {
       markAsReadMutation.mutate();
     }
-  }, [isOpen]);
+  }, [isOpen, unreadCount]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -49,72 +60,138 @@ export function NotificationBell() {
         setIsOpen(false);
       }
     }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, []);
 
   if (!user) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 z-50">
-      <div className="relative" ref={dropdownRef}>
-        <button
-          onClick={() => setIsOpen(!isOpen)}
-          className="bg-foreground text-background p-4 rounded-full shadow-2xl hover:scale-105 transition-transform relative"
-        >
-          <Bell className="w-6 h-6" />
-          {unreadCount > 0 && (
-            <span className="absolute top-0 right-0 -mt-1 -mr-1 bg-red-500 text-white text-xs font-bold w-5 h-5 flex items-center justify-center rounded-full animate-pulse">
-              {unreadCount}
-            </span>
-          )}
-        </button>
+    <div className={cn("relative", className)} ref={dropdownRef}>
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
+        className="relative inline-flex size-8 xl:size-9 items-center justify-center rounded-full border border-border bg-card/95 backdrop-blur-md text-foreground transition-[transform,scale,background-color,color,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:border-foreground/20 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:border-primary"
+      >
+        <Bell className="size-4" />
+        {unreadCount > 0 && (
+          <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground tabular-nums ring-2 ring-background">
+            {unreadCount > 99 ? "99+" : unreadCount}
+          </span>
+        )}
+      </button>
 
+      <AnimatePresence>
         {isOpen && (
-          <div className="absolute bottom-full right-0 mb-4 w-80 bg-background border-2 border-border rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[28rem]">
-            <div className="flex items-center justify-between p-4 border-b border-border bg-muted/30">
-              <h3 className="font-bold text-foreground">Notifications</h3>
-              <div className="flex gap-2">
+          <motion.div
+            role="dialog"
+            aria-label="Notifications panel"
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+            className="absolute top-full right-0 z-50 mt-2.5 flex max-h-[26rem] w-[19.5rem] sm:w-[22rem] origin-top-right flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-lg"
+          >
+            <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <h3 className="font-sans text-sm font-semibold tracking-tight text-foreground">
+                  Notifications
+                </h3>
+                <span className="rounded-full bg-secondary px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+                  {notifications.length}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
                 {notifications.length > 0 && (
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => deleteAllMutation.mutate()}
-                    className="text-xs font-bold text-muted-foreground hover:text-red-500 transition-colors flex items-center gap-1"
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-destructive/10 hover-fine:hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
                   >
-                    <Trash2 className="w-3 h-3" /> Clear All
+                    <Trash2 className="size-3" />
+                    Clear all
                   </button>
                 )}
-                <button onClick={() => setIsOpen(false)} className="text-muted-foreground hover:text-foreground">
-                  <X className="w-4 h-4" />
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Close notifications"
+                  className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                >
+                  <X className="size-3.5" />
                 </button>
               </div>
             </div>
-            
-            <div className="overflow-y-auto flex-1">
+
+            <div className="flex-1 overflow-y-auto divide-y divide-border">
               {notifications.length === 0 ? (
-                <div className="p-8 text-center text-muted-foreground font-bold">
-                  No notifications yet!
+                <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-10 text-center">
+                  <p className="text-sm font-medium text-foreground">All caught up</p>
+                  <p className="text-xs text-muted-foreground">
+                    Points approvals, perk updates, and house notices appear here.
+                  </p>
                 </div>
               ) : (
-                notifications.map((n: any) => (
-                  <div key={n.id} className={`p-4 border-b border-border last:border-0 relative group ${!n.isRead ? 'bg-blue-500/5' : ''}`}>
-                    <button 
+                notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className={cn(
+                      "group relative px-4 py-3.5 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-muted/40",
+                      !n.isRead && "bg-primary/[0.05]"
+                    )}
+                  >
+                    <button
+                      type="button"
                       onClick={() => deleteOneMutation.mutate(n.id)}
-                      className="absolute top-4 right-4 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-red-500 transition-all"
+                      aria-label={`Dismiss notification: ${n.title}`}
+                      className="absolute top-3 right-3 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground opacity-70 sm:opacity-0 transition-[opacity,color,background-color] duration-150 ease-[var(--ease-out)] hover-fine:group-hover:opacity-100 hover-fine:hover:bg-destructive/10 hover-fine:hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="size-3.5" />
                     </button>
-                    <h4 className="font-bold text-foreground text-sm pr-6">{n.title}</h4>
-                    <p className="text-sm text-muted-foreground mt-1 leading-relaxed">{n.message}</p>
-                    <div className="text-[10px] text-muted-foreground mt-2 font-bold uppercase tracking-wider">
-                      {new Date(n.createdAt).toLocaleDateString()} {new Date(n.createdAt).toLocaleTimeString()}
+
+                    <div className="flex items-center gap-2 pr-7">
+                      {!n.isRead && (
+                        <span
+                          className="size-1.5 shrink-0 rounded-full bg-primary"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <h4 className="text-sm font-semibold text-foreground leading-snug">
+                        {n.title}
+                      </h4>
+                    </div>
+
+                    <p className="mt-1 text-xs text-muted-foreground leading-relaxed pr-4">
+                      {n.message}
+                    </p>
+
+                    <div className="mt-2 font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground tabular-nums">
+                      {new Date(n.createdAt).toLocaleDateString()}{" "}
+                      {new Date(n.createdAt).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
                     </div>
                   </div>
                 ))
               )}
             </div>
-          </div>
+          </motion.div>
         )}
-      </div>
+      </AnimatePresence>
     </div>
   );
 }

@@ -1,226 +1,410 @@
-import { useState, useEffect } from "react"
-import { Link, useLocation } from "react-router-dom"
-import { Shield, User, Trophy, Gift, Flag, ShieldCheck, List, X, Compass, Moon, Sun, Star, Buildings } from "@phosphor-icons/react"
-import { cn } from "@/lib/utils"
-import { motion, AnimatePresence } from "framer-motion"
-import { useAuth } from "@/contexts/AuthContext"
-import { useTheme } from "@/components/ThemeProvider"
+import { useState, useEffect, type HTMLAttributes } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { ArrowUpRight, LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { cn } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/components/ThemeProvider";
+import { NotificationBell } from "@/components/NotificationBell";
 
-// Helper component for navigation links
-const NavLink = ({ href, icon: Icon, label, isActive }: { href: string; icon: any; label: string; isActive?: boolean }) => (
-  <Link 
-    to={href} 
-    className={cn(
-      "group flex items-center gap-1.5 text-sm font-medium transition-colors whitespace-nowrap",
-      isActive ? "text-foreground font-semibold" : "text-foreground/70 hover:text-foreground dark:hover:text-white"
-    )}
-  >
-    <Icon className={cn("w-5 h-5 transition-opacity", isActive ? "opacity-100" : "opacity-70 group-hover:opacity-100")} weight={isActive ? "fill" : "regular"} />
-    <span>{label}</span>
-  </Link>
-)
+interface NavItem {
+  label: string;
+  href: string;
+}
 
-export function NotchNavbar({ className, ...props }: React.HTMLAttributes<HTMLElement>) {
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
-  const { user, logout } = useAuth()
-  const location = useLocation()
-  const { house, isDarkMode, toggleDarkMode } = useTheme()
+function isRouteActive(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
-  // Navigation items configuration
-  const publicItems = [
-    { label: "Home", href: "/", icon: Shield },
-    { label: "Houses", href: "/houses", icon: Buildings },
-    { label: "Leaderboard", href: "/leaderboard", icon: Trophy },
-    { label: "Spotlight", href: "/hall-of-fame", icon: Star }
+function StudioNavPill({
+  href,
+  label,
+  isActive,
+}: {
+  href: string;
+  label: string;
+  isActive: boolean;
+}) {
+  return (
+    <Link
+      to={href}
+      aria-current={isActive ? "page" : undefined}
+      className={cn(
+        "group relative inline-flex items-center gap-1.5 rounded-full border bg-card/95 backdrop-blur-md px-2.5 xl:px-4 py-1.5 xl:py-2 text-xs xl:text-sm font-medium whitespace-nowrap transition-[transform,scale,background-color,color,border-color,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:border-primary",
+        isActive
+          ? "border-[#FF5400]/45 text-foreground shadow-2xs"
+          : "border-border text-foreground/80 hover-fine:hover:border-foreground/20 hover-fine:hover:text-foreground"
+      )}
+    >
+      {isActive && (
+        <span
+          className="size-1.5 shrink-0 rounded-full bg-[#FF5400]"
+          aria-hidden="true"
+        />
+      )}
+      <span className="relative pb-0.5">
+        {label}
+        {/* Two26 signature playful squiggle underline */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 64 6"
+          fill="none"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute -bottom-0.5 left-0 h-[4px] w-full text-[#FF5400]"
+        >
+          <path
+            d="M1 3.5C9 1 17 5.5 25 3C33 0.5 41 5.5 49 3C55 1.2 59.5 4.2 63 2.8"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            pathLength={1}
+            className={cn(
+              "transition-[stroke-dashoffset,opacity] duration-200 ease-[var(--ease-out)]",
+              isActive
+                ? "opacity-100 [stroke-dasharray:1] [stroke-dashoffset:0]"
+                : "opacity-0 [stroke-dasharray:1] [stroke-dashoffset:1] hover-fine:group-hover:opacity-100 hover-fine:group-hover:[stroke-dashoffset:0]"
+            )}
+          />
+        </svg>
+      </span>
+    </Link>
+  );
+}
+
+export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>) {
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { user, logout } = useAuth();
+  const location = useLocation();
+  const { house, isDarkMode, toggleDarkMode } = useTheme();
+  const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setIsMobileMenuOpen(false);
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isMobileMenuOpen]);
+
+  const leftItems: NavItem[] = [
+    { label: "Home", href: "/" },
+    { label: "Houses", href: "/houses" },
+    { label: "Leaderboard", href: "/leaderboard" },
+    { label: "Spotlight", href: "/hall-of-fame" },
+    { label: "Verify", href: "/verify" },
   ];
 
-  const loggedInItemsLeft = [
-    { label: "Profile", href: "/profile", icon: User },
-    { label: "Houses", href: "/houses", icon: Buildings },
-    { label: "Leaderboard", href: "/leaderboard", icon: Trophy },
-    { label: "Headquarters", href: "/opportunities", icon: Compass },
-    { label: "Spotlight", href: "/hall-of-fame", icon: Star }
-  ];
+  const rightAuthItems: NavItem[] = user
+    ? [
+        { label: "HQ", href: "/opportunities" },
+        { label: "Redeem", href: "/redeem" },
+        { label: "Speak Up", href: "/complaints" },
+        ...(user.role === "ADMIN" || user.role === "TEACHER"
+          ? [{ label: "Admin", href: "/admin" }]
+          : []),
+      ]
+    : [];
 
-  const loggedInItemsRight = [
-    { label: "Redeem", href: "/redeem", icon: Gift },
-    { label: "Complaints", href: "/complaints", icon: Flag },
-  ];
+  const mobileItems: NavItem[] = user
+    ? [
+        { label: "Home", href: "/" },
+        { label: "Dossier", href: "/profile" },
+        { label: "Houses", href: "/houses" },
+        { label: "Leaderboard", href: "/leaderboard" },
+        { label: "HQ", href: "/opportunities" },
+        { label: "Spotlight", href: "/hall-of-fame" },
+        { label: "Redeem", href: "/redeem" },
+        { label: "Speak Up", href: "/complaints" },
+        { label: "Verify", href: "/verify" },
+        ...(user.role === "ADMIN" || user.role === "TEACHER"
+          ? [{ label: "Admin", href: "/admin" }]
+          : []),
+      ]
+    : [
+        { label: "Home", href: "/" },
+        { label: "Houses", href: "/houses" },
+        { label: "Leaderboard", href: "/leaderboard" },
+        { label: "Spotlight", href: "/hall-of-fame" },
+        { label: "Verify", href: "/verify" },
+        { label: "Speak Up", href: "/complaints" },
+      ];
 
-  if (user?.role === 'ADMIN' || user?.role === 'TEACHER') {
-    loggedInItemsRight.push({ label: "Admin", href: "/admin", icon: ShieldCheck })
-  }
-
-  const leftItems = user ? loggedInItemsLeft : publicItems;
-  const rightItems = user ? loggedInItemsRight : [];
+  const hasHouse = house !== "none";
 
   return (
     <>
-      <header className={cn("fixed top-0 inset-x-0 z-50 h-16 flex px-0 drop-shadow-sm", className)} {...props}>
-        
-        {/* Left Side Bar - Flexible width */}
-        <div className="flex-1 h-10 bg-white dark:bg-background z-20 relative min-w-0 transition-colors">
-          <svg className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
-            <line x1="0" y1="39.5" x2="100%" y2="39.5" stroke="currentColor" strokeOpacity={0.15} strokeWidth={1} className="text-foreground" />
-          </svg>
-        </div>
-
-        {/* Responsive Notch Container - 3 Slices */}
-        <div className="flex h-16 relative z-10 shrink-0 -ml-px">
-          
-          {/* Left Slice (Corner) */}
-          <div className="w-[50px] h-full relative shrink-0">
-            {/* Glass Background */}
-            <div className="absolute inset-0 bg-white dark:bg-background transition-colors" style={{ clipPath: "path('M0 0 H50 V64 C25 64 25 40 0 40 Z')" }} />
-            {/* Outlines */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 50 64">
-              <path d="M0 39.5 C25 39.5 25 63.5 50 63.5" fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={1} className="text-foreground" />
-            </svg>
+      <header
+        className={cn(
+          "fixed top-0 inset-x-0 z-50 px-3 sm:px-5 xl:px-8 pt-3 pb-2 pointer-events-none",
+          className
+        )}
+        {...props}
+      >
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2">
+          {/* Mobile (<lg) Left Square Toggle Button (two26.studio signature) */}
+          <div className="flex lg:hidden items-center pointer-events-auto">
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="cryptid-mobile-drawer"
+              className="inline-flex size-10 items-center justify-center rounded-lg border-2 border-[#FF5400] bg-[var(--canvas-blush)] text-foreground shadow-2xs transition-[transform,scale,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            >
+              {isMobileMenuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+            </button>
           </div>
 
-          {/* Center Slice (Flexible Content Area) */}
-          <div className="flex-1 h-full relative min-w-0 -ml-px">
-             {/* Background & Lines Layer */}
-             <div className="absolute inset-0 bg-white dark:bg-background transition-colors">
-                 <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none">
-                   <line x1="0" y1="63.5" x2="100%" y2="63.5" stroke="currentColor" strokeOpacity={0.15} strokeWidth={1} className="text-foreground" />
-                 </svg>
-             </div>
+          {/* Desktop (lg+) Left Floating Pill Nav */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden lg:flex items-center gap-1 xl:gap-1.5 pointer-events-auto"
+          >
+            {leftItems.map((item) => (
+              <StudioNavPill
+                key={item.href}
+                href={item.href}
+                label={item.label}
+                isActive={isRouteActive(location.pathname, item.href)}
+              />
+            ))}
+          </nav>
 
-             {/* Content Layer */}
-             <div className="relative w-full h-full flex items-end justify-between pb-2 px-4 md:px-8">
-               
-               {/* Desktop Left Nav */}
-               <nav className="hidden md:flex gap-8 mb-1 shrink-0">
-                {leftItems.map(item => (
-                  <NavLink key={item.label} {...item} isActive={location.pathname === item.href} />
+          {/* Center Brand Lockup: Geometric CRYPTID Wordmark + House Dot */}
+          <div className="flex items-center justify-center shrink-0 pointer-events-auto">
+            <Link
+              to="/"
+              aria-label="Cryptid Home"
+              className="group inline-flex items-center gap-2 rounded-full border border-border bg-card/95 backdrop-blur-md px-3.5 py-1.5 shadow-2xs transition-[transform,scale,border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/45 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            >
+              <span className="font-display-condensed text-2xl xl:text-[1.65rem] font-extrabold tracking-[-0.03em] text-[#FF5400] leading-none">
+                CRYPTID
+              </span>
+              <span
+                className="size-2 rounded-full transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:scale-125"
+                style={{
+                  backgroundColor: hasHouse ? "var(--accent-house)" : "#FF5400",
+                }}
+                title={hasHouse ? `Active house: ${house.toUpperCase()}` : "SECE Cybersecurity"}
+                aria-hidden="true"
+              />
+            </Link>
+          </div>
+
+          {/* Desktop (lg+) Right Nav + Controls + Signature Two26 CTA Pill */}
+          <div className="hidden lg:flex items-center gap-1 xl:gap-1.5 pointer-events-auto">
+            {rightAuthItems.length > 0 && (
+              <nav aria-label="Member navigation" className="flex items-center gap-1 xl:gap-1.5">
+                {rightAuthItems.map((item) => (
+                  <StudioNavPill
+                    key={item.href}
+                    href={item.href}
+                    label={item.label}
+                    isActive={isRouteActive(location.pathname, item.href)}
+                  />
                 ))}
               </nav>
+            )}
 
-              {/* Mobile Menu Button (Left) */}
-              <button 
-                className="md:hidden mb-1 p-1 text-foreground/70 hover:text-foreground transition-colors"
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                aria-label="Toggle menu"
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              aria-label={isDarkMode ? "Switch to light studio theme" : "Switch to dark obsidian theme"}
+              className="inline-flex size-8 xl:size-9 items-center justify-center rounded-full border border-border bg-card/95 backdrop-blur-md text-foreground transition-[transform,scale,background-color,color,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:border-foreground/20 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:border-primary"
+            >
+              {isDarkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </button>
+
+            <NotificationBell />
+
+            {!user ? (
+              <Link
+                to="/login"
+                className="group inline-flex items-center gap-2.5 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-4 pr-1.5 py-1.5 text-xs xl:text-sm font-semibold whitespace-nowrap shadow-2xs transition-[transform,scale,opacity,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
               >
-                {isMobileMenuOpen ? <X className="w-6 h-6" /> : <List className="w-6 h-6" />}
-              </button>
-
-              {/* Logo (Center) */}
-              <div className="flex justify-center shrink-0 mx-2 md:mx-4 mt-1">
-                <Link to="/" className="flex items-center justify-center relative group gap-2">
-                  <Shield weight="duotone" size={28} className="transition-transform relative z-10" style={{ color: 'var(--accent-house, currentColor)' }} />
-                  <span className="font-bold tracking-tight text-lg hidden sm:block font-mono">OFFCLASS</span>
+                <span>Sign in</span>
+                <span className="inline-flex size-7 items-center justify-center rounded-full bg-[#FF5400] text-white transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:translate-x-0.5 hover-fine:group-hover:-translate-y-0.5">
+                  <ArrowUpRight className="size-4 stroke-[2.25]" aria-hidden="true" />
+                </span>
+              </Link>
+            ) : (
+              <div className="flex items-center gap-1 xl:gap-1.5">
+                <Link
+                  to="/profile"
+                  aria-current={isRouteActive(location.pathname, "/profile") ? "page" : undefined}
+                  className="group inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-3.5 pr-1.5 py-1.5 text-xs xl:text-sm font-semibold whitespace-nowrap shadow-2xs transition-[transform,scale,opacity,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
+                >
+                  <span
+                    className="size-2 rounded-full shrink-0"
+                    style={{ backgroundColor: "var(--accent-house)" }}
+                    aria-hidden="true"
+                  />
+                  <span>Dossier</span>
+                  <span className="inline-flex size-7 items-center justify-center rounded-full bg-[#FF5400] text-white transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:translate-x-0.5 hover-fine:group-hover:-translate-y-0.5">
+                    <ArrowUpRight className="size-4 stroke-[2.25]" aria-hidden="true" />
+                  </span>
                 </Link>
+
+                <button
+                  type="button"
+                  onClick={() => logout()}
+                  aria-label="Sign out"
+                  title="Sign out"
+                  className="inline-flex size-8 xl:size-9 items-center justify-center rounded-full border border-border bg-card/95 backdrop-blur-md text-muted-foreground transition-[transform,scale,background-color,color,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground hover-fine:hover:border-foreground/20 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                >
+                  <LogOut className="size-3.5 xl:size-4" />
+                </button>
               </div>
-
-              {/* Desktop Right Nav */}
-              <nav className="hidden md:flex gap-6 items-center shrink-0">
-                {rightItems.map(item => (
-                  <NavLink key={item.label} {...item} isActive={location.pathname === item.href} />
-                ))}
-                
-                <div className="flex gap-4 pl-4 border-l border-foreground/10 shrink-0 items-center">
-                  <button 
-                    onClick={toggleDarkMode} 
-                    className="p-1.5 text-foreground/70 hover:text-foreground dark:hover:text-white hover:bg-foreground/10 rounded-full transition-colors"
-                    aria-label="Toggle dark mode"
-                  >
-                    {isDarkMode ? <Sun weight="fill" className="w-5 h-5" /> : <Moon weight="fill" className="w-5 h-5" />}
-                  </button>
-
-                  {!user ? (
-                    <Link to="/login" className="px-4 py-1.5 text-sm font-bold text-background bg-foreground rounded-2xl hover:bg-foreground/90 transition-colors shadow-sm whitespace-nowrap font-sans">
-                      Sign In
-                    </Link>
-                  ) : (
-                    <button 
-                      onClick={() => logout()}
-                      className="text-sm font-bold text-foreground/70 hover:text-foreground dark:hover:text-white transition-colors whitespace-nowrap font-sans"
-                    >
-                      Sign Out
-                    </button>
-                  )}
-                </div>
-              </nav>
-
-              {/* Mobile Right Actions */}
-              <div className="md:hidden flex items-center gap-2 mb-1">
-                 <button 
-                    onClick={toggleDarkMode} 
-                    className="p-1 text-foreground/70 hover:text-foreground dark:hover:text-white hover:bg-foreground/10 rounded-full transition-colors mr-1"
-                 >
-                    {isDarkMode ? <Sun weight="fill" className="w-4 h-4" /> : <Moon weight="fill" className="w-4 h-4" />}
-                 </button>
-
-                 {!user ? (
-                   <Link to="/login" className="px-3 py-1 text-xs font-bold text-background bg-foreground rounded-2xl hover:bg-foreground/90 transition-colors shadow-sm whitespace-nowrap">
-                     Sign In
-                   </Link>
-                 ) : (
-                   <button 
-                      onClick={() => logout()}
-                      className="px-3 py-1 text-xs font-bold border border-foreground/20 rounded-2xl text-foreground/70 hover:text-foreground dark:hover:text-white hover:bg-foreground/10 transition-colors whitespace-nowrap"
-                   >
-                     Sign Out
-                   </button>
-                 )}
-              </div>
-
-             </div>
+            )}
           </div>
 
-          {/* Right Slice (Corner) */}
-          <div className="w-[50px] h-full relative shrink-0 -ml-px">
-            {/* Glass Background */}
-            <div className="absolute inset-0 bg-white dark:bg-background transition-colors" style={{ clipPath: "path('M0 0 H50 V40 C25 40 25 64 0 64 Z')" }} />
-            {/* Outlines */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 50 64">
-              <path d="M0 63.5 C25 63.5 25 39.5 50 39.5" fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={1} className="text-foreground" />
-            </svg>
+          {/* Mobile (<lg) Right Quick Controls */}
+          <div className="flex lg:hidden items-center gap-1.5 pointer-events-auto">
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              aria-label={isDarkMode ? "Switch to light studio theme" : "Switch to dark obsidian theme"}
+              className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-card/95 backdrop-blur-md text-foreground transition-[transform,scale,background-color,color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+            >
+              {isDarkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </button>
+
+            <NotificationBell />
+
+            {!user ? (
+              <Link
+                to="/login"
+                className="group inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-3.5 pr-1 py-1 text-xs font-semibold whitespace-nowrap transition-[transform,scale,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
+              >
+                <span>Sign in</span>
+                <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#FF5400] text-white">
+                  <ArrowUpRight className="size-3.5 stroke-[2.25]" aria-hidden="true" />
+                </span>
+              </Link>
+            ) : (
+              <Link
+                to="/profile"
+                className="group inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-3 pr-1 py-1 text-xs font-semibold whitespace-nowrap transition-[transform,scale,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
+              >
+                <span>Dossier</span>
+                <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#FF5400] text-white">
+                  <ArrowUpRight className="size-3.5 stroke-[2.25]" aria-hidden="true" />
+                </span>
+              </Link>
+            )}
           </div>
-
         </div>
-
-        {/* Right Side Bar - Flexible width */}
-        <div className="flex-1 h-10 bg-white dark:bg-background z-20 relative min-w-0 -ml-px transition-colors">
-          <svg className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
-            <line x1="0" y1="39.5" x2="100%" y2="39.5" stroke="currentColor" strokeOpacity={0.15} strokeWidth={1} className="text-foreground" />
-          </svg>
-        </div>
-
       </header>
 
-      {/* Mobile Menu Overlay */}
+      {/* Mobile (<lg) Drawer Sheet — 260ms var(--ease-drawer) */}
       <AnimatePresence>
         {isMobileMenuOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-x-0 top-16 z-40 bg-white dark:bg-background border-b border-foreground/10 p-4 md:hidden shadow-lg"
-          >
-             <nav className="flex flex-col gap-2">
-               {/* Combine all items */}
-               {[...leftItems, ...rightItems].map(item => (
-                 <Link 
-                   key={item.label} 
-                   to={item.href}
-                   className={cn(
-                     "flex items-center gap-3 p-3 rounded-lg hover:bg-foreground/5 transition-colors",
-                     location.pathname === item.href ? "bg-foreground/5" : ""
-                   )}
-                   onClick={() => setIsMobileMenuOpen(false)}
-                 >
-                   <item.icon className="w-5 h-5 opacity-70" weight={location.pathname === item.href ? "fill" : "regular"} />
-                   <span className="font-bold text-foreground/90 font-sans">{item.label}</span>
-                 </Link>
-               ))}
-             </nav>
-          </motion.div>
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.2, ease: [0.23, 1, 0.32, 1] }}
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] lg:hidden"
+              aria-hidden="true"
+            />
+            <motion.div
+              id="cryptid-mobile-drawer"
+              role="dialog"
+              aria-label="Mobile navigation"
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -16 }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -16 }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.26, ease: [0.32, 0.72, 0, 1] }}
+              className="fixed inset-x-3 top-16 z-50 max-h-[calc(100vh-5rem)] overflow-y-auto rounded-3xl border border-border bg-background p-4 shadow-xl lg:hidden"
+            >
+              <nav aria-label="Mobile navigation links" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {mobileItems.map((item) => {
+                  const active = isRouteActive(location.pathname, item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      to={item.href}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className={cn(
+                        "flex items-center justify-between rounded-full border px-4 py-2.5 text-sm font-semibold transition-[transform,scale,background-color,border-color,color] duration-150 ease-[var(--ease-out)] active:scale-[0.98]",
+                        active
+                          ? "border-[#FF5400] bg-[var(--canvas-blush)] text-foreground"
+                          : "border-border bg-card text-foreground/85"
+                      )}
+                    >
+                      <span className="flex items-center gap-2">
+                        {active && (
+                          <span className="size-2 rounded-full bg-[#FF5400]" aria-hidden="true" />
+                        )}
+                        {item.label}
+                      </span>
+                      <ArrowUpRight className="size-4 text-muted-foreground" aria-hidden="true" />
+                    </Link>
+                  );
+                })}
+              </nav>
+
+              <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-4">
+                {user ? (
+                  <>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
+                      <p className="font-mono text-xs text-muted-foreground tabular-nums">
+                        {user.points ?? 0} pts • {String(user.house || "none").toUpperCase()}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMobileMenuOpen(false);
+                        logout();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-[transform,scale,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
+                    >
+                      <LogOut className="size-3.5" />
+                      Sign out
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="font-mono text-xs text-muted-foreground">
+                      SECE Cybersecurity
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        to="/signup"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        className="rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-[transform,scale,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
+                      >
+                        Create account
+                      </Link>
+                      <Link
+                        to="/login"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        className="inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-4 pr-1.5 py-1.5 text-xs font-semibold transition-[transform,scale,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
+                      >
+                        <span>Sign in</span>
+                        <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#FF5400] text-white">
+                          <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                        </span>
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </>
         )}
       </AnimatePresence>
     </>
-  )
+  );
 }

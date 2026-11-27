@@ -1,23 +1,28 @@
-import { Link, useLocation } from "react-router-dom";
-import { User, Trophy, Gift, Flag, Shield, ShieldCheck } from "@phosphor-icons/react";
-import { useTheme, type House } from "./ThemeProvider";
-import { useAuth } from "../contexts/AuthContext";
+import type { ReactNode } from "react";
 import { NotchNavbar } from "./ui/notch-navbar";
+import { Footer } from "./Footer";
 
-export function Layout({ children }: { children: React.ReactNode }) {
-  const location = useLocation();
-  const { house, setHouse } = useTheme();
-  const { user, logout } = useAuth();
-
+export function Layout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-col h-screen overflow-hidden">
+    <div className="min-h-screen flex flex-col bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[60] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-md"
+      >
+        Skip to main content
+      </a>
+
       <NotchNavbar />
-      
-      <main id="main-content" className="flex-1 mt-16 overflow-y-auto w-full bg-background transition-colors relative">
-        <div className="min-h-full pb-12">
-          {children}
-        </div>
+
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 w-full pt-20 md:pt-24 pb-16 outline-none"
+      >
+        {children}
       </main>
+
+      <Footer />
     </div>
   );
 }
