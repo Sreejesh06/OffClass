@@ -1,9 +1,15 @@
-import React, { useState, useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../lib/api';
-import { PencilSimple, Check, X, Tag, SlidersHorizontal } from '@phosphor-icons/react';
+import { useMemo, useState, type KeyboardEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Pencil, Search, X } from "lucide-react";
 
-interface RubricItem {
+import { SlidersHorizontalIcon } from "@/components/icons/huge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/cn";
+import { useAuth } from "../contexts/AuthContext";
+import { api } from "../lib/api";
+
+export interface RubricItem {
   id: string;
   category: string;
   activityKey: string;
@@ -14,149 +20,451 @@ interface RubricItem {
   isActive: boolean;
 }
 
+interface RubricEditDraft {
+  points: number;
+  capPerTerm: number | null;
+  isActive: boolean;
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  HACKATHON: "Hackathons",
+  CTF: "CTF competitions",
+  COMPETITION: "Technical competitions",
+  PUBLICATION: "Research & publications",
+  SKILL_BADGES: "Skill badges",
+  CERTIFICATION: "Certifications",
+  CYBER_RANGE: "Cyber range labs",
+  SOC_CSIRT: "SOC & CSIRT operations",
+  RESEARCH: "Security research",
+  INNOVATION: "Tooling & innovation",
+  INDUSTRY_ENGAGEMENT: "Industry engagement",
+  OPEN_SOURCE_COMMUNITY: "Open source & community",
+  KNOWLEDGE_SHARING: "Workshops & knowledge sharing",
+  LEADERSHIP_MENTORING: "Leadership & mentoring",
+  LEARNING_PARTICIPATION: "Learning participation",
+  OTHER: "General activities",
+};
+
+function formatCategoryTitle(category: string): string {
+  const mapped = CATEGORY_LABELS[category];
+  if (mapped) return mapped;
+  const normalized = category.replace(/_/g, " ").toLowerCase();
+  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+}
+
 export function AdminRubricTab() {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
+  const isAdmin = user?.role === "ADMIN";
+
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<{ points: number; capPerTerm: number | null; isActive: boolean }>({ points: 0, capPerTerm: null, isActive: true });
+  const [filterQuery, setFilterQuery] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<RubricEditDraft>({
+    points: 0,
+    capPerTerm: null,
+    isActive: true,
+  });
 
   const { data: rubricData, isLoading } = useQuery({
-    queryKey: ['admin', 'rubric'],
+    queryKey: ["admin", "rubric"],
     queryFn: async () => {
-      const res = await api.get('/admin/rubric');
-      return res.data.rubric as RubricItem[];
-    }
+      const res = await api.get("/admin/rubric");
+      return (res.data.rubric ?? []) as RubricItem[];
+    },
   });
 
   const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: string, data: any }) => {
+    mutationFn: async ({
+      id,
+      data,
+    }: {
+      id: string;
+      data: RubricEditDraft;
+    }) => {
       await api.patch(`/admin/rubric/${id}`, data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'rubric'] });
+      setErrorMsg(null);
+      queryClient.invalidateQueries({ queryKey: ["admin", "rubric"] });
       setEditingId(null);
-    }
+    },
+    onError: (err: unknown) => {
+      const maybeAxios = err as { response?: { data?: { error?: string } } };
+      setErrorMsg(
+        maybeAxios.response?.data?.error ??
+          "Failed to update rubric item. Administrator privileges are required to modify weights.",
+      );
+    },
   });
 
+  const items = rubricData ?? [];
+
+  const filteredItems = useMemo(() => {
+    const q = filterQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (item) =>
+        item.description.toLowerCase().includes(q) ||
+        item.activityKey.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q) ||
+        formatCategoryTitle(item.category).toLowerCase().includes(q),
+    );
+  }, [items, filterQuery]);
+
   const grouped = useMemo(() => {
-    if (!rubricData) return {};
-    return rubricData.reduce((acc, item) => {
-      if (!acc[item.category]) acc[item.category] = [];
-      acc[item.category].push(item);
+    return filteredItems.reduce<Record<string, RubricItem[]>>((acc, item) => {
+      const bucket = acc[item.category] ?? [];
+      bucket.push(item);
+      acc[item.category] = bucket;
       return acc;
-    }, {} as Record<string, RubricItem[]>);
-  }, [rubricData]);
+    }, {});
+  }, [filteredItems]);
+
+  const activeCount = useMemo(
+    () => items.filter((item) => item.isActive).length,
+    [items],
+  );
+
+  const bonusCount = useMemo(
+    () => items.filter((item) => item.isBonus).length,
+    [items],
+  );
 
   const handleEditClick = (item: RubricItem) => {
+    setErrorMsg(null);
     setEditingId(item.id);
-    setEditForm({ points: item.points, capPerTerm: item.capPerTerm, isActive: item.isActive });
+    setEditForm({
+      points: item.points,
+      capPerTerm: item.capPerTerm,
+      isActive: item.isActive,
+    });
+  };
+
+  const handleCancelEdit = (item: RubricItem) => {
+    setErrorMsg(null);
+    setEditingId(null);
+    setEditForm({
+      points: item.points,
+      capPerTerm: item.capPerTerm,
+      isActive: item.isActive,
+    });
   };
 
   const handleSave = (id: string) => {
     updateMutation.mutate({ id, data: editForm });
   };
 
-  if (isLoading) return <div style={{ padding: '2rem', textAlign: 'center' }}>Loading Rubric Engine...</div>;
+  const handleRowKeyDown = (
+    event: KeyboardEvent<HTMLInputElement>,
+    item: RubricItem,
+  ) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      handleSave(item.id);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      handleCancelEdit(item);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center rounded-2xl border border-border bg-card px-6 py-14 text-sm font-medium text-muted-foreground">
+        Loading points rubric…
+      </div>
+    );
+  }
+
+  const categoryEntries = Object.entries(grouped);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem', padding: '1rem 0' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <SlidersHorizontal weight="duotone" />
-            Scoring Configuration
-          </h2>
-          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-            Adjust point values and caps. Changes affect future submissions only.
+    <div className="flex flex-col gap-5">
+      {/* Header & filter bar */}
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="m-0 flex items-center gap-2 font-sans text-lg font-semibold tracking-tight text-foreground">
+              <SlidersHorizontalIcon size={18} className="text-[#FF5400]" />
+              <span>Points rubric configuration</span>
+            </h2>
+            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-xs font-medium text-muted-foreground tabular-nums">
+              {activeCount} / {items.length} active
+            </span>
+            {bonusCount > 0 ? (
+              <span className="inline-flex items-center rounded-full border border-accent-amber/25 bg-accent-amber/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-amber tabular-nums">
+                {bonusCount} bonus
+              </span>
+            ) : null}
+          </div>
+          <p className="m-0 max-w-[64ch] text-sm text-muted-foreground [text-wrap:pretty]">
+            Fixed point weights and semester caps published across all four houses. Updates apply to future submissions without altering historical transactions.
+            {!isAdmin ? " Faculty view is read-only; administrators can edit weights." : ""}
           </p>
+        </div>
+
+        <div className="relative w-full md:w-64">
+          <Search
+            size={14}
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            placeholder="Filter rubric rules…"
+            value={filterQuery}
+            onChange={(e) => setFilterQuery(e.target.value)}
+            className="h-9 pl-8 text-sm"
+            aria-label="Filter rubric rules"
+          />
         </div>
       </div>
 
-      {Object.entries(grouped).map(([category, items]) => (
-        <div key={category} className="dossier-card" style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ padding: '1rem 1.5rem', background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-subtle)', fontWeight: 600, fontSize: '0.875rem', letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--text-secondary)' }}>
-            {category.replace(/_/g, ' ')}
-          </div>
-          <div className="responsive-table-wrapper">
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid var(--border-strong)' }}>
-                  <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)' }}>Activity</th>
-                  <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)', width: '120px' }}>Points</th>
-                  <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)', width: '150px' }}>Term Cap</th>
-                  <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)', width: '100px' }}>Status</th>
-                  <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)', width: '120px', textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map(item => {
-                  const isEditing = editingId === item.id;
-                  return (
-                    <tr key={item.id} style={{ borderBottom: '1px solid var(--border-subtle)', background: isEditing ? 'var(--bg-surface)' : 'transparent', opacity: item.isActive || isEditing ? 1 : 0.5 }}>
-                      <td style={{ padding: '1rem 1.5rem' }}>
-                        <div style={{ fontWeight: 500 }}>{item.description}</div>
-                        <div className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{item.activityKey} {item.isBonus && <span style={{ color: '#eab308' }}>(Bonus)</span>}</div>
-                      </td>
-                      <td style={{ padding: '1rem 1.5rem' }}>
-                        {isEditing ? (
-                          <input 
-                            type="number"
-                            value={editForm.points}
-                            onChange={e => setEditForm({ ...editForm, points: Number(e.target.value) })}
-                            style={{ width: '80px', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--border-strong)', background: 'var(--bg-base)' }}
-                          />
-                        ) : (
-                          <div className="mono" style={{ fontWeight: 600 }}>{item.points}</div>
-                        )}
-                      </td>
-                      <td style={{ padding: '1rem 1.5rem' }}>
-                        {isEditing ? (
-                          <input 
-                            type="number"
-                            placeholder="No limit"
-                            value={editForm.capPerTerm || ''}
-                            onChange={e => setEditForm({ ...editForm, capPerTerm: e.target.value ? Number(e.target.value) : null })}
-                            style={{ width: '80px', padding: '0.5rem', borderRadius: '4px', border: '1px solid var(--border-strong)', background: 'var(--bg-base)' }}
-                          />
-                        ) : (
-                          <div className="mono" style={{ color: 'var(--text-secondary)' }}>{item.capPerTerm || '∞'}</div>
-                        )}
-                      </td>
-                      <td style={{ padding: '1rem 1.5rem' }}>
-                        {isEditing ? (
-                          <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
-                            <input 
-                              type="checkbox"
-                              checked={editForm.isActive}
-                              onChange={e => setEditForm({ ...editForm, isActive: e.target.checked })}
-                            />
-                            <span style={{ fontSize: '0.85rem' }}>Active</span>
-                          </label>
-                        ) : (
-                          <span style={{ padding: '0.25rem 0.5rem', background: item.isActive ? 'rgba(16,185,129,0.1)' : 'rgba(225,29,72,0.1)', color: item.isActive ? '#10b981' : '#e11d48', borderRadius: '4px', fontSize: '0.75rem', fontWeight: 600 }}>
-                            {item.isActive ? 'ACTIVE' : 'DISABLED'}
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ padding: '1rem 1.5rem', textAlign: 'right' }}>
-                        {isEditing ? (
-                          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-                            <button onClick={() => { setEditingId(null); setEditForm({ points: item.points, capPerTerm: item.capPerTerm, isActive: item.isActive }); }} style={{ padding: '0.4rem', border: '1px solid var(--border-strong)', background: 'transparent', borderRadius: '4px', cursor: 'pointer', display: 'flex' }}><X size={16} /></button>
-                            <button disabled={updateMutation.isPending} onClick={() => handleSave(item.id)} style={{ padding: '0.4rem', border: 'none', background: '#10b981', color: 'white', borderRadius: '4px', cursor: 'pointer', display: 'flex' }}><Check size={16} weight="bold" /></button>
-                          </div>
-                        ) : (
-                          <button onClick={() => handleEditClick(item)} style={{ padding: '0.4rem 0.75rem', border: '1px solid var(--border-strong)', background: 'transparent', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                            <PencilSimple size={14} /> Edit
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+      {errorMsg ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-house-red/30 bg-house-red/10 px-4 py-2.5 text-xs font-medium text-house-red"
+        >
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            className="cursor-pointer rounded-md p-1 text-house-red transition-colors duration-100 hover-fine:hover:bg-house-red/15"
+            aria-label="Dismiss error"
+          >
+            <X size={14} />
+          </button>
         </div>
-      ))}
+      ) : null}
+
+      {categoryEntries.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-6 py-12 text-center">
+          <p className="m-0 text-sm font-semibold text-foreground">
+            No matching rubric rules
+          </p>
+          <p className="m-0 text-xs text-muted-foreground">
+            Clear the filter to view all {items.length} department scoring rules.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {categoryEntries.map(([category, categoryItems]) => (
+            <section
+              key={category}
+              className="overflow-hidden rounded-2xl border border-border bg-card"
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary/65 px-4 py-2.5">
+                <h3 className="m-0 font-sans text-xs font-semibold tracking-tight text-foreground">
+                  {formatCategoryTitle(category)}
+                </h3>
+                <span className="font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+                  {categoryItems.length} {categoryItems.length === 1 ? "rule" : "rules"}
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-border bg-card">
+                      <th className="px-4 py-2.5 text-xs font-semibold text-muted-foreground">
+                        Activity
+                      </th>
+                      <th className="w-32 px-4 py-2.5 text-xs font-semibold text-muted-foreground">
+                        Points
+                      </th>
+                      <th className="w-36 px-4 py-2.5 text-xs font-semibold text-muted-foreground">
+                        Term cap
+                      </th>
+                      <th className="w-32 px-4 py-2.5 text-xs font-semibold text-muted-foreground">
+                        Status
+                      </th>
+                      <th className="w-36 px-4 py-2.5 text-right text-xs font-semibold text-muted-foreground">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {categoryItems.map((item) => {
+                      const isEditing = editingId === item.id;
+
+                      return (
+                        <tr
+                          key={item.id}
+                          className={cn(
+                            "border-b border-border last:border-b-0 transition-colors duration-100",
+                            isEditing
+                              ? "bg-accent/55 dark:bg-accent/35"
+                              : "hover-fine:hover:bg-secondary/40",
+                            !item.isActive && !isEditing && "opacity-60",
+                          )}
+                        >
+                          <td className="px-4 py-3">
+                            <div className="text-sm font-medium text-foreground [text-wrap:pretty]">
+                              {item.description}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-xs text-muted-foreground">
+                                {item.activityKey}
+                              </span>
+                              {item.isBonus ? (
+                                <span className="inline-flex items-center rounded-full border border-accent-amber/25 bg-accent-amber/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-accent-amber">
+                                  Bonus
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3">
+                            {isEditing ? (
+                              <Input
+                                type="number"
+                                min={0}
+                                value={editForm.points}
+                                onKeyDown={(e) => handleRowKeyDown(e, item)}
+                                onChange={(e) =>
+                                  setEditForm({
+                                    ...editForm,
+                                    points: Number(e.target.value),
+                                  })
+                                }
+                                aria-label={`Points for ${item.description}`}
+                                className="h-8 w-24 font-mono text-sm tabular-nums"
+                              />
+                            ) : (
+                              <span className="font-mono text-sm font-semibold text-foreground tabular-nums">
+                                +{item.points} pts
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3">
+                            {isEditing ? (
+                              <Input
+                                type="number"
+                                min={1}
+                                placeholder="No cap"
+                                value={editForm.capPerTerm ?? ""}
+                                onKeyDown={(e) => handleRowKeyDown(e, item)}
+                                onChange={(e) =>
+                                  setEditForm({
+                                    ...editForm,
+                                    capPerTerm: e.target.value
+                                      ? Number(e.target.value)
+                                      : null,
+                                  })
+                                }
+                                aria-label={`Term cap for ${item.description}`}
+                                className="h-8 w-28 font-mono text-sm tabular-nums"
+                              />
+                            ) : item.capPerTerm !== null ? (
+                              <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
+                                {item.capPerTerm} / term
+                              </span>
+                            ) : (
+                              <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                                No cap
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3">
+                            {isEditing ? (
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={editForm.isActive}
+                                onClick={() =>
+                                  setEditForm({
+                                    ...editForm,
+                                    isActive: !editForm.isActive,
+                                  })
+                                }
+                                className={cn(
+                                  "inline-flex cursor-pointer items-center gap-2 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors duration-100",
+                                  editForm.isActive
+                                    ? "border-house-green/30 bg-house-green/12 text-house-green"
+                                    : "border-border bg-secondary text-muted-foreground",
+                                )}
+                              >
+                                <span
+                                  aria-hidden
+                                  className={cn(
+                                    "size-2 rounded-full",
+                                    editForm.isActive
+                                      ? "bg-house-green"
+                                      : "bg-muted-foreground",
+                                  )}
+                                />
+                                <span>{editForm.isActive ? "Active" : "Disabled"}</span>
+                              </button>
+                            ) : (
+                              <span
+                                className={cn(
+                                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+                                  item.isActive
+                                    ? "border-house-green/25 bg-house-green/10 text-house-green"
+                                    : "border-house-red/25 bg-house-red/10 text-house-red",
+                                )}
+                              >
+                                <span
+                                  aria-hidden
+                                  className={cn(
+                                    "size-1.5 rounded-full",
+                                    item.isActive ? "bg-house-green" : "bg-house-red",
+                                  )}
+                                />
+                                <span>{item.isActive ? "Active" : "Disabled"}</span>
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3 text-right">
+                            {isEditing ? (
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  disabled={updateMutation.isPending}
+                                  onClick={() => handleCancelEdit(item)}
+                                >
+                                  <X size={13} />
+                                  <span>Cancel</span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  disabled={updateMutation.isPending}
+                                  onClick={() => handleSave(item.id)}
+                                  className="bg-house-green text-white hover-fine:hover:opacity-92"
+                                >
+                                  <Check size={13} />
+                                  <span>
+                                    {updateMutation.isPending ? "Saving…" : "Save"}
+                                  </span>
+                                </Button>
+                              </div>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                onClick={() => handleEditClick(item)}
+                              >
+                                <Pencil size={12} />
+                                <span>Edit</span>
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
