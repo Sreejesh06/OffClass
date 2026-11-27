@@ -1,0 +1,662 @@
+import {
+  forwardRef,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { ArrowUpRight, Minus, Plus } from "lucide-react";
+import { useReducedMotion } from "motion/react";
+import { Link } from "react-router-dom";
+
+import { cn } from "@/lib/cn";
+
+/* -------------------------------------------------------------------------- */
+/* 1. Two26ActionPill                                                         */
+/* -------------------------------------------------------------------------- */
+
+export type Two26ActionPillProps = Readonly<{
+  children: ReactNode;
+  to?: string;
+  href?: string;
+  external?: boolean;
+  variant?: "ink" | "vermilion" | "surface";
+  size?: "sm" | "md" | "lg";
+  icon?: ReactNode;
+  className?: string;
+  disabled?: boolean;
+  type?: ButtonHTMLAttributes<HTMLButtonElement>["type"];
+  onClick?: () => void;
+  "aria-label"?: string;
+}>;
+
+export const Two26ActionPill = forwardRef<
+  HTMLButtonElement | HTMLAnchorElement,
+  Two26ActionPillProps
+>(
+  (
+    {
+      children,
+      to,
+      href,
+      external,
+      variant = "ink",
+      size = "md",
+      icon,
+      className,
+      disabled = false,
+      type = "button",
+      onClick,
+      "aria-label": ariaLabel,
+    },
+    ref,
+  ) => {
+    const sizeStyles = {
+      sm: {
+        pill: "pl-3.5 pr-1 py-1 text-xs gap-2.5",
+        circle: "size-6",
+        iconSize: 13,
+      },
+      md: {
+        pill: "pl-4.5 pr-1.5 py-1.5 text-sm gap-3",
+        circle: "size-7",
+        iconSize: 15,
+      },
+      lg: {
+        pill: "pl-6 pr-2 py-2 text-base gap-3.5",
+        circle: "size-9",
+        iconSize: 17,
+      },
+    }[size];
+
+    const variantStyles = {
+      ink: {
+        pill: "bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E]",
+        circle: "bg-[#FF5400] text-white",
+      },
+      vermilion: {
+        pill: "bg-[#FF5400] text-white",
+        circle: "bg-[#0A0A0A] text-white",
+      },
+      surface: {
+        pill: "border border-border bg-card text-foreground hover:border-[#FF5400]/50",
+        circle: "bg-[#FF5400] text-white",
+      },
+    }[variant];
+
+    const sharedClasses = cn(
+      "group inline-flex w-fit items-center justify-between rounded-full font-sans font-semibold tracking-tight outline-none select-none",
+      "transition-[transform,background-color,color,border-color,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none",
+      "focus-visible:ring-2 focus-visible:ring-[#FF5400]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+      sizeStyles.pill,
+      variantStyles.pill,
+      disabled ? "pointer-events-none opacity-50" : "cursor-pointer",
+      className,
+    );
+
+    const innerContent = (
+      <>
+        <span className="whitespace-nowrap">{children}</span>
+        <span
+          aria-hidden
+          className={cn(
+            "inline-flex shrink-0 items-center justify-center rounded-full",
+            sizeStyles.circle,
+            variantStyles.circle,
+          )}
+        >
+          <span className="inline-flex transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-0.5 motion-reduce:transition-none">
+            {icon ?? <ArrowUpRight size={sizeStyles.iconSize} strokeWidth={2.4} />}
+          </span>
+        </span>
+      </>
+    );
+
+    if (to && !disabled) {
+      return (
+        <Link
+          ref={ref as Ref<HTMLAnchorElement>}
+          to={to}
+          onClick={onClick}
+          aria-label={ariaLabel}
+          data-slot="two26-action-pill"
+          className={sharedClasses}
+        >
+          {innerContent}
+        </Link>
+      );
+    }
+
+    if (href && !disabled) {
+      const isExternal = external ?? /^https?:\/\//.test(href);
+      return (
+        <a
+          ref={ref as Ref<HTMLAnchorElement>}
+          href={href}
+          target={isExternal ? "_blank" : undefined}
+          rel={isExternal ? "noopener noreferrer" : undefined}
+          onClick={onClick}
+          aria-label={ariaLabel}
+          data-slot="two26-action-pill"
+          className={sharedClasses}
+        >
+          {innerContent}
+        </a>
+      );
+    }
+
+    return (
+      <button
+        ref={ref as Ref<HTMLButtonElement>}
+        type={type}
+        disabled={disabled}
+        onClick={onClick}
+        aria-label={ariaLabel}
+        data-slot="two26-action-pill"
+        className={sharedClasses}
+      >
+        {innerContent}
+      </button>
+    );
+  },
+);
+
+Two26ActionPill.displayName = "Two26ActionPill";
+
+/* -------------------------------------------------------------------------- */
+/* 2. Two26StickerPill                                                        */
+/* -------------------------------------------------------------------------- */
+
+export type Two26StickerPillProps = Readonly<
+  {
+    tilt?: "left" | "right" | "none" | number;
+    tone?: "ink" | "vermilion" | "blush" | "surface";
+    dotColor?: string;
+    icon?: ReactNode;
+  } & ComponentPropsWithoutRef<"span">
+>;
+
+export const Two26StickerPill = forwardRef<
+  HTMLSpanElement,
+  Two26StickerPillProps
+>(
+  (
+    {
+      className,
+      tilt = "left",
+      tone = "ink",
+      dotColor,
+      icon,
+      style,
+      children,
+      ...props
+    },
+    ref,
+  ) => {
+    const tiltClass =
+      tilt === "left"
+        ? "-rotate-[2.5deg]"
+        : tilt === "right"
+          ? "rotate-[2deg]"
+          : "";
+
+    const toneClass = {
+      ink: "bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] shadow-[0_4px_12px_rgba(10,10,10,0.14)]",
+      vermilion:
+        "bg-[#FF5400] text-white shadow-[0_4px_14px_rgba(255,84,0,0.28)]",
+      blush:
+        "border border-[#FF5400]/25 bg-[#F9E2E1] text-[#0D0D0D] dark:bg-[#261C19] dark:text-[#F4EFEA]",
+      surface:
+        "border border-border bg-card text-foreground shadow-[0_2px_8px_rgba(13,13,13,0.06)]",
+    }[tone];
+
+    return (
+      <span
+        ref={ref}
+        data-slot="two26-sticker-pill"
+        style={
+          typeof tilt === "number"
+            ? { transform: `rotate(${tilt}deg)`, ...style }
+            : style
+        }
+        className={cn(
+          "inline-flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 font-sans text-xs font-semibold tracking-tight select-none",
+          "transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:rotate-0 motion-reduce:transition-none",
+          tiltClass,
+          toneClass,
+          className,
+        )}
+        {...props}
+      >
+        {dotColor ? (
+          <span
+            aria-hidden
+            style={{ backgroundColor: dotColor }}
+            className="size-2 shrink-0 rounded-full"
+          />
+        ) : null}
+        {icon ? (
+          <span className="shrink-0" aria-hidden>
+            {icon}
+          </span>
+        ) : null}
+        <span>{children}</span>
+      </span>
+    );
+  },
+);
+
+Two26StickerPill.displayName = "Two26StickerPill";
+
+/* -------------------------------------------------------------------------- */
+/* 3. Two26RibbonMarquee                                                      */
+/* -------------------------------------------------------------------------- */
+
+export type Two26RibbonMarqueeProps = Readonly<
+  {
+    items?: readonly string[];
+    ribbonColor?: string;
+    textColor?: string;
+    speedSeconds?: number;
+    animate?: boolean;
+  } & ComponentPropsWithoutRef<"div">
+>;
+
+const DEFAULT_RIBBON_ITEMS = [
+  "4 SPECIALIZATION HOUSES",
+  "VERIFIED PROOF OF WORK",
+  "POLYGON AMOY NOTARY",
+  "ZERO-KNOWLEDGE SPEAK UP",
+  "LIVE GITHUB · HTB · CODEFORCES",
+  "SECE CYBERSECURITY",
+] as const;
+
+export const Two26RibbonMarquee = forwardRef<
+  HTMLDivElement,
+  Two26RibbonMarqueeProps
+>(
+  (
+    {
+      className,
+      items = DEFAULT_RIBBON_ITEMS,
+      ribbonColor = "#FF5400",
+      textColor = "#FFFFFF",
+      speedSeconds = 28,
+      animate = true,
+      ...props
+    },
+    ref,
+  ) => {
+    const rawId = useId();
+    const pathId = `two26-ribbon-${rawId.replace(/:/g, "")}`;
+    const reducedMotion = useReducedMotion();
+    const textPathRef = useRef<SVGTextPathElement | null>(null);
+
+    const segment = `${items.map((item) => item.toUpperCase()).join("   •   ")}   •   `;
+    const repeatedText = segment.repeat(4);
+
+    useEffect(() => {
+      const node = textPathRef.current;
+      if (!node) return;
+      if (!animate || reducedMotion) {
+        node.setAttribute("startOffset", "-8%");
+        return;
+      }
+
+      let raf = 0;
+      const start = performance.now();
+      const cycleMs = Math.max(8, speedSeconds) * 1000;
+
+      const tick = (now: number) => {
+        const progress = ((now - start) % cycleMs) / cycleMs;
+        // Smoothly glide from -30% to -5% along the 1440-unit ribbon path
+        const offsetPct = -30 + progress * 25;
+        node.setAttribute("startOffset", `${offsetPct.toFixed(3)}%`);
+        raf = requestAnimationFrame(tick);
+      };
+
+      raf = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(raf);
+    }, [animate, reducedMotion, speedSeconds]);
+
+    const curvePath =
+      "M -140 168 C 240 46, 560 228, 920 112 C 1180 30, 1380 148, 1580 86";
+
+    return (
+      <div
+        ref={ref}
+        data-slot="two26-ribbon-marquee"
+        aria-label={items.join(", ")}
+        className={cn(
+          "relative w-full overflow-hidden py-2 select-none",
+          className,
+        )}
+        {...props}
+      >
+        <svg
+          viewBox="0 0 1440 240"
+          fill="none"
+          aria-hidden
+          className="h-auto w-full min-w-[760px]"
+        >
+          <defs>
+            <path id={pathId} d={curvePath} />
+          </defs>
+
+          {/* Ribbon band */}
+          <path
+            d={curvePath}
+            stroke={ribbonColor}
+            strokeWidth={58}
+            strokeLinecap="round"
+            fill="none"
+          />
+
+          {/* Curved condensed uppercase typography */}
+          <text
+            fill={textColor}
+            dy="8"
+            style={{
+              fontFamily: "var(--font-display, 'Barlow Condensed', sans-serif)",
+              fontSize: "24px",
+              fontWeight: 800,
+              letterSpacing: "0.06em",
+            }}
+          >
+            <textPath ref={textPathRef} href={`#${pathId}`} startOffset="-8%">
+              {repeatedText}
+            </textPath>
+          </text>
+        </svg>
+      </div>
+    );
+  },
+);
+
+Two26RibbonMarquee.displayName = "Two26RibbonMarquee";
+
+/* -------------------------------------------------------------------------- */
+/* 4. Two26BubbleFaq                                                          */
+/* -------------------------------------------------------------------------- */
+
+export type Two26FaqItem = Readonly<{
+  id?: string;
+  question: string;
+  answer: ReactNode;
+  tag?: string;
+  badgeLabel?: string;
+}>;
+
+export type Two26BubbleFaqProps = Readonly<
+  {
+    items: readonly Two26FaqItem[];
+    defaultOpenIndex?: number | null;
+    allowMultiple?: boolean;
+    badgeText?: string;
+  } & ComponentPropsWithoutRef<"div">
+>;
+
+export const Two26BubbleFaq = forwardRef<HTMLDivElement, Two26BubbleFaqProps>(
+  (
+    {
+      className,
+      items,
+      defaultOpenIndex = 0,
+      allowMultiple = false,
+      badgeText = "26",
+      ...props
+    },
+    ref,
+  ) => {
+    const baseId = useId();
+    const [openIndices, setOpenIndices] = useState<ReadonlySet<number>>(() =>
+      defaultOpenIndex !== null && defaultOpenIndex >= 0
+        ? new Set([defaultOpenIndex])
+        : new Set(),
+    );
+
+    const toggle = (index: number) => {
+      setOpenIndices((prev) => {
+        const next = new Set(allowMultiple ? prev : []);
+        if (prev.has(index)) {
+          next.delete(index);
+        } else {
+          next.add(index);
+        }
+        return next;
+      });
+    };
+
+    return (
+      <div
+        ref={ref}
+        data-slot="two26-bubble-faq"
+        className={cn("w-full space-y-4 font-sans", className)}
+        {...props}
+      >
+        {items.map((item, index) => {
+          const isOpen = openIndices.has(index);
+          const triggerId = `${baseId}-q-${index}`;
+          const panelId = `${baseId}-a-${index}`;
+
+          return (
+            <div key={item.id ?? `${index}-${item.question}`} className="space-y-2.5">
+              {/* Conversational Question Pill */}
+              <div className="flex justify-start">
+                <button
+                  id={triggerId}
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={panelId}
+                  onClick={() => toggle(index)}
+                  className={cn(
+                    "group flex max-w-2xl cursor-pointer items-center justify-between gap-4 rounded-t-[24px] rounded-br-[24px] rounded-bl-none border px-5 py-3.5 text-left outline-none",
+                    "transition-[border-color,background-color,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.99] motion-reduce:transition-none",
+                    "focus-visible:ring-2 focus-visible:ring-[#FF5400]/45",
+                    isOpen
+                      ? "border-[#FF5400] bg-card text-foreground shadow-[0_6px_20px_-8px_rgba(255,84,0,0.20)]"
+                      : "border-border bg-card text-foreground hover:border-[#FF5400]/50",
+                  )}
+                >
+                  <span className="space-y-0.5">
+                    {item.tag ? (
+                      <span className="block font-mono text-[10px] font-semibold tracking-widest text-[#FF5400] uppercase">
+                        {item.tag}
+                      </span>
+                    ) : null}
+                    <span className="block text-sm font-semibold sm:text-base">
+                      {item.question}
+                    </span>
+                  </span>
+
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "inline-flex size-7 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 motion-reduce:transition-none",
+                      isOpen
+                        ? "border-[#FF5400] bg-[#FF5400] text-white"
+                        : "border-border bg-secondary text-muted-foreground group-hover:text-foreground",
+                    )}
+                  >
+                    {isOpen ? (
+                      <Minus size={14} strokeWidth={2.4} />
+                    ) : (
+                      <Plus size={14} strokeWidth={2.4} />
+                    )}
+                  </span>
+                </button>
+              </div>
+
+              {/* Conversational Reply Answer Bubble */}
+              <div
+                id={panelId}
+                role="region"
+                aria-labelledby={triggerId}
+                className={cn(
+                  "grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+                  isOpen
+                    ? "grid-rows-[1fr] opacity-100"
+                    : "pointer-events-none grid-rows-[0fr] opacity-0",
+                )}
+              >
+                <div className="overflow-hidden">
+                  <div className="flex items-end justify-end gap-2.5 pt-1 pl-6 sm:pl-14">
+                    <div className="max-w-2xl rounded-t-[28px] rounded-bl-[28px] rounded-br-none border border-border bg-secondary/75 px-5 py-4 text-sm leading-relaxed text-foreground">
+                      {item.answer}
+                    </div>
+                    <span
+                      aria-hidden
+                      className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-[#FF5400] font-mono text-xs font-bold text-white shadow-sm"
+                    >
+                      {item.badgeLabel ?? badgeText}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  },
+);
+
+Two26BubbleFaq.displayName = "Two26BubbleFaq";
+
+/* -------------------------------------------------------------------------- */
+/* 5. GraphPaperBackground & DotMatrixBackground                              */
+/* -------------------------------------------------------------------------- */
+
+export type StudioPatternBackgroundProps = Readonly<
+  {
+    cellSize?: number;
+    fadeEdges?: boolean;
+    patternClassName?: string;
+  } & ComponentPropsWithoutRef<"div">
+>;
+
+export const GraphPaperBackground = forwardRef<
+  HTMLDivElement,
+  StudioPatternBackgroundProps
+>(
+  (
+    {
+      className,
+      cellSize = 28,
+      fadeEdges = true,
+      patternClassName,
+      children,
+      ...props
+    },
+    ref,
+  ) => {
+    const rawId = useId();
+    const patternId = `studio-grid-${rawId.replace(/:/g, "")}`;
+
+    return (
+      <div
+        ref={ref}
+        data-slot="graph-paper-background"
+        className={cn("relative overflow-hidden", className)}
+        {...props}
+      >
+        <svg
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute inset-0 size-full text-foreground/[0.055] dark:text-foreground/[0.06]",
+            fadeEdges &&
+              "[mask-image:radial-gradient(ellipse_at_center,black_55%,transparent_100%)]",
+            patternClassName,
+          )}
+        >
+          <defs>
+            <pattern
+              id={patternId}
+              width={cellSize}
+              height={cellSize}
+              patternUnits="userSpaceOnUse"
+            >
+              <path
+                d={`M ${cellSize} 0 L 0 0 0 ${cellSize}`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1"
+              />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+        </svg>
+        <div className="relative z-10">{children}</div>
+      </div>
+    );
+  },
+);
+
+GraphPaperBackground.displayName = "GraphPaperBackground";
+
+export const DotMatrixBackground = forwardRef<
+  HTMLDivElement,
+  StudioPatternBackgroundProps & Readonly<{ dotRadius?: number }>
+>(
+  (
+    {
+      className,
+      cellSize = 20,
+      dotRadius = 1.15,
+      fadeEdges = true,
+      patternClassName,
+      children,
+      ...props
+    },
+    ref,
+  ) => {
+    const rawId = useId();
+    const patternId = `studio-dots-${rawId.replace(/:/g, "")}`;
+
+    return (
+      <div
+        ref={ref}
+        data-slot="dot-matrix-background"
+        className={cn("relative overflow-hidden", className)}
+        {...props}
+      >
+        <svg
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute inset-0 size-full text-foreground/[0.11] dark:text-foreground/[0.12]",
+            fadeEdges &&
+              "[mask-image:radial-gradient(ellipse_at_center,black_55%,transparent_100%)]",
+            patternClassName,
+          )}
+        >
+          <defs>
+            <pattern
+              id={patternId}
+              width={cellSize}
+              height={cellSize}
+              patternUnits="userSpaceOnUse"
+            >
+              <circle
+                cx={cellSize / 2}
+                cy={cellSize / 2}
+                r={dotRadius}
+                fill="currentColor"
+              />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+        </svg>
+        <div className="relative z-10">{children}</div>
+      </div>
+    );
+  },
+);
+
+DotMatrixBackground.displayName = "DotMatrixBackground";
+
+export const GraphPaperPattern = GraphPaperBackground;
+export const DotGridPattern = DotMatrixBackground;
