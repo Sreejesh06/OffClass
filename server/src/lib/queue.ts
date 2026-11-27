@@ -27,13 +27,19 @@ const defaultJobOptions = {
   attempts: 3,
   backoff: { type: "exponential" as const, delay: 2000 },
   removeOnComplete: true,
+  removeOnFail: 200,
 };
+
 const queues = new Map<string, Queue<SyncJobData>>();
 
 for (const name of Object.keys(QUEUE_CONFIGS)) {
   queues.set(
     name,
-    new Queue<SyncJobData>(name, { connection: redis, defaultJobOptions: { removeOnComplete: true, removeOnFail: 1000 }, prefix: 'sync' })
+    new Queue<SyncJobData>(name, {
+      connection: redis,
+      defaultJobOptions,
+      prefix: "sync",
+    })
   );
 }
 

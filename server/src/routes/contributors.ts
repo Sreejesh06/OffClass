@@ -92,7 +92,10 @@ async function fetchGitHubStats(): Promise<ContributorsResponse | null> {
     headers["Authorization"] = `Bearer ${process.env.GITHUB_TOKEN}`;
   }
 
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(10_000),
+  });
 
   // GitHub returns 202 while computing stats in background
   if (response.status === 202) {

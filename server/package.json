@@ -5,10 +5,14 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
     "dev": "tsx watch src/index.ts",
+    "dev:worker": "tsx watch src/workers/syncWorker.ts",
     "build": "tsup",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "start:worker": "node dist/workers/syncWorker.js"
   },
   "keywords": [],
   "author": "",
