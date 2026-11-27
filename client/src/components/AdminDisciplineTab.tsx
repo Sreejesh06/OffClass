@@ -1,11 +1,33 @@
-import React, { useState, useEffect } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../lib/api';
-import { Warning, Plus, X, MagnifyingGlass, ShieldWarning } from '@phosphor-icons/react';
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowUpRight, Search } from "lucide-react";
+import { Link } from "react-router-dom";
 
-interface DisciplineRecord {
+import { Add01Icon, Alert02Icon, ShieldCheckIcon } from "@/components/icons/huge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/cn";
+import { api } from "../lib/api";
+
+export interface DisciplineRecord {
   id: string;
-  user: { name: string; house: string };
+  userId?: string;
+  user: {
+    id?: string;
+    name: string;
+    house: string;
+    email?: string;
+  };
   violation: string;
   pointsDeducted: number;
   evidence: string | null;
@@ -13,254 +35,575 @@ interface DisciplineRecord {
   createdAt: string;
 }
 
+interface SearchStudentResult {
+  id: string;
+  name: string;
+  email: string;
+  house: string;
+  points?: number;
+}
+
+function getHousePillClasses(house?: string | null): string {
+  switch ((house ?? "").toUpperCase()) {
+    case "RED":
+      return "border-house-red/25 bg-house-red/10 text-house-red";
+    case "BLUE":
+      return "border-house-blue/25 bg-house-blue/10 text-house-blue";
+    case "GREEN":
+      return "border-house-green/25 bg-house-green/10 text-house-green";
+    case "PURPLE":
+      return "border-house-purple/25 bg-house-purple/10 text-house-purple";
+    default:
+      return "border-border bg-secondary text-muted-foreground";
+  }
+}
+
+function getHouseDotClasses(house?: string | null): string {
+  switch ((house ?? "").toUpperCase()) {
+    case "RED":
+      return "bg-house-red";
+    case "BLUE":
+      return "bg-house-blue";
+    case "GREEN":
+      return "bg-house-green";
+    case "PURPLE":
+      return "bg-house-purple";
+    default:
+      return "bg-muted-foreground";
+  }
+}
+
+function formatHouseName(house?: string | null): string {
+  if (!house) return "Unassigned";
+  const upper = house.toUpperCase();
+  return upper.charAt(0) + upper.slice(1).toLowerCase();
+}
+
+function formatShortDate(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export function AdminDisciplineTab() {
-  const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const { data: recordsData, isLoading } = useQuery({
-    queryKey: ['admin', 'discipline'],
+    queryKey: ["admin", "discipline"],
     queryFn: async () => {
-      const res = await api.get('/admin/discipline');
-      return res.data.records as DisciplineRecord[];
-    }
+      const res = await api.get("/admin/discipline");
+      return (res.data.records ?? []) as DisciplineRecord[];
+    },
   });
 
-  const records = recordsData || [];
+  const records = recordsData ?? [];
+
+  const totalPointsDocked = useMemo(
+    () => records.reduce((sum, item) => sum + (Number(item.pointsDeducted) || 0), 0),
+    [records],
+  );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem', padding: '1rem 0' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <ShieldWarning weight="duotone" />
-            Discipline Log
-          </h2>
-          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-            Penalties dock points directly from the House, not the individual student.
+    <div className="flex flex-col gap-5">
+      {/* Header bar */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="m-0 flex items-center gap-2 font-sans text-lg font-semibold tracking-tight text-foreground">
+              <Alert02Icon size={18} className="text-house-red" />
+              <span>House discipline log</span>
+            </h2>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-xs font-medium text-muted-foreground tabular-nums">
+              <span>{records.length}</span>
+              <span>{records.length === 1 ? "incident" : "incidents"}</span>
+            </span>
+            {totalPointsDocked > 0 ? (
+              <span className="inline-flex items-center rounded-full border border-house-red/25 bg-house-red/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-house-red tabular-nums">
+                -{totalPointsDocked} pts docked
+              </span>
+            ) : null}
+          </div>
+          <p className="m-0 max-w-[64ch] text-sm text-muted-foreground [text-wrap:pretty]">
+            Verified lab or conduct infractions deduct points from the student ledger and recalculate live house cup standings.
           </p>
         </div>
-        <button 
+
+        <Button
+          type="button"
           onClick={() => setIsModalOpen(true)}
-          style={{ padding: '0.75rem 1.5rem', background: '#e11d48', border: 'none', color: 'white', borderRadius: 'var(--radius-sm)', cursor: 'pointer', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+          className="w-fit shrink-0 bg-house-red text-white hover-fine:hover:opacity-92"
         >
-          <Plus weight="bold" /> Log Penalty
-        </button>
+          <Add01Icon size={15} />
+          <span>Log penalty</span>
+        </Button>
       </div>
 
-      <div className="dossier-card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div className="responsive-table-wrapper">
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-strong)' }}>
-                <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)' }}>Date</th>
-                <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)' }}>Student</th>
-                <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)' }}>House</th>
-                <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)' }}>Violation</th>
-                <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)' }}>Penalty</th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr><td colSpan={5} style={{ padding: '2rem', textAlign: 'center' }}>Loading records...</td></tr>
-              ) : records.length === 0 ? (
-                <tr><td colSpan={5} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>No discipline records found.</td></tr>
-              ) : (
-                records.map(record => (
-                  <tr key={record.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                    <td className="mono" style={{ padding: '1rem 1.5rem', fontSize: '0.85rem' }}>
-                      {new Date(record.createdAt).toLocaleDateString()}
-                    </td>
-                    <td style={{ padding: '1rem 1.5rem', fontWeight: 600 }}>{record.user.name}</td>
-                    <td style={{ padding: '1rem 1.5rem' }}>
-                      <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '0.25rem 0.5rem', borderRadius: '4px', background: `var(--bg-surface)`, border: '1px solid var(--border-strong)' }}>
-                        {record.user.house}
-                      </span>
-                    </td>
-                    <td style={{ padding: '1rem 1.5rem' }}>
-                      <div style={{ fontSize: '0.875rem' }}>{record.violation}</div>
-                      {record.evidence && (
-                        <a href={record.evidence} target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: '#2563eb', textDecoration: 'underline' }}>View Evidence</a>
-                      )}
-                    </td>
-                    <td className="mono" style={{ padding: '1rem 1.5rem', color: '#e11d48', fontWeight: 700 }}>
-                      -{record.pointsDeducted} pts
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+      {/* Discipline records table */}
+      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        {isLoading ? (
+          <div className="flex items-center justify-center px-6 py-14 text-sm font-medium text-muted-foreground">
+            Loading discipline ledger…
+          </div>
+        ) : records.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
+            <div className="flex size-10 items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground">
+              <ShieldCheckIcon size={20} />
+            </div>
+            <p className="m-0 text-sm font-semibold text-foreground">
+              No disciplinary incidents recorded
+            </p>
+            <p className="m-0 max-w-md text-xs text-muted-foreground [text-wrap:pretty]">
+              All four specialization houses have a clean conduct ledger for this term.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-border bg-secondary/60">
+                  <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                    Date
+                  </th>
+                  <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                    Student
+                  </th>
+                  <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                    House
+                  </th>
+                  <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                    Violation
+                  </th>
+                  <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                    Term
+                  </th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">
+                    Penalty
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {records.map((record) => {
+                  const studentId = record.userId ?? record.user?.id;
+                  return (
+                    <tr
+                      key={record.id}
+                      className="border-b border-border last:border-b-0 transition-colors duration-100 hover-fine:hover:bg-secondary/40"
+                    >
+                      <td className="px-4 py-3.5 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                        {formatShortDate(record.createdAt)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex flex-col">
+                          {studentId ? (
+                            <Link
+                              to={`/profile/${studentId}`}
+                              className="inline-flex w-fit items-center gap-1 text-sm font-medium text-foreground transition-colors duration-100 hover-fine:hover:text-[#FF5400] hover-fine:hover:underline"
+                            >
+                              <span>{record.user.name}</span>
+                              <ArrowUpRight size={13} className="text-muted-foreground" />
+                            </Link>
+                          ) : (
+                            <span className="text-sm font-medium text-foreground">
+                              {record.user.name}
+                            </span>
+                          )}
+                          {record.user.email ? (
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              {record.user.email}
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+                            getHousePillClasses(record.user.house),
+                          )}
+                        >
+                          <span
+                            aria-hidden
+                            className={cn("size-1.5 rounded-full", getHouseDotClasses(record.user.house))}
+                          />
+                          <span>{formatHouseName(record.user.house)}</span>
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <p className="m-0 max-w-md text-sm text-foreground [text-wrap:pretty]">
+                          {record.violation}
+                        </p>
+                        {record.evidence ? (
+                          <a
+                            href={record.evidence}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#FF5400] underline-offset-4 transition-colors duration-100 hover-fine:hover:underline"
+                          >
+                            <span>Inspect evidence</span>
+                            <ArrowUpRight size={12} />
+                          </a>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex rounded-md border border-border bg-secondary/70 px-2 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
+                          {record.termName || "Current"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-mono text-sm font-semibold whitespace-nowrap text-house-red tabular-nums">
+                        -{record.pointsDeducted} pts
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
-      {isModalOpen && <LogPenaltyModal onClose={() => setIsModalOpen(false)} />}
+      <LogPenaltyModal
+        open={isModalOpen}
+        onOpenChange={setIsModalOpen}
+      />
     </div>
   );
 }
 
-function LogPenaltyModal({ onClose }: { onClose: () => void }) {
+interface LogPenaltyModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
   const queryClient = useQueryClient();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [selectedUser, setSelectedUser] = useState<any | null>(null);
-  
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchStudentResult[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<SearchStudentResult | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const [formData, setFormData] = useState({
-    violation: '',
+    violation: "",
     pointsDeducted: 10,
-    evidence: '',
-    termName: 'Current'
+    evidence: "",
+    termName: "Current",
   });
 
-  // Debounced search
   useEffect(() => {
-    if (searchQuery.length < 2) {
+    if (!open) {
+      setSearchQuery("");
       setSearchResults([]);
+      setSelectedUser(null);
+      setErrorMsg(null);
+      setFormData({
+        violation: "",
+        pointsDeducted: 10,
+        evidence: "",
+        termName: "Current",
+      });
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setSearchResults([]);
+      setIsSearching(false);
       return;
     }
-    const timer = setTimeout(async () => {
+
+    let cancelled = false;
+    setIsSearching(true);
+
+    const timer = globalThis.setTimeout(async () => {
       try {
-        const res = await api.get(`/admin/users/search?q=${encodeURIComponent(searchQuery)}`);
-        setSearchResults(res.data.users);
-      } catch (e) {
-        console.error(e);
+        const res = await api.get(`/admin/users/search?q=${encodeURIComponent(trimmed)}`);
+        if (!cancelled) {
+          setSearchResults((res.data.users ?? []) as SearchStudentResult[]);
+        }
+      } catch {
+        if (!cancelled) {
+          setSearchResults([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsSearching(false);
+        }
       }
     }, 300);
-    return () => clearTimeout(timer);
+
+    return () => {
+      cancelled = true;
+      globalThis.clearTimeout(timer);
+    };
   }, [searchQuery]);
 
   const submitMutation = useMutation({
     mutationFn: async () => {
-      await api.post('/admin/discipline', {
+      if (!selectedUser) return;
+      await api.post("/admin/discipline", {
         userId: selectedUser.id,
-        violation: formData.violation,
+        violation: formData.violation.trim(),
         pointsDeducted: Number(formData.pointsDeducted),
-        evidence: formData.evidence || null,
-        termName: formData.termName
+        evidence: formData.evidence.trim() || null,
+        termName: formData.termName.trim() || "Current",
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'discipline'] });
-      queryClient.invalidateQueries({ queryKey: ['leaderboard', 'house-score'] }); // Refresh the math
-      onClose();
-    }
+      setErrorMsg(null);
+      queryClient.invalidateQueries({ queryKey: ["admin", "discipline"] });
+      queryClient.invalidateQueries({ queryKey: ["leaderboard", "house-score"] });
+      onOpenChange(false);
+    },
+    onError: (err: unknown) => {
+      const maybeAxios = err as { response?: { data?: { error?: string } } };
+      setErrorMsg(
+        maybeAxios.response?.data?.error ?? "Unable to record disciplinary deduction. Check inputs and try again.",
+      );
+    },
   });
 
-  return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem', background: 'rgba(15, 23, 42, 0.4)', backdropFilter: 'blur(4px)' }}>
-      <div style={{ background: 'var(--bg-base)', borderRadius: '1rem', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)', width: '100%', maxWidth: '32rem', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div style={{ width: '2rem', height: '2rem', borderRadius: '9999px', background: 'rgba(225, 29, 72, 0.1)', color: '#e11d48', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Warning size={18} weight="fill" />
-            </div>
-            <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)' }}>Log Disciplinary Action</h2>
-          </div>
-          <button onClick={onClose} style={{ padding: '0.5rem', color: 'var(--text-secondary)', background: 'transparent', border: 'none', borderRadius: '9999px', cursor: 'pointer' }}>
-            <X size={20} />
-          </button>
-        </div>
+  const canSubmit =
+    Boolean(selectedUser) &&
+    formData.violation.trim().length > 0 &&
+    Number.isFinite(formData.pointsDeducted) &&
+    formData.pointsDeducted > 0 &&
+    formData.pointsDeducted <= 10000 &&
+    !submitMutation.isPending;
 
-        <div style={{ padding: '1.5rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg border-border bg-popover text-popover-foreground">
+        <DialogHeader>
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-house-red/25 bg-house-red/10 text-house-red">
+              <Alert02Icon size={16} />
+            </span>
+            <DialogTitle>Log disciplinary action</DialogTitle>
+          </div>
+          <DialogDescription>
+            Select a student and document the infraction. Points are deducted atomically from their standing and house cup score.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-4 py-1">
           {!selectedUser ? (
-            <div>
-              <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>Search Student</label>
-              <div style={{ position: 'relative' }}>
-                <MagnifyingGlass style={{ position: 'absolute', left: '0.75rem', top: '0.75rem', color: 'var(--text-secondary)' }} />
-                <input 
+            <div className="space-y-2">
+              <Label htmlFor="discipline-student-search">Search student</Label>
+              <div className="relative">
+                <Search
+                  size={15}
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  id="discipline-student-search"
                   autoFocus
-                  placeholder="Type name or email..."
+                  placeholder="Search by student name or college email…"
                   value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  style={{ width: '100%', background: 'var(--bg-surface)', border: '1px solid var(--border-strong)', borderRadius: '0.75rem', padding: '0.5rem 1rem 0.5rem 2.5rem', color: 'var(--text-primary)', boxSizing: 'border-box' }}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9"
                 />
               </div>
-              
-              {searchResults.length > 0 && (
-                <div style={{ marginTop: '0.5rem', border: '1px solid var(--border-subtle)', borderRadius: '0.5rem', overflow: 'hidden' }}>
-                  {searchResults.map(u => (
-                    <div 
-                      key={u.id} 
-                      onClick={() => setSelectedUser(u)}
-                      style={{ padding: '0.75rem', cursor: 'pointer', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-base)' }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.875rem' }}>{u.name}</div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{u.email}</div>
-                      </div>
-                      <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', background: 'var(--bg-surface)', padding: '0.25rem 0.5rem', borderRadius: '0.25rem' }}>{u.house}</div>
+
+              {searchQuery.trim().length >= 2 ? (
+                <div
+                  role="listbox"
+                  aria-label="Matching students"
+                  className="max-h-56 overflow-y-auto rounded-xl border border-border bg-card divide-y divide-border"
+                >
+                  {isSearching ? (
+                    <div className="px-3.5 py-3 text-xs text-muted-foreground">
+                      Searching student directory…
                     </div>
-                  ))}
+                  ) : searchResults.length === 0 ? (
+                    <div className="px-3.5 py-3 text-xs text-muted-foreground">
+                      No matching student accounts for "{searchQuery.trim()}".
+                    </div>
+                  ) : (
+                    searchResults.map((student) => (
+                      <button
+                        key={student.id}
+                        type="button"
+                        role="option"
+                        aria-selected={false}
+                        onClick={() => {
+                          setSelectedUser(student);
+                          setErrorMsg(null);
+                        }}
+                        className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors duration-100 hover-fine:hover:bg-secondary/70"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-medium text-foreground">
+                            {student.name}
+                          </div>
+                          <div className="truncate font-mono text-xs text-muted-foreground">
+                            {student.email}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {typeof student.points === "number" ? (
+                            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                              {student.points} pts
+                            </span>
+                          ) : null}
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                              getHousePillClasses(student.house),
+                            )}
+                          >
+                            {formatHouseName(student.house)}
+                          </span>
+                        </div>
+                      </button>
+                    ))
+                  )}
                 </div>
+              ) : (
+                <p className="m-0 text-xs text-muted-foreground">
+                  Type at least 2 characters to search active students.
+                </p>
               )}
             </div>
           ) : (
             <>
-              <div style={{ padding: '0.75rem', background: 'var(--bg-surface)', borderRadius: '0.5rem', border: '1px solid var(--border-strong)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em', marginBottom: '0.25rem' }}>Target Student</div>
-                  <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{selectedUser.name} <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>({selectedUser.house})</span></div>
+              {/* Target student summary card */}
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/65 px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <div className="font-mono text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Selected student
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                    <span className="truncate text-sm font-semibold text-foreground">
+                      {selectedUser.name}
+                    </span>
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                        getHousePillClasses(selectedUser.house),
+                      )}
+                    >
+                      {formatHouseName(selectedUser.house)}
+                    </span>
+                    {typeof selectedUser.points === "number" ? (
+                      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        ({selectedUser.points} pts)
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="truncate font-mono text-xs text-muted-foreground">
+                    {selectedUser.email}
+                  </div>
                 </div>
-                <button onClick={() => setSelectedUser(null)} style={{ fontSize: '0.75rem', color: '#2563eb', background: 'transparent', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}>Change</button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setSelectedUser(null)}
+                >
+                  Change
+                </Button>
               </div>
 
-              <div>
-                <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>Infraction Details *</label>
-                <textarea 
+              <div className="space-y-1.5">
+                <Label htmlFor="discipline-violation">Infraction details</Label>
+                <Textarea
+                  id="discipline-violation"
                   required
-                  rows={2}
+                  rows={3}
                   value={formData.violation}
-                  onChange={e => setFormData({ ...formData, violation: e.target.value })}
-                  placeholder="e.g. Unauthorized lab access outside hours"
-                  style={{ width: '100%', background: 'var(--bg-surface)', border: '1px solid var(--border-strong)', borderRadius: '0.75rem', padding: '0.5rem 1rem', color: 'var(--text-primary)', boxSizing: 'border-box', resize: 'none' }}
+                  onChange={(e) =>
+                    setFormData({ ...formData, violation: e.target.value })
+                  }
+                  placeholder="e.g. Sharing active CTF flags across teams during internal qualifier"
+                  className="resize-none"
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>Points Docked *</label>
-                  <input 
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="discipline-points">Points deducted</Label>
+                  <Input
+                    id="discipline-points"
                     required
                     type="number"
-                    min="1"
+                    min={1}
+                    max={10000}
                     value={formData.pointsDeducted}
-                    onChange={e => setFormData({ ...formData, pointsDeducted: Number(e.target.value) })}
-                    style={{ width: '100%', background: 'var(--bg-surface)', border: '1px solid var(--border-strong)', borderRadius: '0.75rem', padding: '0.5rem 1rem', color: 'var(--text-primary)', boxSizing: 'border-box' }}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        pointsDeducted: Number(e.target.value),
+                      })
+                    }
+                    className="font-mono tabular-nums"
                   />
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>Term (Optional)</label>
-                  <input 
+                <div className="space-y-1.5">
+                  <Label htmlFor="discipline-term">Term label</Label>
+                  <Input
+                    id="discipline-term"
                     value={formData.termName}
-                    onChange={e => setFormData({ ...formData, termName: e.target.value })}
-                    style={{ width: '100%', background: 'var(--bg-surface)', border: '1px solid var(--border-strong)', borderRadius: '0.75rem', padding: '0.5rem 1rem', color: 'var(--text-primary)', boxSizing: 'border-box' }}
+                    onChange={(e) =>
+                      setFormData({ ...formData, termName: e.target.value })
+                    }
+                    placeholder="Current"
                   />
                 </div>
               </div>
 
-              <div>
-                <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>Evidence URL (Optional)</label>
-                <input 
+              <div className="space-y-1.5">
+                <Label htmlFor="discipline-evidence">Evidence URL (optional)</Label>
+                <Input
+                  id="discipline-evidence"
                   type="url"
                   value={formData.evidence}
-                  onChange={e => setFormData({ ...formData, evidence: e.target.value })}
-                  placeholder="Link to incident report or screenshot"
-                  style={{ width: '100%', background: 'var(--bg-surface)', border: '1px solid var(--border-strong)', borderRadius: '0.75rem', padding: '0.5rem 1rem', color: 'var(--text-primary)', boxSizing: 'border-box' }}
+                  onChange={(e) =>
+                    setFormData({ ...formData, evidence: e.target.value })
+                  }
+                  placeholder="https://…"
                 />
               </div>
 
-              <div style={{ paddingTop: '0.5rem' }}>
-                <button
-                  onClick={() => submitMutation.mutate()}
-                  disabled={submitMutation.isPending || !formData.violation}
-                  style={{ width: '100%', padding: '0.75rem', borderRadius: '0.75rem', background: '#e11d48', color: 'white', fontWeight: 700, border: 'none', cursor: submitMutation.isPending || !formData.violation ? 'not-allowed' : 'pointer', opacity: submitMutation.isPending || !formData.violation ? 0.7 : 1 }}
+              {errorMsg ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-house-red/30 bg-house-red/10 px-3.5 py-2.5 text-xs font-medium text-house-red"
                 >
-                  {submitMutation.isPending ? 'Logging Penalty...' : 'Log Penalty & Deduct Points'}
-                </button>
-              </div>
+                  {errorMsg}
+                </div>
+              ) : null}
             </>
           )}
         </div>
-      </div>
-    </div>
+
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
+          {selectedUser ? (
+            <Button
+              type="button"
+              disabled={!canSubmit}
+              onClick={() => submitMutation.mutate()}
+              className="bg-house-red text-white hover-fine:hover:opacity-92"
+            >
+              {submitMutation.isPending
+                ? "Logging deduction…"
+                : `Deduct ${Number.isFinite(formData.pointsDeducted) && formData.pointsDeducted > 0 ? formData.pointsDeducted : 0} pts`}
+            </Button>
+          ) : null}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
