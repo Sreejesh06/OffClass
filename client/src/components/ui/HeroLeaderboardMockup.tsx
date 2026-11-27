@@ -1,20 +1,26 @@
-import { useState, useMemo } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'motion/react';
-import {
-  Trophy,
-  Star,
-  Crown,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  Lock,
-  ArrowRight,
-  Shield,
-} from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { api } from '../../lib/api';
+import {
+  SegmentedToggleButton,
+  StackedCardsEffect,
+  TerminalLogCard,
+  Two26ActionPill,
+  type StackedCardItem,
+  type TerminalLogLine,
+} from '@/components/opensourceui';
+import {
+  Award01Icon,
+  FileCheckIcon,
+  IdVerifiedIcon,
+  QrCodeScanIcon,
+  ShieldCheckIcon,
+  TrophyIcon,
+} from '@/components/icons/huge';
 
+type PreviewMode = 'standings' | 'dossier' | 'notary';
 type HouseTab = 'overall' | 'RED' | 'BLUE' | 'GREEN' | 'PURPLE';
 
 interface LeaderboardEntry {
@@ -27,55 +33,138 @@ interface LeaderboardEntry {
   avatar: string | null;
 }
 
+interface RawHouseStanding {
+  name: string;
+  points: number;
+}
+
+const PREVIEW_MODE_OPTIONS = [
+  { value: 'standings', label: 'House Cup & Top Students' },
+  { value: 'dossier', label: 'Dossier Specimen' },
+  { value: 'notary', label: 'Immutable Notary Check' },
+] as const;
+
+const HOUSE_FILTER_OPTIONS = [
+  { value: 'overall', label: 'Overall', accentColor: '#FF5400' },
+  { value: 'RED', label: 'Red', accentColor: '#E11D48' },
+  { value: 'BLUE', label: 'Blue', accentColor: '#2563EB' },
+  { value: 'GREEN', label: 'Green', accentColor: '#059669' },
+  { value: 'PURPLE', label: 'Purple', accentColor: '#7C3AED' },
+] as const;
+
 const HOUSE_CONFIG = {
   RED: {
-    label: 'Red House (Lion)',
-    specialty: 'The Offensive Force • Adversary Simulation',
-    color: '#ef4444',
-    border: 'border-red-500/40',
-    bg: 'bg-red-500/10',
-    text: 'text-red-500',
-    barColor: 'bg-red-500',
+    label: 'Red House • Lion',
+    shortName: 'Red',
+    specialty: 'The Offensive Force • Penetration Testing & Red Team Ops',
+    accent: 'var(--house-red)',
+    hex: '#E11D48',
+    badgeClass:
+      'border-[color-mix(in_srgb,var(--house-red)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-red)_10%,transparent)] text-[var(--house-red)]',
   },
   BLUE: {
-    label: 'Blue House (Wolf)',
-    specialty: 'The Defensive Shield • Resilient Systems & SOC',
-    color: '#3b82f6',
-    border: 'border-blue-500/40',
-    bg: 'bg-blue-500/10',
-    text: 'text-blue-500',
-    barColor: 'bg-blue-500',
+    label: 'Blue House • Wolf',
+    shortName: 'Blue',
+    specialty: 'The Defensive Shield • SOC, SIEM & Incident Response',
+    accent: 'var(--house-blue)',
+    hex: '#2563EB',
+    badgeClass:
+      'border-[color-mix(in_srgb,var(--house-blue)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-blue)_10%,transparent)] text-[var(--house-blue)]',
   },
   GREEN: {
-    label: 'Green House (Phoenix)',
-    specialty: 'The Innovation Engine • DevSecOps, AppSec & Research',
-    color: '#10b981',
-    border: 'border-emerald-500/40',
-    bg: 'bg-emerald-500/10',
-    text: 'text-emerald-500',
-    barColor: 'bg-emerald-500',
+    label: 'Green House • Phoenix',
+    shortName: 'Green',
+    specialty: 'The Innovation Engine • DevSecOps, AppSec & Cryptography',
+    accent: 'var(--house-green)',
+    hex: '#059669',
+    badgeClass:
+      'border-[color-mix(in_srgb,var(--house-green)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-green)_10%,transparent)] text-[var(--house-green)]',
   },
   PURPLE: {
-    label: 'Purple House (Panther)',
-    specialty: 'The Strategic Mind • OSINT, GRC & Strategy',
-    color: '#a855f7',
-    border: 'border-purple-500/40',
-    bg: 'bg-purple-500/10',
-    text: 'text-purple-500',
-    barColor: 'bg-purple-500',
+    label: 'Purple House • Panther',
+    shortName: 'Purple',
+    specialty: 'The Strategic Mind • OSINT, Threat Intel & GRC',
+    accent: 'var(--house-purple)',
+    hex: '#7C3AED',
+    badgeClass:
+      'border-[color-mix(in_srgb,var(--house-purple)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-purple)_10%,transparent)] text-[var(--house-purple)]',
   },
-};
+} as const;
 
-const getAvatarUrl = (id: string, name: string, avatar: string | null) => {
-  if (avatar && avatar.startsWith('data:image')) return avatar;
+const CANONICAL_HOUSES = [
+  { key: 'RED', name: 'Red', hex: '#E11D48', token: 'var(--house-red)' },
+  { key: 'BLUE', name: 'Blue', hex: '#2563EB', token: 'var(--house-blue)' },
+  { key: 'GREEN', name: 'Green', hex: '#059669', token: 'var(--house-green)' },
+  { key: 'PURPLE', name: 'Purple', hex: '#7C3AED', token: 'var(--house-purple)' },
+] as const;
+
+const DOSSIER_SPECIMEN_DECK: readonly StackedCardItem[] = [
+  {
+    id: 'dossier-primary',
+    badge: 'DOSSIER ARCHITECTURE',
+    title: 'Proof-of-Work Student Profile',
+    subtitle: 'Synced Telemetry + Faculty Ledger',
+    description:
+      'Every student builds an auditable technical record combining external platform syncs, seasonal house points, and verified credentials.',
+    meta: '6 SOURCES',
+    accentColor: '#FF5400',
+    tags: ['GitHub', 'HackTheBox', 'Codeforces', 'Polygon Amoy'],
+    avatarText: 'PW',
+  },
+  {
+    id: 'dossier-layer-2',
+    title: 'Seasonal Term Ledger',
+    meta: 'TERM RESET',
+  },
+  {
+    id: 'dossier-layer-3',
+    title: 'SHA-256 Anchored Certs',
+    meta: '0 PII',
+  },
+];
+
+const NOTARY_TERMINAL_LINES: readonly TerminalLogLine[] = [
+  {
+    id: 'notary-1',
+    type: 'cmd',
+    text: 'cryptid notary inspect --network polygon-amoy',
+    timestamp: '01',
+  },
+  {
+    id: 'notary-2',
+    type: 'out',
+    text: 'Step 1/3  Querying PostgreSQL 16 credential record (faculty sign-off)...',
+    meta: 'OFF-CHAIN',
+  },
+  {
+    id: 'notary-3',
+    type: 'info',
+    text: 'Step 2/3  Computing deterministic SHA-256 digest (stripping Name, Email, Roll)...',
+    meta: '0 PII',
+  },
+  {
+    id: 'notary-4',
+    type: 'ok',
+    text: 'Step 3/3  Polygon Amoy contract state ready for independent recruiter check.',
+    meta: 'VERIFIABLE',
+  },
+];
+
+function getAvatarUrl(id: string, name: string, avatar: string | null): string {
+  if (avatar && (avatar.startsWith('data:image') || avatar.startsWith('http'))) {
+    return avatar;
+  }
   const seed = avatar || name || id;
-  return `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(seed)}&backgroundColor=transparent`;
-};
+  return `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(seed)}&backgroundColor=f7f4f0&textColor=0d0d0d`;
+}
 
 export function HeroLeaderboardMockup() {
+  const navigate = useNavigate();
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('standings');
   const [activeTab, setActiveTab] = useState<HouseTab>('overall');
+  const [credentialUuid, setCredentialUuid] = useState('');
 
-  // 1. Fetch Real-time Leaderboard for the active tab
+  // 1. Real-time Leaderboard query (100% preserved)
   const { data: leaderboardData, isLoading: isLeaderboardLoading } = useQuery({
     queryKey: ['hero-leaderboard', activeTab],
     queryFn: async () => {
@@ -89,8 +178,8 @@ export function HeroLeaderboardMockup() {
     staleTime: 30 * 1000,
   });
 
-  // 2. Fetch Real-time House Cup Standings (Hall of Fame)
-  const { data: hallOfFameData } = useQuery({
+  // 2. Real-time House Cup Standings query (100% preserved, fake fallback numbers removed)
+  const { data: hallOfFameData, isLoading: isHousesLoading } = useQuery({
     queryKey: ['hero-hall-of-fame'],
     queryFn: async () => {
       const res = await api.get('/leaderboard/hall-of-fame');
@@ -99,453 +188,537 @@ export function HeroLeaderboardMockup() {
     staleTime: 60 * 1000,
   });
 
-  // Process Live House Cup Stats
   const houseStandings = useMemo(() => {
-    const list = hallOfFameData?.houseStandings || [
-      { name: 'Green', points: 123541 },
-      { name: 'Purple', points: 122458 },
-      { name: 'Blue', points: 102028 },
-      { name: 'Red', points: 69421 },
-    ];
-    const total = list.reduce((sum: number, h: any) => sum + (h.points || 0), 0) || 1;
-    const sorted = [...list].sort((a: any, b: any) => b.points - a.points);
+    const rawList: RawHouseStanding[] = Array.isArray(hallOfFameData?.houseStandings)
+      ? hallOfFameData.houseStandings
+      : [];
+
+    const normalized = CANONICAL_HOUSES.map((house) => {
+      const match = rawList.find(
+        (item) => item.name?.toLowerCase() === house.name.toLowerCase()
+      );
+      return {
+        ...house,
+        points: Math.max(0, Number(match?.points ?? 0)),
+      };
+    });
+
+    const total = normalized.reduce((sum, item) => sum + item.points, 0);
+    const sorted = [...normalized].sort((a, b) => b.points - a.points);
+    const hasPoints = total > 0;
+
     return {
-      list,
+      list: normalized,
       sorted,
       total,
-      leader: sorted[0] || { name: 'Green', points: 0 },
+      hasPoints,
+      leader: hasPoints ? sorted[0] : null,
     };
   }, [hallOfFameData]);
 
-  // Process Entries
   const entries: LeaderboardEntry[] = useMemo(() => {
-    return leaderboardData?.leaderboard || [];
+    return Array.isArray(leaderboardData?.leaderboard)
+      ? leaderboardData.leaderboard
+      : [];
   }, [leaderboardData]);
 
   const top3 = entries.slice(0, 3);
   const runnersUp = entries.slice(3, 6);
 
+  const handleVerifySubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const cleaned = credentialUuid.trim();
+    if (cleaned) {
+      navigate(`/verify/${encodeURIComponent(cleaned)}`);
+    } else {
+      navigate('/verify');
+    }
+  };
+
+  const activeUrlPath =
+    previewMode === 'standings'
+      ? activeTab === 'overall'
+        ? '/leaderboard'
+        : `/leaderboard?house=${activeTab.toLowerCase()}`
+      : previewMode === 'dossier'
+        ? '/profile'
+        : '/verify';
+
   return (
-    <div className="w-full rounded-3xl border border-black/15 dark:border-white/10 bg-card text-card-foreground shadow-[0_24px_50px_-12px_rgba(0,0,0,0.45),0_0_0_1px_rgba(255,255,255,0.06)] relative z-10 overflow-hidden text-left font-sans select-none backdrop-blur-md">
-      {/* ─────────────────────────────────────────────────────────────
-          1. BROWSER CHROME BAR
-         ───────────────────────────────────────────────────────────── */}
-      <div className="h-12 border-b border-border bg-muted/40 flex items-center px-4 justify-between backdrop-blur-md">
-        <div className="flex items-center gap-2">
-          <span className="w-3 h-3 rounded-full bg-red-400 border border-red-500/30" />
-          <span className="w-3 h-3 rounded-full bg-yellow-400 border border-yellow-500/30" />
-          <span className="w-3 h-3 rounded-full bg-emerald-400 border border-emerald-500/30" />
-
-          {/* Interactive URL Pill */}
-          <div className="ml-3 hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-background/80 border border-border text-xs font-mono text-muted-foreground shadow-xs">
-            <Lock className="w-3 h-3 text-emerald-500" />
-            <span>cryptid.sece.ac.in/leaderboard</span>
-          </div>
-        </div>
-
-        {/* Live Redis & DB Telemetry */}
-        <div className="flex items-center gap-2 text-xs font-mono">
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold text-[11px]">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            Live DB &bull; Real-time
-          </span>
-        </div>
-      </div>
-
-      {/* ─────────────────────────────────────────────────────────────
-          2. HOUSE CUP REAL-TIME WAR BAR (Aggregated from Real Points)
-         ───────────────────────────────────────────────────────────── */}
-      <div className="px-6 py-4 border-b border-border bg-muted/20">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+    <div className="w-full overflow-hidden rounded-[28px] border border-border bg-card text-card-foreground shadow-[0_24px_60px_-18px_rgba(13,13,13,0.16)] dark:shadow-[0_28px_64px_-18px_rgba(0,0,0,0.65)] text-left font-sans">
+      {/* Studio Chrome Header + 3-Mode Segmented Switcher */}
+      <div className="flex flex-col gap-3 border-b border-border bg-secondary/55 px-4 py-3.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center justify-between gap-3 lg:justify-start">
           <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-lg bg-zinc-900 dark:bg-zinc-800 text-white flex items-center justify-center text-xs font-heading font-black border border-white/10 shadow-xs">
-              <Trophy className="w-3.5 h-3.5 text-crypto-yellow" />
-            </span>
-            <span className="font-heading font-extrabold text-sm text-foreground tracking-tight">
-              House Cup Battle
-            </span>
-            <span className="text-xs font-mono font-bold text-foreground bg-muted/70 px-2 py-0.5 rounded-md border border-border flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-              {houseStandings.leader.name} House leading ({(houseStandings.leader.points / 1000).toFixed(1)}k pts)
+            <span className="size-2.5 rounded-full bg-[#FF5400]" aria-hidden="true" />
+            <span className="size-2.5 rounded-full bg-foreground/15" aria-hidden="true" />
+            <span className="size-2.5 rounded-full bg-foreground/15" aria-hidden="true" />
+            <span className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 font-mono text-[11px] font-medium text-muted-foreground">
+              <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span>cryptid.sece.ac.in{activeUrlPath}</span>
             </span>
           </div>
-          <span className="text-xs font-mono text-muted-foreground">
-            {(houseStandings.total / 1000).toFixed(1)}k Total Verified Points
+
+          <span className="inline-flex lg:hidden items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Live API
           </span>
         </div>
 
-        {/* Stacked 4-House Territory Bar (Real Percentages) */}
-        <div className="flex h-3 w-full rounded-full overflow-hidden border border-border bg-muted/50 shadow-inner">
-          {['Red', 'Blue', 'Green', 'Purple'].map((hName) => {
-            const hData = houseStandings.list.find(
-              (x: any) => x.name.toLowerCase() === hName.toLowerCase()
-            );
-            const pts = hData?.points || 0;
-            const pct = Math.max(5, (pts / houseStandings.total) * 100);
-            const colorClass =
-              hName === 'Red'
-                ? 'bg-red-500'
-                : hName === 'Blue'
-                ? 'bg-blue-500'
-                : hName === 'Green'
-                ? 'bg-emerald-500'
-                : 'bg-purple-500';
-
-            return (
-              <div
-                key={hName}
-                style={{ width: `${pct}%` }}
-                className={`${colorClass} h-full transition-all duration-500`}
-                title={`${hName}: ${pts.toLocaleString()} pts (${pct.toFixed(1)}%)`}
-              />
-            );
-          })}
-        </div>
-
-        {/* Real-time Legend */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px] font-mono font-bold pt-2">
-          {['Red', 'Blue', 'Green', 'Purple'].map((hName) => {
-            const hData = houseStandings.list.find(
-              (x: any) => x.name.toLowerCase() === hName.toLowerCase()
-            );
-            const pts = hData?.points || 0;
-            const textClass =
-              hName === 'Red'
-                ? 'text-red-500'
-                : hName === 'Blue'
-                ? 'text-blue-500'
-                : hName === 'Green'
-                ? 'text-emerald-500'
-                : 'text-purple-500';
-
-            return (
-              <div key={hName} className={textClass}>
-                {hName}: {(pts / 1000).toFixed(1)}k pts
-              </div>
-            );
-          })}
+        <div className="flex items-center justify-between gap-3">
+          <SegmentedToggleButton
+            size="sm"
+            options={PREVIEW_MODE_OPTIONS}
+            value={previewMode}
+            onValueChange={(val) => setPreviewMode(val as PreviewMode)}
+            aria-label="Department preview mode"
+          />
         </div>
       </div>
 
-      {/* ─────────────────────────────────────────────────────────────
-          3. REAL-TIME HOUSE FILTER TABS
-         ───────────────────────────────────────────────────────────── */}
-      <div className="px-6 pt-5 pb-3 flex items-center justify-between flex-wrap gap-3 border-b border-border bg-card">
+      {/* MODE 1: HOUSE CUP & TOP STUDENTS */}
+      {previewMode === 'standings' && (
         <div>
-          <h3 className="font-heading font-extrabold text-xl text-foreground">
-            {activeTab === 'overall' ? 'Department Overall Leaderboard' : HOUSE_CONFIG[activeTab].label}
-          </h3>
-          <p className="text-xs font-mono text-muted-foreground mt-0.5">
-            {activeTab === 'overall'
-              ? 'Real-time ranking of verified cadets across all four houses'
-              : HOUSE_CONFIG[activeTab].specialty}
-          </p>
-        </div>
-
-        {/* Tab Buttons */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-muted/60 border border-border">
-          {(
-            [
-              { id: 'overall', label: 'Overall' },
-              { id: 'RED', label: 'Red' },
-              { id: 'BLUE', label: 'Blue' },
-              { id: 'GREEN', label: 'Green' },
-              { id: 'PURPLE', label: 'Purple' },
-            ] as const
-          ).map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-zinc-900 dark:bg-zinc-800 text-white dark:text-zinc-100 border border-black/10 dark:border-white/10 shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ─────────────────────────────────────────────────────────────
-          4. PODIUM TOP 3 CARDS (Real Students from Database)
-         ───────────────────────────────────────────────────────────── */}
-      <div className="p-6 bg-muted/20 min-h-[380px]">
-        {isLeaderboardLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end mb-6 py-12">
-            {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                className="h-64 rounded-2xl border-2 border-border bg-card/60 animate-pulse flex flex-col items-center justify-center p-6"
-              >
-                <div className="w-16 h-16 rounded-full bg-muted mb-4" />
-                <div className="h-4 w-28 bg-muted rounded mb-2" />
-                <div className="h-3 w-16 bg-muted rounded" />
+          {/* Aggregated 4-House Cup Strip */}
+          <div className="border-b border-border bg-card px-4 py-4 sm:px-6">
+            <div className="mb-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex size-7 items-center justify-center rounded-full bg-[#FF5400]/12 text-[#FF5400]">
+                  <TrophyIcon size={15} />
+                </span>
+                <span className="font-display-condensed text-lg font-extrabold tracking-tight text-foreground">
+                  Inter-House Cup Standings
+                </span>
+                {isHousesLoading ? (
+                  <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                    Syncing standings...
+                  </span>
+                ) : houseStandings.leader ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-semibold text-foreground tabular-nums">
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: houseStandings.leader.token }}
+                      aria-hidden="true"
+                    />
+                    {houseStandings.leader.name} House leads ({houseStandings.leader.points.toLocaleString()} pts)
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+                    Term ledger open • 0 pts recorded
+                  </span>
+                )}
               </div>
-            ))}
-          </div>
-        ) : top3.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end mb-6">
-            {/* Rank #2 (Silver) */}
-            {top3[1] && (
-              <Link
-                to={`/profile/${top3[1].id}`}
-                className="group block order-2 md:order-1"
-              >
-                <motion.div
-                  key={`rank-2-${top3[1].id}`}
-                  initial={{ opacity: 0, y: 15 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: 0.05 }}
-                  className="rounded-2xl border border-black/10 dark:border-white/10 bg-card p-5 flex flex-col items-center text-center shadow-[0_12px_30px_-8px_rgba(0,0,0,0.35)] relative hover:-translate-y-1 transition-transform cursor-pointer"
-                >
-                  <div className="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-zinc-200 dark:bg-zinc-800 text-foreground font-mono text-xs font-black border border-border">
-                    #2
-                  </div>
-                  <div className="w-16 h-16 rounded-full border border-black/20 dark:border-white/15 overflow-hidden bg-muted mb-3 shadow-md mt-1 group-hover:scale-105 transition-transform">
-                    <img
-                      src={getAvatarUrl(top3[1].id, top3[1].name, top3[1].avatar)}
-                      alt={top3[1].name}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <h4 className="font-heading font-black text-base text-foreground truncate w-full group-hover:text-crypto-purple transition-colors">
-                    {top3[1].name}
-                  </h4>
-                  <span
-                    className={`inline-block mt-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
-                      HOUSE_CONFIG[top3[1].house]?.border || 'border-border'
-                    } ${HOUSE_CONFIG[top3[1].house]?.bg || 'bg-muted'} ${
-                      HOUSE_CONFIG[top3[1].house]?.text || 'text-foreground'
-                    }`}
-                  >
-                    {top3[1].house} House
-                  </span>
-                  <div className="mt-4 flex items-center gap-1.5 font-heading font-black text-xl text-foreground">
-                    <Star className="w-4 h-4 text-crypto-yellow fill-crypto-yellow" />
-                    <span>{top3[1].points.toLocaleString()}</span>
-                    <span className="text-xs font-mono font-bold text-muted-foreground">pts</span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-1 text-[11px] font-mono text-emerald-500 font-bold">
-                    {top3[1].previousRank > top3[1].rank ? (
-                      <>
-                        <TrendingUp className="w-3.5 h-3.5" />
-                        <span>+{top3[1].previousRank - top3[1].rank} rank jump</span>
-                      </>
-                    ) : top3[1].previousRank < top3[1].rank ? (
-                      <>
-                        <TrendingDown className="w-3.5 h-3.5 text-red-500" />
-                        <span className="text-red-500">
-                          -{top3[1].rank - top3[1].previousRank} rank
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Minus className="w-3.5 h-3.5 text-zinc-400" />
-                        <span className="text-muted-foreground">Holding rank</span>
-                      </>
-                    )}
-                  </div>
-                </motion.div>
-              </Link>
-            )}
 
-            {/* Rank #1 (Gold Champion - Elevated) */}
-            {top3[0] && (
-              <Link
-                to={`/profile/${top3[0].id}`}
-                className="group block order-1 md:order-2"
-              >
-                <motion.div
-                  key={`rank-1-${top3[0].id}`}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3 }}
-                  className="rounded-2xl border border-black/10 dark:border-white/10 bg-gradient-to-b from-crypto-yellow/15 via-card to-card p-6 flex flex-col items-center text-center shadow-[0_20px_40px_-10px_rgba(0,0,0,0.45)] relative md:-translate-y-3 border-t-3 border-t-crypto-yellow hover:-translate-y-4 transition-transform cursor-pointer"
-                >
-                  <div className="absolute -top-3.5 px-3 py-1 rounded-full bg-crypto-yellow text-black font-heading font-black text-xs border border-black/20 shadow-sm flex items-center gap-1">
-                    <Crown className="w-3.5 h-3.5 text-black fill-black" />
-                    <span>RANK #1</span>
-                  </div>
-                  <div className="w-20 h-20 rounded-full border-2 border-black/20 dark:border-white/20 overflow-hidden bg-muted mb-3 shadow-lg mt-2 ring-4 ring-crypto-yellow/20 group-hover:scale-105 transition-transform">
-                    <img
-                      src={getAvatarUrl(top3[0].id, top3[0].name, top3[0].avatar)}
-                      alt={top3[0].name}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <h4 className="font-heading font-black text-lg text-foreground truncate w-full group-hover:text-crypto-purple transition-colors">
-                    {top3[0].name}
-                  </h4>
-                  <span
-                    className={`inline-block mt-1 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-md border ${
-                      HOUSE_CONFIG[top3[0].house]?.border || 'border-border'
-                    } ${HOUSE_CONFIG[top3[0].house]?.bg || 'bg-muted'} ${
-                      HOUSE_CONFIG[top3[0].house]?.text || 'text-foreground'
-                    }`}
-                  >
-                    {top3[0].house} House
-                  </span>
-                  <div className="mt-4 flex items-center gap-1.5 font-heading font-black text-2xl text-foreground">
-                    <Star className="w-5 h-5 text-crypto-yellow fill-crypto-yellow" />
-                    <span>{top3[0].points.toLocaleString()}</span>
-                    <span className="text-xs font-mono font-bold text-muted-foreground">pts</span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-1 text-[11px] font-mono text-emerald-500 font-bold">
-                    <TrendingUp className="w-3.5 h-3.5" />
-                    <span>
-                      Lead by +{Math.max(0, top3[0].points - (top3[1]?.points || 0)).toLocaleString()} pts
-                    </span>
-                  </div>
-                </motion.div>
-              </Link>
-            )}
+              <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
+                {houseStandings.total.toLocaleString()} total verified pts
+              </span>
+            </div>
 
-            {/* Rank #3 (Bronze) */}
-            {top3[2] && (
-              <Link
-                to={`/profile/${top3[2].id}`}
-                className="group block order-3"
-              >
-                <motion.div
-                  key={`rank-3-${top3[2].id}`}
-                  initial={{ opacity: 0, y: 15 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: 0.1 }}
-                  className="rounded-2xl border border-black/10 dark:border-white/10 bg-card p-5 flex flex-col items-center text-center shadow-[0_12px_30px_-8px_rgba(0,0,0,0.35)] relative hover:-translate-y-1 transition-transform cursor-pointer"
-                >
-                  <div className="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-mono text-xs font-black border border-amber-300/40">
-                    #3
-                  </div>
-                  <div className="w-16 h-16 rounded-full border border-black/20 dark:border-white/15 overflow-hidden bg-muted mb-3 shadow-md mt-1 group-hover:scale-105 transition-transform">
-                    <img
-                      src={getAvatarUrl(top3[2].id, top3[2].name, top3[2].avatar)}
-                      alt={top3[2].name}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <h4 className="font-heading font-black text-base text-foreground truncate w-full group-hover:text-crypto-purple transition-colors">
-                    {top3[2].name}
-                  </h4>
-                  <span
-                    className={`inline-block mt-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
-                      HOUSE_CONFIG[top3[2].house]?.border || 'border-border'
-                    } ${HOUSE_CONFIG[top3[2].house]?.bg || 'bg-muted'} ${
-                      HOUSE_CONFIG[top3[2].house]?.text || 'text-foreground'
-                    }`}
-                  >
-                    {top3[2].house} House
-                  </span>
-                  <div className="mt-4 flex items-center gap-1.5 font-heading font-black text-xl text-foreground">
-                    <Star className="w-4 h-4 text-crypto-yellow fill-crypto-yellow" />
-                    <span>{top3[2].points.toLocaleString()}</span>
-                    <span className="text-xs font-mono font-bold text-muted-foreground">pts</span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-1 text-[11px] font-mono text-zinc-500 font-bold">
-                    <Minus className="w-3.5 h-3.5" />
-                    <span>Holding position</span>
-                  </div>
-                </motion.div>
-              </Link>
-            )}
-          </div>
-        ) : (
-          <div className="py-12 text-center font-mono text-muted-foreground text-sm">
-            No cadets placed yet in this house.
-          </div>
-        )}
+            {/* Proportional 4-House Bar */}
+            <div className="flex h-2.5 w-full overflow-hidden rounded-full border border-border bg-secondary">
+              {houseStandings.list.map((house) => {
+                const pct = houseStandings.hasPoints
+                  ? Math.max(4, (house.points / houseStandings.total) * 100)
+                  : 25;
+                return (
+                  <div
+                    key={house.key}
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: house.token,
+                      opacity: houseStandings.hasPoints ? 1 : 0.35,
+                    }}
+                    className="h-full border-r border-card/40 last:border-r-0 transition-[width,opacity] duration-200 ease-[var(--ease-out)]"
+                    title={`${house.name} House: ${house.points.toLocaleString()} pts`}
+                  />
+                );
+              })}
+            </div>
 
-        {/* ─────────────────────────────────────────────────────────────
-            5. REAL RUNNERS-UP TABLE ROWS (#4, #5, #6)
-           ───────────────────────────────────────────────────────────── */}
-        {runnersUp.length > 0 && (
-          <div className="space-y-2">
-            {runnersUp.map((cadet) => (
-              <Link
-                key={cadet.id}
-                to={`/profile/${cadet.id}`}
-                className="flex items-center justify-between p-3.5 rounded-2xl border border-black/10 dark:border-white/10 bg-card shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:-translate-y-0.5 transition-transform cursor-pointer group"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-xl bg-muted/80 border border-border flex items-center justify-center font-mono font-black text-xs text-foreground">
-                    #{cadet.rank}
-                  </span>
-                  <div className="w-9 h-9 rounded-full border border-black/15 dark:border-white/10 overflow-hidden bg-muted shrink-0 group-hover:scale-105 transition-transform">
-                    <img
-                      src={getAvatarUrl(cadet.id, cadet.name, cadet.avatar)}
-                      alt={cadet.name}
-                      className="w-full h-full object-cover"
+            {/* 4-House Legend */}
+            <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {houseStandings.list.map((house) => (
+                <button
+                  key={house.key}
+                  type="button"
+                  onClick={() => setActiveTab(house.key)}
+                  className="flex cursor-pointer items-center justify-between rounded-xl border border-border bg-secondary/45 px-3 py-1.5 text-left font-mono text-xs transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-foreground/25 hover-fine:hover:bg-secondary"
+                >
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: house.token }}
+                      aria-hidden="true"
                     />
+                    {house.name}
+                  </span>
+                  <span className="font-semibold text-muted-foreground tabular-nums">
+                    {house.points.toLocaleString()} pts
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Sub-Filter Bar */}
+          <div className="flex flex-col gap-3 border-b border-border bg-card px-4 py-3.5 sm:px-6 md:flex-row md:items-center md:justify-between">
+            <div>
+              <h3 className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
+                {activeTab === 'overall'
+                  ? 'Department Overall Standings'
+                  : HOUSE_CONFIG[activeTab].label}
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                {activeTab === 'overall'
+                  ? 'Live seasonal ranking across all four specialization houses'
+                  : HOUSE_CONFIG[activeTab].specialty}
+              </p>
+            </div>
+
+            <SegmentedToggleButton
+              size="sm"
+              options={HOUSE_FILTER_OPTIONS}
+              value={activeTab}
+              onValueChange={(val) => setActiveTab(val as HouseTab)}
+              aria-label="Filter standings by house"
+            />
+          </div>
+
+          {/* Leaderboard Body */}
+          <div className="bg-background/55 p-4 sm:p-6">
+            {isLeaderboardLoading ? (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                {[1, 2, 3].map((slot) => (
+                  <div
+                    key={slot}
+                    className="flex h-52 flex-col items-center justify-center rounded-2xl border border-border bg-card p-5"
+                  >
+                    <div className="mb-3 size-14 animate-pulse rounded-full bg-secondary" />
+                    <div className="mb-2 h-3.5 w-28 animate-pulse rounded-full bg-secondary" />
+                    <div className="h-3 w-16 animate-pulse rounded-full bg-secondary/70" />
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-heading font-bold text-sm text-foreground group-hover:text-crypto-purple transition-colors">
-                        {cadet.name}
-                      </span>
-                      <span
-                        className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border ${
-                          HOUSE_CONFIG[cadet.house]?.border || 'border-border'
-                        } ${HOUSE_CONFIG[cadet.house]?.bg || 'bg-muted'} ${
-                          HOUSE_CONFIG[cadet.house]?.text || 'text-foreground'
+                ))}
+              </div>
+            ) : top3.length > 0 ? (
+              <>
+                <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-3">
+                  {top3.map((student, idx) => {
+                    const houseMeta = HOUSE_CONFIG[student.house] ?? HOUSE_CONFIG.RED;
+                    const isFirst = idx === 0;
+                    const rankDelta = (student.previousRank || student.rank) - student.rank;
+
+                    return (
+                      <Link
+                        key={student.id}
+                        to={`/profile/${student.id}`}
+                        className={`group flex flex-col justify-between rounded-2xl border p-5 transition-[transform,border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 ${
+                          isFirst
+                            ? 'border-[#FF5400]/45 bg-card shadow-[0_12px_28px_-12px_rgba(255,84,0,0.22)] md:order-2'
+                            : idx === 1
+                              ? 'border-border bg-card md:order-1'
+                              : 'border-border bg-card md:order-3'
                         }`}
                       >
-                        {cadet.house}
-                      </span>
-                    </div>
-                    <p className="text-[10px] font-mono text-muted-foreground">
-                      {HOUSE_CONFIG[cadet.house]?.specialty || 'Cybersecurity Cadet'}
-                    </p>
-                  </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${
+                              isFirst
+                                ? 'bg-[#FF5400] text-white'
+                                : 'border border-border bg-secondary text-foreground'
+                            }`}
+                          >
+                            #{student.rank}
+                          </span>
+
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${houseMeta.badgeClass}`}
+                          >
+                            {houseMeta.shortName} House
+                          </span>
+                        </div>
+
+                        <div className="my-4 flex items-center gap-3.5">
+                          <img
+                            src={getAvatarUrl(student.id, student.name, student.avatar)}
+                            alt={student.name}
+                            className="size-13 shrink-0 rounded-full border border-border bg-secondary object-cover"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-sans text-base font-bold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:group-hover:text-[#FF5400]">
+                              {student.name}
+                            </p>
+                            <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                              {rankDelta > 0 ? (
+                                <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                                  <TrendingUp className="size-3" /> +{rankDelta} this term
+                                </span>
+                              ) : rankDelta < 0 ? (
+                                <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400">
+                                  <TrendingDown className="size-3" /> {rankDelta} this term
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1">
+                                  <Minus className="size-3" /> Steady rank
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-baseline justify-between border-t border-border pt-3">
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                            Term Points
+                          </span>
+                          <span className="font-mono text-xl font-bold text-foreground tabular-nums">
+                            {student.points.toLocaleString()}{' '}
+                            <span className="text-xs font-medium text-muted-foreground">pts</span>
+                          </span>
+                        </div>
+                      </Link>
+                    );
+                  })}
                 </div>
 
-                <div className="flex items-center gap-4">
-                  <div className="text-right">
-                    <div className="flex items-center gap-1 font-heading font-black text-sm text-foreground">
-                      <Star className="w-3.5 h-3.5 text-crypto-yellow fill-crypto-yellow" />
-                      <span>{cadet.points.toLocaleString()}</span>
-                    </div>
-                    <p className="text-[9px] font-mono text-muted-foreground">pts</p>
-                  </div>
+                {runnersUp.length > 0 && (
+                  <div className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+                    {runnersUp.map((entry) => {
+                      const houseMeta = HOUSE_CONFIG[entry.house] ?? HOUSE_CONFIG.RED;
+                      const delta = (entry.previousRank || entry.rank) - entry.rank;
+                      return (
+                        <Link
+                          key={entry.id}
+                          to={`/profile/${entry.id}`}
+                          className="group flex items-center justify-between gap-4 px-4 py-3 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/50"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span className="inline-flex w-8 shrink-0 justify-center font-mono text-xs font-bold text-muted-foreground tabular-nums">
+                              #{entry.rank}
+                            </span>
+                            <img
+                              src={getAvatarUrl(entry.id, entry.name, entry.avatar)}
+                              alt={entry.name}
+                              className="size-8 shrink-0 rounded-full border border-border bg-secondary object-cover"
+                            />
+                            <span className="truncate text-sm font-semibold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:group-hover:text-[#FF5400]">
+                              {entry.name}
+                            </span>
+                            <span
+                              className={`hidden sm:inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${houseMeta.badgeClass}`}
+                            >
+                              {houseMeta.shortName}
+                            </span>
+                          </div>
 
-                  <div className="w-6 text-center font-mono text-xs font-bold">
-                    {cadet.previousRank > cadet.rank ? (
-                      <span className="text-emerald-500 flex items-center justify-center gap-0.5" title="Rank improved">
-                        <TrendingUp className="w-3.5 h-3.5" />
-                      </span>
-                    ) : cadet.previousRank < cadet.rank ? (
-                      <span className="text-red-500 flex items-center justify-center gap-0.5" title="Rank dropped">
-                        <TrendingDown className="w-3.5 h-3.5" />
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground" title="Rank unchanged">
-                        <Minus className="w-3.5 h-3.5 mx-auto" />
-                      </span>
-                    )}
+                          <div className="flex shrink-0 items-center gap-3 font-mono text-xs tabular-nums">
+                            <span className="font-bold text-foreground">
+                              {entry.points.toLocaleString()} pts
+                            </span>
+                            <span className="w-6 text-right">
+                              {delta > 0 ? (
+                                <span className="text-emerald-600 dark:text-emerald-400">+{delta}</span>
+                              ) : delta < 0 ? (
+                                <span className="text-rose-600 dark:text-rose-400">{delta}</span>
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                            </span>
+                          </div>
+                        </Link>
+                      );
+                    })}
                   </div>
+                )}
+              </>
+            ) : (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card px-6 py-12 text-center">
+                <span className="mb-3 inline-flex size-11 items-center justify-center rounded-full bg-secondary text-[#FF5400]">
+                  <Award01Icon size={22} />
+                </span>
+                <p className="font-sans text-base font-semibold text-foreground">
+                  {activeTab === 'overall'
+                    ? 'Term standings are ready for the first verified submissions'
+                    : `No students ranked in ${HOUSE_CONFIG[activeTab].shortName} House yet`}
+                </p>
+                <p className="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
+                  Points populate automatically from linked GitHub, HackTheBox, and Codeforces accounts or faculty-approved CTF and certification proofs.
+                </p>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                  <Two26ActionPill to="/login" variant="ink" size="sm">
+                    Claim student dossier
+                  </Two26ActionPill>
+                  <Two26ActionPill to="/leaderboard" variant="surface" size="sm">
+                    Open full leaderboard
+                  </Two26ActionPill>
                 </div>
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-col gap-2 border-t border-border pt-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+              <span className="font-mono text-muted-foreground">
+                Seasonal ledger resets each academic term • Click any student to inspect their dossier
+              </span>
+              <Link
+                to="/leaderboard"
+                className="font-sans font-semibold text-[#FF5400] underline-offset-4 transition-opacity duration-150 ease-[var(--ease-out)] hover-fine:hover:underline"
+              >
+                Explore full department leaderboard →
               </Link>
-            ))}
+            </div>
           </div>
-        )}
-
-        {/* Quick Link to Full Leaderboard */}
-        <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs font-mono">
-          <span className="text-muted-foreground">
-            Showing top live standings &bull; Resets every term
-          </span>
-          <Link
-            to="/leaderboard"
-            className="font-bold text-foreground hover:text-crypto-purple flex items-center gap-1 transition-colors"
-          >
-            <span>Explore Full Leaderboard</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
         </div>
-      </div>
+      )}
+
+      {/* MODE 2: DOSSIER SPECIMEN */}
+      {previewMode === 'dossier' && (
+        <div className="grid grid-cols-1 items-center gap-8 bg-background/55 p-6 sm:p-8 lg:grid-cols-12">
+          <div className="flex justify-center lg:col-span-5">
+            <StackedCardsEffect
+              cards={DOSSIER_SPECIMEN_DECK}
+              featuredCard={
+                entries[0]
+                  ? {
+                      id: entries[0].id,
+                      badge: `${entries[0].house} HOUSE • RANK #${entries[0].rank}`,
+                      title: entries[0].name,
+                      subtitle: 'Live Verified Student Dossier',
+                      description:
+                        'Public proof-of-work record compiling synced platform activity, seasonal house contributions, and anchored certificates.',
+                      meta: `${entries[0].points.toLocaleString()} PTS`,
+                      accentColor: HOUSE_CONFIG[entries[0].house]?.hex ?? '#FF5400',
+                      tags: ['Synced Handles', 'Term Ledger', 'SHA-256 Proof'],
+                      avatarText: entries[0].name.slice(0, 2).toUpperCase(),
+                    }
+                  : DOSSIER_SPECIMEN_DECK[0]
+              }
+              className="max-w-sm"
+            />
+          </div>
+
+          <div className="space-y-5 lg:col-span-7">
+            <div>
+              <span className="font-mono text-xs font-semibold uppercase tracking-widest text-[#FF5400]">
+                Proof-of-Work Dossier Structure
+              </span>
+              <h3 className="mt-1 font-display-condensed text-3xl sm:text-4xl font-extrabold text-foreground">
+                One verifiable page per student. Zero resume guesswork.
+              </h3>
+              <p className="mt-2 max-w-[58ch] text-sm leading-relaxed text-muted-foreground">
+                Instead of static PDFs, every student profile separates seasonal house points from permanent technical achievements so recruiters and faculty see real output.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-border bg-card p-4">
+                <div className="mb-2 inline-flex size-8 items-center justify-center rounded-full bg-[#FF5400]/12 text-[#FF5400]">
+                  <IdVerifiedIcon size={16} />
+                </div>
+                <p className="font-mono text-xs font-bold text-foreground tabular-nums">
+                  6 Live Syncs
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  GitHub commits, HTB roots, Codeforces rating, TryHackMe, LeetCode, and GFG stats.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-card p-4">
+                <div className="mb-2 inline-flex size-8 items-center justify-center rounded-full bg-[#FF5400]/12 text-[#FF5400]">
+                  <FileCheckIcon size={16} />
+                </div>
+                <p className="font-mono text-xs font-bold text-foreground tabular-nums">
+                  Audited Deltas
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Every +pts or -pts entry logs a rubric reason and teacher sign-off timestamp.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-card p-4">
+                <div className="mb-2 inline-flex size-8 items-center justify-center rounded-full bg-[#FF5400]/12 text-[#FF5400]">
+                  <ShieldCheckIcon size={16} />
+                </div>
+                <p className="font-mono text-xs font-bold text-foreground tabular-nums">
+                  0 PII Anchors
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  High-tier certifications export a SHA-256 verification link backed by Polygon Amoy.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Two26ActionPill to="/hall-of-fame" variant="ink" size="md">
+                Browse student spotlight
+              </Two26ActionPill>
+              <Two26ActionPill to="/leaderboard" variant="surface" size="md">
+                Inspect live dossiers
+              </Two26ActionPill>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODE 3: IMMUTABLE NOTARY CHECK */}
+      {previewMode === 'notary' && (
+        <div className="grid grid-cols-1 items-center gap-6 bg-background/55 p-6 sm:p-8 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <TerminalLogCard
+              title="cryptid-notary — polygon-amoy"
+              lines={NOTARY_TERMINAL_LINES}
+              status="POLYGON AMOY RPC • ZERO PII ON-CHAIN"
+              footerSlot={
+                <span className="font-mono text-[10px] text-[#A39B94] tabular-nums">
+                  SHA-256 Deterministic Digest
+                </span>
+              }
+            />
+          </div>
+
+          <div className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6 lg:col-span-5">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary px-3 py-1 font-mono text-[11px] font-semibold text-foreground">
+              <QrCodeScanIcon size={14} className="text-[#FF5400]" />
+              <span>Recruiter Credential Check</span>
+            </div>
+
+            <h3 className="font-display-condensed text-2xl sm:text-3xl font-extrabold text-foreground">
+              Verify an achievement UUID independently.
+            </h3>
+
+            <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
+              External recruiters never need a Cryptid login. Paste any credential UUID from a student&apos;s dossier or resume to compare the campus digest against the Polygon Amoy notary contract.
+            </p>
+
+            <form onSubmit={handleVerifySubmit} className="space-y-3 pt-1">
+              <div>
+                <label
+                  htmlFor="hero-notary-uuid"
+                  className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+                >
+                  Credential or Achievement UUID
+                </label>
+                <input
+                  id="hero-notary-uuid"
+                  type="text"
+                  value={credentialUuid}
+                  onChange={(e) => setCredentialUuid(e.target.value)}
+                  placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000"
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 font-mono text-xs text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:border-[#FF5400] focus-visible:ring-2 focus-visible:ring-[#FF5400]/25 tabular-nums"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Two26ActionPill type="submit" variant="vermilion" size="md">
+                  {credentialUuid.trim() ? 'Verify UUID now' : 'Open Notary Verifier'}
+                </Two26ActionPill>
+                <Link
+                  to="/verify"
+                  className="px-2 font-mono text-xs font-semibold text-muted-foreground underline-offset-4 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:text-foreground hover-fine:hover:underline"
+                >
+                  How zero-PII hashing works →
+                </Link>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

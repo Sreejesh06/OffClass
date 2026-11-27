@@ -1,229 +1,286 @@
-import React from 'react';
-import { motion } from 'motion/react';
-import { Link } from 'react-router-dom';
+import type React from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { NotchNavbar } from './ui/notch-navbar';
-import {
-  ArrowRight,
-  MessagesSquare,
-  BarChart,
-  Terminal,
-  Activity,
-  User,
-  Settings,
-  Shield,
-  Award,
-  Calendar,
-  Lock,
-  Trophy,
-  Flame,
-  CheckCircle2,
-  Gift,
-} from 'lucide-react';
-import { SwapyFeatures } from './SwapyFeatures';
-import ScrollVelocity from './ui/ScrollVelocity';
-import FoldText from './ui/FoldText';
-import LogoLoop, { type LogoItem } from './ui/LogoLoop';
-import { ContributorsSection } from './ContributorsSection';
 import { Footer } from './Footer';
 import { HeroLeaderboardMockup } from './ui/HeroLeaderboardMockup';
 import { HousesShowcase } from './HousesShowcase';
-import { SiGithub, SiLeetcode, SiTryhackme, SiHackthebox, SiCodeforces, SiLinux } from 'react-icons/si';
+import { SwapyFeatures } from './SwapyFeatures';
+import { ContributorsSection } from './ContributorsSection';
+import {
+  AnnotatedText,
+  DotGridPattern,
+  Two26ActionPill,
+  Two26BubbleFaq,
+  Two26RibbonMarquee,
+  Two26StickerPill,
+  type Two26FaqItem,
+} from '@/components/opensourceui';
+import { ShieldCheckIcon, SparklesIcon } from '@/components/icons/huge';
 
-const platformLogos: LogoItem[] = [
-  { node: <div className="flex items-center gap-4 text-foreground hover:text-crypto-purple dark:hover:text-white transition-colors cursor-pointer"><SiGithub className="text-5xl" /><span className="font-heading font-extrabold text-3xl tracking-tight">GitHub</span></div>, title: "GitHub" },
-  { node: <div className="flex items-center gap-4 text-foreground hover:text-[#FFA116] transition-colors cursor-pointer"><SiLeetcode className="text-5xl" /><span className="font-heading font-extrabold text-3xl tracking-tight">LeetCode</span></div>, title: "LeetCode" },
-  { node: <div className="flex items-center gap-4 text-foreground hover:text-[#ea2a4b] dark:hover:text-[#ff4b68] transition-colors cursor-pointer"><SiTryhackme className="text-5xl" /><span className="font-heading font-extrabold text-3xl tracking-tight">TryHackMe</span></div>, title: "TryHackMe" },
-  { node: <div className="flex items-center gap-4 text-foreground hover:text-[#9fef00] transition-colors cursor-pointer"><SiHackthebox className="text-5xl" /><span className="font-heading font-extrabold text-3xl tracking-tight">HackTheBox</span></div>, title: "HackTheBox" },
-  { node: <div className="flex items-center gap-4 text-foreground hover:text-[#1F8ACB] transition-colors cursor-pointer"><SiCodeforces className="text-5xl" /><span className="font-heading font-extrabold text-3xl tracking-tight">Codeforces</span></div>, title: "Codeforces" },
-  { node: <div className="flex items-center gap-4 text-foreground hover:text-[#FCC624] transition-colors cursor-pointer"><SiLinux className="text-5xl" /><span className="font-heading font-extrabold text-3xl tracking-tight">Linux</span></div>, title: "Linux" },
+const RIBBON_ITEMS = [
+  'PROOF OF WORK DOSSIERS',
+  'FOUR SPECIALIZATION HOUSES',
+  'POLYGON AMOY NOTARY',
+  'ZERO-TRACE GRIEVANCES',
+  'SEASONAL POINTS LEDGER',
+] as const;
+
+const MANIFESTO_PILLARS = [
+  {
+    index: '01',
+    title: 'Proof over attendance sheets',
+    body: 'GitHub commits, HackTheBox machine roots, Codeforces ratings, and faculty-verified certificates compile into one public dossier.',
+  },
+  {
+    index: '02',
+    title: 'Fairness across every batch',
+    body: 'House and individual leaderboards reset each academic term so first-year students compete on equal footing with seniors.',
+  },
+  {
+    index: '03',
+    title: 'Trust without surveillance',
+    body: 'Recruiters verify SHA-256 credential hashes on Polygon Amoy with zero PII on-chain, while grievances strip every trace of identity.',
+  },
+] as const;
+
+const FAQ_ITEMS: readonly Two26FaqItem[] = [
+  {
+    id: 'faq-term-resets',
+    tag: 'SEASONAL LEDGER',
+    badgeLabel: '01',
+    question: 'Why do leaderboard points reset every academic term?',
+    answer:
+      'If points accumulated forever, incoming first-year students could never catch fourth-year seniors. Resetting the competitive points ledger each semester keeps the House Cup contested every term, while your permanent proof-of-work—anchored certificates, CTF victories, and 365-day platform activity—stays on your dossier permanently.',
+  },
+  {
+    id: 'faq-platform-syncs',
+    tag: 'EXTERNAL TELEMETRY',
+    badgeLabel: '02',
+    question: 'How do external platform syncs work across GitHub, HackTheBox, and Codeforces?',
+    answer:
+      'Once you link your public handles in your dossier, background BullMQ workers fetch and normalize stats from GitHub, HackTheBox, Codeforces, TryHackMe, LeetCode, and GeeksforGeeks. Automatic activity pairs with faculty-reviewed submissions for CTF writeups, workshops, and industry certifications.',
+  },
+  {
+    id: 'faq-od-redemptions',
+    tag: 'PERKS & REDEMPTIONS',
+    badgeLabel: '03',
+    question: 'How do On-Duty (OD) pass and perk redemptions stay fair?',
+    answer:
+      'Every point earned references a published rubric category, and every perk—academic On-Duty passes, priority CTF team seats, workshop slots, or lab access—runs inside an atomic PostgreSQL transaction so balances can never double-spend. Academic perks route directly to teachers for recorded sign-off.',
+  },
+  {
+    id: 'faq-polygon-amoy',
+    tag: 'IMMUTABLE NOTARY',
+    badgeLabel: '04',
+    question: 'What student data is placed on the Polygon Amoy blockchain?',
+    answer:
+      'Zero personal information ever touches the blockchain. Campus PostgreSQL remains the primary database. When a high-value credential is approved, the server computes a deterministic SHA-256 integrity hash and anchors only that digest asynchronously to our lightweight Polygon Amoy contract so external recruiters can verify authenticity without trusting our server.',
+  },
+  {
+    id: 'faq-anonymous-complaints',
+    tag: 'SPEAK UP PRIVACY',
+    badgeLabel: '05',
+    question: 'Are anonymous grievances genuinely untraceable to my student account?',
+    answer:
+      'Yes. The Speak Up pipeline is engineered not to know who submitted a report: session cookies, JWTs, IP addresses, roll numbers, and exact timestamps are stripped before storage, while browser-side SHA-256 proof-of-work prevents spam without login. You receive a random tracking key receipt to check faculty responses anonymously.',
+  },
 ];
 
+const EASE_OUT_CURVE: [number, number, number, number] = [0.23, 1, 0.32, 1];
+
 export const ModernLanding: React.FC = () => {
+  const prefersReducedMotion = useReducedMotion();
+
+  const staggerProps = (step: number) =>
+    prefersReducedMotion
+      ? {
+          initial: { opacity: 1, y: 0 },
+          animate: { opacity: 1, y: 0 },
+        }
+      : {
+          initial: { opacity: 0, y: 16 },
+          animate: { opacity: 1, y: 0 },
+          transition: {
+            duration: 0.38,
+            delay: step * 0.05,
+            ease: EASE_OUT_CURVE,
+          },
+        };
+
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-crypto-bg font-sans text-foreground">
+    <div className="flex min-h-screen flex-col bg-background font-sans text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[60] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-md"
+      >
+        Skip to main content
+      </a>
+
       <NotchNavbar />
-      
-      <main className="flex-1 mt-16 overflow-y-auto w-full relative">
 
-      {/* Hero Section */}
-      <section className="pt-32 pb-24 px-6 max-w-7xl mx-auto relative flex flex-col items-center text-center">
-        
-        {/* Eyebrow */}
-        <span className="inline-block mb-6 px-6 py-2 bg-crypto-yellow text-foreground font-mono text-xl md:text-2xl font-bold rounded-full border-2 md:border-4 border-black/80 dark:border-white/20 shadow-[4px_4px_0_0_rgba(0,0,0,0.85)] dark:shadow-matte-sm transform -rotate-2 z-10">
-          #Cybersecurity
-        </span>
+      <main id="main-content" tabIndex={-1} className="w-full flex-1 outline-none">
+        {/* 1. TWO26 STUDIO HERO (Warm Blush Canvas) */}
+        <section className="relative overflow-hidden bg-[var(--canvas-blush)] pt-28 pb-16 sm:pt-32 md:pt-36 md:pb-24">
+          <DotGridPattern
+            cellSize={24}
+            dotRadius={1.1}
+            fadeEdges
+            className="mx-auto max-w-7xl px-4 sm:px-6"
+          >
+            <div className="flex flex-col items-center text-center">
+              {/* Tilted Studio Sticker Cluster */}
+              <motion.div
+                {...staggerProps(0)}
+                className="mb-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3"
+              >
+                <Two26StickerPill tone="ink" tilt="left" dotColor="#FF5400">
+                  SECE Cybersecurity
+                </Two26StickerPill>
+                <Two26StickerPill
+                  tone="surface"
+                  tilt="right"
+                  icon={<ShieldCheckIcon size={14} className="text-[#FF5400]" />}
+                >
+                  4 Specialization Houses
+                </Two26StickerPill>
+                <Two26StickerPill
+                  tone="vermilion"
+                  tilt={-1.8}
+                  icon={<SparklesIcon size={13} />}
+                >
+                  Zero Spreadsheets
+                </Two26StickerPill>
+              </motion.div>
 
-        {/* Unified Headline */}
-        <h1 className="text-5xl md:text-7xl font-heading font-extrabold text-foreground tracking-tight max-w-5xl leading-[1.1] z-10 relative flex flex-col items-center gap-2">
-          <FoldText 
-            text="Empower Your Journey in" 
-            splitBy="word"
-            fontSize="clamp(3rem, 6vw, 5rem)"
-            fontWeight={800}
-            color="currentColor"
-          />
-          <FoldText 
-            text="Training & Management" 
-            splitBy="word"
-            fontSize="clamp(3rem, 6vw, 5rem)"
-            fontWeight={800}
-            color="currentColor"
-          />
-        </h1>
-        
-        {/* Sub-headline */}
-        <p className="mt-8 text-xl font-sans text-muted-foreground font-medium max-w-3xl mx-auto z-10 leading-relaxed">
-          Manage your CTF progress, certifications, and house points all from one place like a pro. Offclass covers all your academic and cybersecurity needs.
-        </p>
+              {/* Monumental Condensed Display Headline */}
+              <motion.h1
+                {...staggerProps(1)}
+                className="font-display-condensed max-w-5xl text-[clamp(3.35rem,8.8vw,7.4rem)] font-extrabold tracking-[-0.03em] leading-[0.9] text-foreground"
+              >
+                <span className="block">SKILL IS EARNED.</span>
+                <span className="mt-1 block">
+                  <span className="text-[#FF5400]">EFFORT IS </span>
+                  <AnnotatedText variant="wavy" color="#FF5400">
+                    <span className="text-foreground">VISIBLE.</span>
+                  </AnnotatedText>
+                </span>
+              </motion.h1>
 
-        {/* CTAs */}
-        <div className="mt-12 flex flex-col sm:flex-row gap-6 z-10">
-          <Link to="/login" className="px-10 py-5 bg-[#14161c] hover:bg-[#1f222b] text-white border border-white/10 dark:border-white/15 rounded-full text-lg font-bold transition-all shadow-[0_10px_25px_-5px_rgba(0,0,0,0.5)] hover:shadow-[0_15px_30px_-5px_rgba(0,0,0,0.7)] hover:-translate-y-0.5">
-            Join a House
-          </Link>
-          <Link to="/leaderboard" className="px-10 py-5 bg-card text-card-foreground border-2 border-border dark:border-white/10 rounded-full text-lg font-bold hover:border-foreground/50 hover:bg-muted/50 transition-all shadow-sm dark:shadow-matte-sm">
-            View Leaderboard
-          </Link>
+              {/* Crisp Human Subhead (55–62ch, zero AI clichés) */}
+              <motion.p
+                {...staggerProps(2)}
+                className="mx-auto mt-6 max-w-[59ch] text-base sm:text-lg md:text-xl font-medium leading-relaxed text-foreground/80 [text-wrap:pretty]"
+              >
+                The department platform for Sri Eshwar cybersecurity students. Sync live GitHub, HackTheBox, and Codeforces work, compete across Red, Blue, Green, and Purple houses, trade earned points for On-Duty passes, and verify credentials on Polygon Amoy.
+              </motion.p>
+
+              {/* Signature Two26 Action Pills */}
+              <motion.div
+                {...staggerProps(3)}
+                className="mt-9 flex flex-wrap items-center justify-center gap-3.5"
+              >
+                <Two26ActionPill to="/login" variant="ink" size="lg">
+                  Enter your dossier
+                </Two26ActionPill>
+                <Two26ActionPill to="/leaderboard" variant="surface" size="lg">
+                  View live standings
+                </Two26ActionPill>
+              </motion.div>
+
+              {/* 3-Mode Live Department Preview */}
+              <motion.div
+                {...staggerProps(4)}
+                className="mt-14 w-full max-w-6xl md:mt-16"
+              >
+                <HeroLeaderboardMockup />
+              </motion.div>
+            </div>
+          </DotGridPattern>
+        </section>
+
+        {/* 2. CURVED RIBBON TRANSITION (Blush -> Alabaster Paper) */}
+        <div className="relative z-20 -my-8 bg-gradient-to-b from-[var(--canvas-blush)] via-background to-background py-2 sm:-my-10">
+          <Two26RibbonMarquee items={RIBBON_ITEMS} />
         </div>
 
-          {/* Dashboard Mockup Image with Framed Animations */}
-          <div className="relative mt-24 w-full max-w-5xl z-10">
-            
-            {/* Floating Shapes / Avatars anchored to the Dashboard Mockup */}
-            <motion.div 
-              animate={{ y: [0, -15, 0], x: [0, 10, 0], rotate: [-2, 4, -2] }} 
-              transition={{ repeat: Infinity, duration: 8, ease: "easeInOut" }}
-              className="hidden lg:block absolute -top-16 -left-20 z-20 pointer-events-none"
-            >
-              <img src="/assets/animation_1.png" alt="Decoration 1" className="w-40 h-40 object-contain drop-shadow-2xl" />
-            </motion.div>
-            
-            <motion.div 
-              animate={{ y: [0, 20, 0], x: [0, -10, 0], rotate: [5, 0, 5] }} 
-              transition={{ repeat: Infinity, duration: 10, ease: "easeInOut" }}
-              className="hidden lg:block absolute -top-12 -right-16 z-20 pointer-events-none"
-            >
-              <img src="/assets/animation_2.png" alt="Decoration 2" className="w-44 h-44 object-contain drop-shadow-2xl" />
-            </motion.div>
+        {/* 3. EDITORIAL MANIFESTO SECTION */}
+        <section className="mx-auto max-w-6xl px-4 pt-16 pb-12 sm:px-6 md:pt-24 md:pb-16">
+          <div className="mx-auto max-w-4xl text-center">
+            <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[#FF5400]">
+              <span className="size-2 rounded-full bg-[#FF5400]" aria-hidden="true" />
+              WHY CRYPTID EXISTS
+            </span>
 
-            <motion.div 
-              animate={{ y: [0, -10, 0], x: [0, -15, 0], rotate: [-8, -2, -8] }} 
-              transition={{ repeat: Infinity, duration: 9, ease: "easeInOut" }}
-              className="hidden lg:block absolute -bottom-16 -left-12 z-20 pointer-events-none"
-            >
-              <img src="/assets/animation_3.png" alt="Decoration 3" className="w-36 h-36 object-contain drop-shadow-2xl" />
-            </motion.div>
+            <h2 className="mt-4 font-display-condensed text-4xl sm:text-5xl md:text-6xl font-extrabold leading-[0.95] tracking-[-0.03em] text-foreground">
+              ATTENDANCE SHEETS SAY NOTHING ABOUT WHO CAN{' '}
+              <AnnotatedText variant="underline" color="#FF5400">
+                ACTUALLY SECURE A SYSTEM.
+              </AnnotatedText>
+            </h2>
 
-            <motion.div 
-              animate={{ y: [0, 15, 0], x: [0, 15, 0], rotate: [0, 5, 0] }} 
-              transition={{ repeat: Infinity, duration: 11, ease: "easeInOut" }}
-              className="hidden lg:block absolute -bottom-20 -right-24 z-20 pointer-events-none"
-            >
-              <img src="/assets/animation_0.png" alt="Decoration 4" className="w-56 h-56 object-contain drop-shadow-2xl" />
-            </motion.div>
+            <p className="mx-auto mt-6 max-w-[60ch] text-base sm:text-lg leading-relaxed text-muted-foreground [text-wrap:pretty]">
+              Students spend hundreds of hours solving weekend CTFs, rooting HackTheBox machines, grinding competitive programming ratings, and earning security certifications in silence. Cryptid turns that effort into verifiable department recognition without email chains or manual spreadsheets.
+            </p>
+          </div>
 
-            {/* Live Interactive House Leaderboard & Standings Preview */}
-            <motion.div 
-              initial={{ opacity: 0, y: 40 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2, duration: 0.6 }}
-            >
-              <HeroLeaderboardMockup />
-            </motion.div>
+          <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-3">
+            {MANIFESTO_PILLARS.map((pillar) => (
+              <div
+                key={pillar.index}
+                className="rounded-3xl border border-border bg-card p-6"
+              >
+                <span className="font-mono text-xs font-bold text-[#FF5400] tabular-nums">
+                  {pillar.index} / PRINCIPLE
+                </span>
+                <h3 className="mt-2 font-sans text-lg font-bold text-foreground">
+                  {pillar.title}
+                </h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                  {pillar.body}
+                </p>
+              </div>
+            ))}
           </div>
         </section>
 
-        {/* 4 Cybersecurity Houses Showcase */}
+        {/* 4. 4-HOUSE CYBER ARCHITECTURE */}
         <HousesShowcase />
 
-      {/* Feature Section (Split) */}
-      <section className="py-24 bg-card text-card-foreground px-6">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center gap-16">
-          <div className="flex-1">
-            <div className="inline-block px-3 py-1 bg-purple-100 dark:bg-purple-950/40 text-crypto-purple rounded-full text-sm font-mono font-bold mb-6 border border-purple-500/20">
-              #Integration
+        {/* 5. MULTI-PLATFORM TELEMETRY & SWAPY CAPABILITIES BENTO */}
+        <SwapyFeatures />
+
+        {/* 6. CONVERSATIONAL BUBBLE FAQ */}
+        <section
+          id="faq"
+          className="mx-auto max-w-5xl px-4 py-20 sm:px-6 md:py-28"
+        >
+          <div className="mb-12 flex flex-col items-start justify-between gap-4 md:flex-row md:items-end">
+            <div>
+              <span className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[#FF5400]">
+                FREQUENTLY ASKED QUESTIONS
+              </span>
+              <h2 className="mt-2 font-display-condensed text-4xl sm:text-5xl md:text-6xl font-extrabold text-foreground">
+                THINGS YOU MIGHT ASK.
+              </h2>
             </div>
-            <h2 className="text-4xl md:text-5xl font-heading font-extrabold text-foreground mb-6 leading-tight">
-              Track your real-world achievements automatically
-            </h2>
-            <p className="text-muted-foreground font-medium mb-8 text-lg">
-              Best data organization. Connect your GitHub, HackTheBox, and Codeforces profiles and get everything synced in one place. No manual entry needed.
+
+            <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
+              Straight answers on how seasonal points, platform syncs, academic perks, and privacy protections work on campus.
             </p>
-            <Link to="/profile" className="inline-flex items-center px-6 py-3 border-2 border-border dark:border-white/15 rounded-full font-bold hover:bg-muted/50 transition-colors">
-              How Sync Works <ArrowRight className="ml-2 w-4 h-4" />
-            </Link>
           </div>
-          
-          <div className="flex-1 w-full">
-            <div className="bg-crypto-purple rounded-3xl p-8 transform rotate-2 shadow-xl border-2 border-border/60 dark:border-white/15">
-              <div className="bg-card text-card-foreground rounded-2xl p-6 shadow-sm border border-border/40 transform -rotate-2">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="font-bold text-lg">Linked Accounts</div>
-                  <div className="w-8 h-8 bg-[#181a22] border border-white/10 rounded-full text-white flex items-center justify-center font-mono font-bold text-xs">2</div>
-                </div>
-                <div className="space-y-4">
-                  <div className="flex items-center p-3 border border-border rounded-xl hover:border-crypto-purple transition-colors bg-card text-card-foreground cursor-pointer shadow-sm group">
-                    <div className="w-10 h-10 bg-[#181a22] border border-white/10 rounded-lg mr-4 flex items-center justify-center text-white">
-                      <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
-                    </div>
-                    <div className="flex-1">
-                      <div className="font-bold text-foreground text-sm group-hover:text-crypto-purple transition-colors">alex-cyber</div>
-                      <div className="text-xs text-muted-foreground font-medium mt-1">Synced • 15 Repositories</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center p-3 border border-border rounded-xl hover:border-crypto-purple transition-colors bg-card text-card-foreground cursor-pointer shadow-sm group">
-                    <div className="w-10 h-10 bg-[#9fef00] rounded-lg mr-4 flex items-center justify-center text-zinc-950">
-                      <Terminal className="w-6 h-6" />
-                    </div>
-                    <div className="flex-1">
-                      <div className="font-bold text-foreground text-sm group-hover:text-crypto-purple transition-colors">alex_htb</div>
-                      <div className="text-xs text-muted-foreground font-medium mt-1">Synced • Rank: Hacker</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
 
-      {/* Logos Row - Animated Integration Loop */}
-      <section className="py-12 border-t border-b border-border/80 dark:border-white/10 bg-card text-card-foreground overflow-hidden">
-        <div className="max-w-7xl mx-auto flex flex-col items-center">
-          <p className="text-sm font-bold font-mono text-muted-foreground mb-8 uppercase tracking-widest text-center">Seamless Integration With</p>
-          <LogoLoop
-            logos={platformLogos}
-            speed={80}
-            direction="left"
-            logoHeight={60}
-            gap={80}
-            hoverSpeed={10}
-            scaleOnHover={true}
-            fadeOut={true}
-            fadeOutColor="var(--card)"
-            ariaLabel="Supported integrations"
+          <Two26BubbleFaq
+            items={FAQ_ITEMS}
+            defaultOpenIndex={0}
+            badgeText="CYS"
           />
-        </div>
-      </section>
+        </section>
 
-      {/* Scroll Velocity Banner */}
-      <div className="border-t-2 border-b-2 border-black/80 dark:border-yellow-600/40 bg-crypto-yellow py-8 overflow-hidden transform -rotate-1 scale-105 my-12 z-20 relative">
-        <ScrollVelocity 
-          texts={['CAPTURE THE FLAG • HACK THE PLANET • SECURE THE NETWORK •', 'RED TEAM • BLUE TEAM • GREEN TEAM • PURPLE TEAM •']} 
-          velocity={50} 
-          className="text-black uppercase tracking-tighter mx-4 drop-shadow-[2px_2px_0px_rgba(0,0,0,1)]"
-        />
-      </div>
-
-      {/* Swapy Draggable Features Grid */}
-      <SwapyFeatures />
-
-      {/* GitHub Core Contributors Showcase */}
-      <ContributorsSection />
-
-      {/* Modern Island Footer & CTA (Graphy Style) */}
-      <Footer />
+        {/* 7. DEPARTMENT BUILDERS */}
+        <ContributorsSection />
       </main>
+
+      <Footer />
     </div>
   );
 };

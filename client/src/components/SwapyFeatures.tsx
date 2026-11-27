@@ -1,506 +1,579 @@
-import { useMemo, useState, useCallback } from "react";
-import { type SlotItemMapArray, utils } from "swapy";
-import { SwapyItem, SwapyLayout, SwapySlot } from "./ui/swapy-draggable-card";
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { type SlotItemMapArray, utils } from 'swapy';
+import { SwapyItem, SwapyLayout, SwapySlot } from './ui/swapy-draggable-card';
+import { IsometricSyncEngine, type SyncPlatformId } from '@/components/isometric';
+import { AnnotatedText, Two26ActionPill, Two26StickerPill } from '@/components/opensourceui';
 import {
-  Trophy,
-  Shield,
-  Terminal,
-  ArrowUpRight,
-  Flame,
-  CheckCircle2,
-  Lock,
-  Gift,
-  Zap,
-  Radio,
-  Fingerprint,
-  Sparkles,
-  Award,
-  ChevronRight,
-  GitCommit,
-  Check,
-} from "lucide-react";
+  Award01Icon,
+  BadgeCheckIcon,
+  CodeIcon,
+  Compass01Icon,
+  FileCheckIcon,
+  FireIcon,
+  Layers01Icon,
+  LockKeyholeIcon,
+  ShieldCheckIcon,
+  SlidersHorizontalIcon,
+  TerminalIcon,
+  TrophyIcon,
+} from '@/components/icons/huge';
 
-/* ─────────────────────────────────────────────────────────────────────────────
-   CARD 1: CTF Real-Time Skill Matrix (Gamification & Dopamine)
-   ───────────────────────────────────────────────────────────────────────────── */
-export function CTFScoreCard() {
-  return (
-    <div className="bg-emerald-600 text-white rounded-2xl h-full p-5 flex flex-col justify-between shadow-[4px_4px_0_0_rgba(0,0,0,1)] border-2 border-black group cursor-grab active:cursor-grabbing hover:-translate-y-1 transition-transform relative overflow-hidden select-none">
-      {/* Background Micro Grid */}
-      <div className="absolute inset-0 bg-[radial-gradient(#ffffff18_1px,transparent_1px)] bg-[size:14px_14px] pointer-events-none" />
-
-      {/* Header Row */}
-      <div className="flex items-center justify-between relative z-10">
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/25 backdrop-blur-sm border border-emerald-400/40 text-xs font-mono font-bold text-emerald-100">
-          <Trophy className="w-3.5 h-3.5 text-yellow-300" />
-          <span>Global Rank #4</span>
-        </div>
-        <span className="px-2.5 py-0.5 bg-yellow-300 text-black font-extrabold text-[11px] rounded-full border border-black uppercase tracking-wider font-mono">
-          Top 1%
-        </span>
-      </div>
-
-      {/* Main Metric */}
-      <div className="relative z-10 my-1">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-4xl 2xl:text-5xl font-black font-heading text-white tracking-tight">4,875</h2>
-          <span className="text-emerald-200 text-xs font-mono font-bold">+320 this sprint</span>
-        </div>
-        <p className="text-emerald-100/90 text-xs font-mono mt-0.5">Proof-of-Skill Points</p>
-      </div>
-
-      {/* Skill Breakdown Mini Bars */}
-      <div className="relative z-10 space-y-1.5 bg-black/20 p-2.5 rounded-xl border border-white/10 backdrop-blur-sm">
-        <div className="flex justify-between text-[11px] font-mono text-emerald-100">
-          <span>Web & Pwn</span>
-          <span className="font-bold text-yellow-300">88% (94 Solves)</span>
-        </div>
-        <div className="w-full bg-black/30 h-1.5 rounded-full overflow-hidden">
-          <div className="bg-gradient-to-r from-yellow-300 to-emerald-300 h-full rounded-full w-[88%]" />
-        </div>
-        <div className="flex justify-between items-center text-[10px] text-emerald-200/80 font-mono pt-0.5">
-          <span>Target: Diamond Tier</span>
-          <span>125 pts left</span>
-        </div>
-      </div>
-    </div>
-  );
+interface PlatformTelemetrySpec {
+  id: SyncPlatformId;
+  label: string;
+  domain: string;
+  ingestedFields: string;
+  dossierEffect: string;
 }
 
-/* ─────────────────────────────────────────────────────────────────────────────
-   CARD 2: Live House Cup Battle (Tribal Identity & Social Competition)
-   ───────────────────────────────────────────────────────────────────────────── */
-export function HouseMembersCard() {
+const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
+  {
+    id: 'GITHUB',
+    label: 'GitHub',
+    domain: 'Open Source & Tooling',
+    ingestedFields: 'Public repositories, commit velocity, and 365-day contribution heatmap',
+    dossierEffect: 'Populates your engineering matrix and consistent activity rubric entries.',
+  },
+  {
+    id: 'HTB',
+    label: 'HackTheBox',
+    domain: 'Offensive Labs & Boxes',
+    ingestedFields: 'User/System machine roots, seasonal rank tier, and challenge solves',
+    dossierEffect: 'Feeds adversary simulation proof directly onto Red & Blue House dossiers.',
+  },
+  {
+    id: 'CODEFORCES',
+    label: 'Codeforces',
+    domain: 'Algorithmic Problem Solving',
+    ingestedFields: 'Contest rating, peak rank title, and verified problem count',
+    dossierEffect: 'Tracks algorithmic sharpness under timed competitive pressure.',
+  },
+  {
+    id: 'THM',
+    label: 'TryHackMe',
+    domain: 'Guided Cyber Rooms',
+    ingestedFields: 'Completed defensive/offensive rooms, badges, and learning streaks',
+    dossierEffect: 'Surfaces foundational SOC and pentesting room completions for underclassmen.',
+  },
+  {
+    id: 'LEETCODE',
+    label: 'LeetCode',
+    domain: 'Data Structures & Systems',
+    ingestedFields: 'Easy / Medium / Hard problem breakdowns and contest standing',
+    dossierEffect: 'Supports placement readiness alongside core security specializations.',
+  },
+  {
+    id: 'GFG',
+    label: 'GeeksforGeeks',
+    domain: 'CS Fundamentals',
+    ingestedFields: 'Coding score, institutional rank, and solved problem archive',
+    dossierEffect: 'Completes the 6-platform technical footprint on student profiles.',
+  },
+];
+
+const ALL_SYNCED_IDS: string[] = ['GITHUB', 'HTB', 'CODEFORCES', 'THM', 'LEETCODE', 'GFG'];
+
+const CARD_SHELL =
+  'h-full rounded-3xl border border-border bg-card text-card-foreground p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing shadow-[0_6px_20px_-10px_rgba(13,13,13,0.10)] transition-[transform,border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-foreground/20';
+
+/* -------------------------------------------------------------------------- */
+/* 9 Authentic Cryptid Capability Bento Tiles                                 */
+/* -------------------------------------------------------------------------- */
+
+export function RubricTransparencyCard() {
   return (
-    <div className="bg-crypto-purple text-white rounded-2xl h-full p-5 flex flex-col justify-between shadow-[4px_4px_0_0_rgba(0,0,0,1)] border-2 border-black cursor-grab active:cursor-grabbing hover:-translate-y-1 transition-transform relative overflow-hidden select-none">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-purple-200">
-          <Flame className="w-3.5 h-3.5 text-yellow-300 fill-yellow-300 animate-pulse" />
-          <span>House Cup War</span>
-        </div>
-        <span className="flex items-center gap-1 text-[10px] font-mono bg-white/15 px-2 py-0.5 rounded-full border border-white/20">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-          LIVE
+    <div className={CARD_SHELL}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5400]/12 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#FF5400]">
+          <TrophyIcon size={14} />
+          <span>Points Rubric</span>
+        </span>
+        <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[10px] font-semibold text-foreground tabular-nums">
+          0 arbitrary pts
         </span>
       </div>
 
-      {/* Center Highlight */}
       <div className="my-1">
-        <div className="flex items-baseline gap-1.5">
-          <h2 className="text-4xl font-black font-heading text-white">574</h2>
-          <span className="text-xs text-purple-200 font-mono">active cadets</span>
-        </div>
-        <p className="text-xs font-mono text-yellow-300 font-semibold mt-0.5">
-          🔴 Red House leading (+1.2k pts)
+        <h3 className="font-display-condensed text-3xl font-extrabold text-foreground">
+          FIXED, PUBLISHED VALUES.
+        </h3>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          Every CTF placement, certificate, and workshop carries a public point weight and per-term cap.
         </p>
       </div>
 
-      {/* Mini 4-House Territory Progress Bar */}
-      <div className="space-y-1.5 bg-black/25 p-2.5 rounded-xl border border-white/10">
-        <div className="flex justify-between text-[10px] font-mono text-purple-200">
-          <span className="text-red-300 font-bold">RED 38%</span>
-          <span className="text-blue-300 font-bold">BLU 29%</span>
-          <span className="text-green-300 font-bold">GRN 19%</span>
-          <span className="text-purple-300 font-bold">PUR 14%</span>
+      <div className="space-y-1.5 rounded-2xl border border-border bg-secondary/55 p-2.5 font-mono text-[11px] tabular-nums">
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">Audit rationale required</span>
+          <span className="font-bold text-foreground">100%</span>
         </div>
-        <div className="flex h-2 w-full rounded-full overflow-hidden bg-black/40 border border-white/10">
-          <div className="bg-red-500 h-full w-[38%]" />
-          <div className="bg-blue-500 h-full w-[29%]" />
-          <div className="bg-emerald-500 h-full w-[19%]" />
-          <div className="bg-purple-400 h-full w-[14%]" />
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">Faculty approval log</span>
+          <span className="font-bold text-[#FF5400]">Immutable</span>
         </div>
       </div>
     </div>
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────────────
-   CARD 3: Interactive Mini Hacker Terminal (Authentic Cyber Vibe)
-   ───────────────────────────────────────────────────────────────────────────── */
-export function TerminalSnippetCard() {
+export function SeasonalHouseCupCard() {
   return (
-    <div className="bg-gradient-to-b from-[#181a22] to-[#111217] text-zinc-100 rounded-2xl h-full p-4 flex flex-col justify-between shadow-[4px_4px_0_0_rgba(0,0,0,0.85)] dark:shadow-matte-md border-2 border-black/80 dark:border-white/10 cursor-grab active:cursor-grabbing hover:-translate-y-1 transition-transform relative overflow-hidden font-mono text-xs select-none">
-      {/* Terminal Title Bar */}
-      <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
-        <div className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
-          <span className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
-          <span className="ml-2 text-[11px] text-zinc-400 font-semibold">cryptid-cli ~ v2.4</span>
-        </div>
-        <Terminal className="w-3.5 h-3.5 text-zinc-500" />
-      </div>
-
-      {/* Simulated Code Execution */}
-      <div className="space-y-1 py-1 text-[11px] leading-tight">
-        <div className="text-zinc-400">
-          <span className="text-emerald-400 font-bold">$</span> pwn target --box kernel-03
-        </div>
-        <div className="text-zinc-400 text-[10px]">
-          [+] Payload delivered: <span className="text-yellow-300">0x7ffd...c90</span>
-        </div>
-        <div className="text-zinc-400 text-[10px]">
-          [+] Flag: <span className="text-cyan-300">CTF&#123;s3c3_k3rn3l_r00t&#125;</span>
-        </div>
-        <div className="text-emerald-400 font-bold flex items-center gap-1 pt-0.5">
-          <Check className="w-3 h-3 text-emerald-400" />
-          <span>+250 PTS -&gt; HOUSE RED</span>
-        </div>
-      </div>
-
-      {/* Terminal Footer with Pulsing Prompt */}
-      <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-1 border-t border-zinc-900">
-        <span className="flex items-center gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          Sub-second Verification
+    <div className="h-full rounded-3xl border border-[#0A0A0A] bg-[#0A0A0A] text-[#F4EFEA] dark:border-border dark:bg-[#181615] p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing shadow-[0_10px_26px_-12px_rgba(10,10,10,0.35)] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#FF5400]">
+          <FireIcon size={14} />
+          <span>Seasonal Reset</span>
         </span>
-        <span className="text-zinc-400 font-bold">bash _</span>
-      </div>
-    </div>
-  );
-}
-
-/* ─────────────────────────────────────────────────────────────────────────────
-   CARD 4: Multi-Platform Sync & Pwned Machines (Proof of Work)
-   ───────────────────────────────────────────────────────────────────────────── */
-export function TeamCard() {
-  return (
-    <div className="bg-sky-50 dark:bg-zinc-900 rounded-2xl p-5 h-full flex flex-col justify-between relative overflow-hidden shadow-[4px_4px_0_0_rgba(0,0,0,1)] border-2 border-black cursor-grab active:cursor-grabbing hover:-translate-y-1 transition-transform select-none">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="bg-crypto-cyan text-black font-bold px-3 py-1 rounded-lg font-mono text-xs border border-black shadow-[2px_2px_0_0_rgba(0,0,0,1)] flex items-center gap-1.5">
-          <Zap className="w-3 h-3 text-black" />
-          <span>Red Team Operations</span>
-        </div>
-        <span className="text-[11px] font-mono text-zinc-500 font-semibold">Active Sync</span>
+        <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-white tabular-nums">
+          1 Term Cycle
+        </span>
       </div>
 
-      {/* Main Stats with Trend */}
       <div className="my-1">
-        <p className="text-xs font-bold text-foreground/80 font-mono">Machines Pwned & Exploited</p>
-        <div className="flex items-baseline gap-2 mt-0.5">
-          <span className="text-4xl font-black text-foreground font-heading">54</span>
-          <span className="text-emerald-600 dark:text-emerald-400 font-bold text-xs font-mono bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
-            +40% MoM
+        <div className="flex items-baseline gap-2">
+          <span className="font-display-condensed text-4xl font-extrabold text-white tabular-nums">
+            4 HOUSES
           </span>
+          <span className="font-mono text-xs text-white/70">fresh slate each semester</span>
         </div>
+        <p className="mt-1 text-xs leading-relaxed text-white/75">
+          Term points reset every semester so first-year students compete fairly alongside graduating seniors.
+        </p>
       </div>
 
-      {/* Integrated Sync Pills */}
-      <div className="grid grid-cols-3 gap-2 bg-white/70 dark:bg-black/40 p-2 rounded-xl border border-border">
-        <div className="text-center">
-          <p className="text-[10px] text-muted-foreground font-mono">GitHub</p>
-          <p className="text-xs font-bold font-mono text-foreground">142 cmt</p>
-        </div>
-        <div className="text-center border-x border-border">
-          <p className="text-[10px] text-muted-foreground font-mono">HTB Rank</p>
-          <p className="text-xs font-bold font-mono text-emerald-500">Pro #12</p>
-        </div>
-        <div className="text-center">
-          <p className="text-[10px] text-muted-foreground font-mono">Codeforces</p>
-          <p className="text-xs font-bold font-mono text-cyan-500">1,430</p>
-        </div>
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-white/10">
+        <div className="h-full w-1/4 bg-[#E11D48]" />
+        <div className="h-full w-1/4 bg-[#2563EB]" />
+        <div className="h-full w-1/4 bg-[#059669]" />
+        <div className="h-full w-1/4 bg-[#7C3AED]" />
       </div>
     </div>
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────────────
-   CARD 5: Polygon Soulbound Token Verification (Immutable Notary)
-   ───────────────────────────────────────────────────────────────────────────── */
-export function LogoCard() {
+export function SyncWorkerTerminalCard() {
   return (
-    <div className="bg-gradient-to-br from-violet-600 to-indigo-700 text-white rounded-2xl h-full p-5 flex flex-col justify-between shadow-[4px_4px_0_0_rgba(0,0,0,1)] border-2 border-black cursor-grab active:cursor-grabbing hover:-translate-y-1 transition-transform relative overflow-hidden select-none">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-xs font-mono text-purple-200">
-          <Fingerprint className="w-3.5 h-3.5 text-yellow-300" />
-          <span>SBT Credential Notary</span>
+    <div className="h-full rounded-3xl border border-[#2A2624] bg-[#121110] text-[#F4EFEA] p-4 flex flex-col justify-between font-mono text-xs select-none cursor-grab active:cursor-grabbing shadow-[0_10px_26px_-12px_rgba(10,10,10,0.4)] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 tabular-nums">
+      <div className="flex items-center justify-between border-b border-[#262220] pb-2">
+        <div className="flex items-center gap-1.5">
+          <span className="size-2 rounded-full bg-[#FF5400]" />
+          <span className="size-2 rounded-full bg-[#3A3431]" />
+          <span className="size-2 rounded-full bg-[#3A3431]" />
+          <span className="ml-1.5 text-[11px] text-[#A39B94]">bullmq-sync-worker</span>
         </div>
-        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black/30 border border-white/20 text-purple-200">
-          Amoy Testnet
+        <TerminalIcon size={14} className="text-[#FF5400]" />
+      </div>
+
+      <div className="space-y-1 py-1 text-[11px] leading-snug">
+        <p className="text-[#F4EFEA]">
+          <span className="text-[#FF5400]">$</span> cryptid sync --providers 6
+        </p>
+        <p className="text-[#A39B94]">[ok] GitHub, HTB, CF, THM, LC, GFG normalized</p>
+        <p className="text-emerald-400">✓ Cached via Redis 7 • Stored in PostgreSQL 16</p>
+      </div>
+
+      <div className="flex items-center justify-between border-t border-[#262220] pt-1.5 text-[10px] text-[#8C837C]">
+        <span>NON-BLOCKING QUEUE</span>
+        <span className="text-[#F4EFEA]">PG 16 + REDIS 7</span>
+      </div>
+    </div>
+  );
+}
+
+export function SixPlatformsCard() {
+  return (
+    <div className={CARD_SHELL}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-1 font-mono text-[11px] font-semibold text-foreground">
+          <Layers01Icon size={14} className="text-[#FF5400]" />
+          <span>External Footprint</span>
+        </span>
+        <span className="font-mono text-[11px] font-bold text-[#FF5400] tabular-nums">
+          6 Connectors
         </span>
       </div>
 
-      {/* Center Shield & Hash */}
-      <div className="flex items-center gap-3 my-1">
-        <div className="w-12 h-12 rounded-xl bg-black/40 border border-white/20 flex items-center justify-center text-yellow-300 shrink-0 shadow-inner">
-          <Shield className="w-6 h-6" />
+      <div className="my-1">
+        <h3 className="font-display-condensed text-2xl sm:text-3xl font-extrabold text-foreground">
+          REAL HANDLES. AUTOMATIC STATS.
+        </h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Link your public profiles once—commits, machine roots, and contest ratings stay current.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px] font-semibold">
+        {['GitHub', 'HackTheBox', 'Codeforces', 'TryHackMe', 'LeetCode', 'GFG'].map((name) => (
+          <div
+            key={name}
+            className="rounded-xl border border-border bg-secondary/60 px-2 py-1.5 text-center text-foreground"
+          >
+            {name}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function PolygonNotaryCard() {
+  return (
+    <div className="h-full rounded-3xl border border-[#FF5400]/30 bg-[var(--canvas-blush)] text-foreground p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-[#FF5400]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#FF5400]">
+          <ShieldCheckIcon size={15} />
+          <span>Immutable Notary</span>
+        </span>
+        <span className="rounded-full border border-[#FF5400]/30 bg-card px-2.5 py-0.5 font-mono text-[10px] font-semibold text-foreground">
+          Polygon Amoy
+        </span>
+      </div>
+
+      <div className="my-1 flex items-center gap-3">
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#FF5400] text-white">
+          <BadgeCheckIcon size={22} />
         </div>
-        <div>
-          <h3 className="text-base font-extrabold font-heading text-white">Immutable Proof</h3>
-          <p className="text-[11px] font-mono text-purple-200 truncate max-w-[150px]">
-            SHA-256: 0x7a89...c4b2
+        <div className="min-w-0">
+          <h3 className="font-display-condensed text-2xl font-extrabold text-foreground">
+            SHA-256 CREDENTIAL HASH
+          </h3>
+          <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+            0 bytes of student PII on-chain
           </p>
         </div>
       </div>
 
-      {/* Trust Badge Bar */}
-      <div className="flex items-center justify-between text-[10px] font-mono bg-black/30 px-2.5 py-1.5 rounded-xl border border-white/10">
-        <span className="flex items-center gap-1 text-emerald-300 font-bold">
-          <CheckCircle2 className="w-3 h-3 text-emerald-300" />
-          Zero-PII On-Chain
-        </span>
-        <span className="text-purple-200">Instant Audit &rarr;</span>
+      <div className="flex items-center justify-between rounded-2xl border border-border bg-card px-3 py-2 font-mono text-[10px] font-semibold">
+        <span className="text-emerald-700 dark:text-emerald-400">✓ Recruiter Verifiable</span>
+        <span className="text-muted-foreground">Async Anchor</span>
       </div>
     </div>
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────────────
-   CARD 6: House Specialization Matrix (Curated Pathways)
-   ───────────────────────────────────────────────────────────────────────────── */
-export function FontCard() {
+export function CanonicalHousesCard() {
+  const houses = [
+    { name: 'Red', role: 'Offensive • Lion', color: 'var(--house-red)' },
+    { name: 'Blue', role: 'Defensive • Wolf', color: 'var(--house-blue)' },
+    { name: 'Green', role: 'Innovation • Phoenix', color: 'var(--house-green)' },
+    { name: 'Purple', role: 'Strategic • Panther', color: 'var(--house-purple)' },
+  ] as const;
+
   return (
-    <div className="bg-card text-card-foreground rounded-2xl h-full p-5 flex flex-col justify-between shadow-[4px_4px_0_0_rgba(0,0,0,1)] border-2 border-black cursor-grab active:cursor-grabbing hover:-translate-y-1 transition-transform select-none">
-      {/* Header */}
+    <div className={CARD_SHELL}>
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-extrabold text-foreground font-heading">Specialization</h2>
-        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-crypto-yellow/30 text-black border border-crypto-yellow">
-          4 Houses
+        <h3 className="font-display-condensed text-2xl font-extrabold text-foreground">
+          SPECIALIZATIONS
+        </h3>
+        <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-bold text-foreground tabular-nums">
+          43 Tracks
         </span>
       </div>
 
-      {/* House 2x2 Grid with Real Specialization Labels */}
-      <div className="grid grid-cols-2 gap-2 my-1">
-        <div className="p-2 rounded-xl border border-red-500/40 bg-red-500/10 flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold font-heading leading-tight">Red</p>
-            <p className="text-[9px] font-mono text-muted-foreground whitespace-nowrap">Offense / Pwn</p>
+      <div className="my-1 grid grid-cols-2 gap-1.5">
+        {houses.map((h) => (
+          <div
+            key={h.name}
+            className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary/45 px-2.5 py-2"
+          >
+            <span
+              className="size-2 shrink-0 rounded-full"
+              style={{ backgroundColor: h.color }}
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-bold leading-tight text-foreground">{h.name}</p>
+              <p className="truncate font-mono text-[9px] text-muted-foreground">{h.role}</p>
+            </div>
           </div>
-        </div>
-        <div className="p-2 rounded-xl border border-blue-500/40 bg-blue-500/10 flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold font-heading leading-tight">Blue</p>
-            <p className="text-[9px] font-mono text-muted-foreground whitespace-nowrap">Defense &amp; Hunt</p>
-          </div>
-        </div>
-        <div className="p-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold font-heading leading-tight">Green</p>
-            <p className="text-[9px] font-mono text-muted-foreground whitespace-nowrap">Malware &amp; RE</p>
-          </div>
-        </div>
-        <div className="p-2 rounded-xl border border-purple-500/40 bg-purple-500/10 flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-purple-500 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold font-heading leading-tight">Purple</p>
-            <p className="text-[9px] font-mono text-muted-foreground whitespace-nowrap">Cloud &amp; Crypto</p>
-          </div>
-        </div>
+        ))}
       </div>
 
-      <p className="text-[10px] font-mono text-muted-foreground text-center">
-        Points dynamically rebalance each term
+      <p className="font-mono text-[10px] text-muted-foreground">
+        Curated learning paths per house
       </p>
     </div>
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────────────
-   CARD 7: Perks & Rewards Marketplace (Extrinsic Motivation & Real Value)
-   ───────────────────────────────────────────────────────────────────────────── */
-export function AgencyCard() {
+export function PerksCatalogueCard() {
   return (
-    <div className="bg-crypto-yellow text-black rounded-2xl h-full p-5 flex flex-col justify-between shadow-[4px_4px_0_0_rgba(0,0,0,1)] border-2 border-black cursor-grab active:cursor-grabbing hover:-translate-y-1 transition-transform relative overflow-hidden select-none">
-      {/* Header */}
+    <div className="h-full rounded-3xl border border-[#FF5400] bg-[#FF5400] text-[#0A0A0A] p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 font-mono text-xs font-bold text-black">
-          <Gift className="w-3.5 h-3.5 text-black" />
-          <span>Perks Marketplace</span>
-        </div>
-        <span className="text-[10px] font-mono font-bold bg-[#14161c] text-white border border-white/10 px-2 py-0.5 rounded-full">
-          Faculty Approved
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#0A0A0A]">
+          <Award01Icon size={15} />
+          <span>Perks &amp; Bounties</span>
+        </span>
+        <span className="rounded-full bg-[#0A0A0A] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-white">
+          ACID Ledger
         </span>
       </div>
 
-      {/* Rewards Showcase List */}
-      <div className="space-y-1.5 my-1">
-        <div className="flex items-center justify-between p-2 rounded-xl bg-white/90 dark:bg-card border border-border text-xs font-mono">
-          <span className="font-bold flex items-center gap-1.5 truncate">
-            <span>🎓</span> On-Duty (OD) Pass
-          </span>
-          <span className="font-extrabold text-crypto-purple shrink-0">500 pts</span>
+      <div className="my-1 space-y-1.5">
+        <div className="flex items-center justify-between rounded-xl bg-white/95 px-3 py-2 font-mono text-xs text-[#0A0A0A]">
+          <span className="font-semibold">Academic On-Duty (OD) Pass</span>
+          <span className="font-bold">Faculty Sign-Off</span>
         </div>
-        <div className="flex items-center justify-between p-2 rounded-xl bg-white/90 dark:bg-card border border-border text-xs font-mono">
-          <span className="font-bold flex items-center gap-1.5 truncate">
-            <span>🚩</span> DEF CON CTF Slot
-          </span>
-          <span className="font-extrabold text-emerald-700 dark:text-emerald-400 shrink-0">1,200 pts</span>
+        <div className="flex items-center justify-between rounded-xl bg-white/95 px-3 py-2 font-mono text-xs text-[#0A0A0A]">
+          <span className="font-semibold">Priority CTF &amp; Lab Seats</span>
+          <span className="font-bold">Recorded</span>
         </div>
       </div>
 
-      {/* Micro Status Footnote */}
-      <div className="flex items-center justify-between text-[10px] font-mono text-black/80 dark:text-foreground/80 font-bold border-t border-border/40 pt-1">
-        <span>Transparent Ledger</span>
-        <span>Zero Arbitrary Points &rarr;</span>
+      <div className="flex items-center justify-between border-t border-[#0A0A0A]/20 pt-1.5 font-mono text-[10px] font-bold text-[#0A0A0A]/85">
+        <span>Transactional double-spend guard</span>
+        <span>Auditable</span>
       </div>
     </div>
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────────────
-   CARD 8: Zero-Trace Grievance Whistleblower (Psychological Safety)
-   ───────────────────────────────────────────────────────────────────────────── */
-export function UserTrustCard() {
+export function ZeroTraceSpeakUpCard() {
   return (
-    <div className="bg-gradient-to-b from-[#181a22] to-[#121319] text-white rounded-2xl h-full p-5 flex flex-col justify-between shadow-[4px_4px_0_0_rgba(0,0,0,0.85)] dark:shadow-matte-md border-2 border-black/80 dark:border-white/10 cursor-grab active:cursor-grabbing hover:-translate-y-1 transition-transform relative overflow-hidden select-none">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-zinc-300">
-          <Lock className="w-3.5 h-3.5 text-crypto-cyan" />
-          <span>Zero-Trace Grievance</span>
-        </div>
-        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-          No IP Logged
+    <div className="h-full rounded-3xl border border-[#2A2624] bg-[#181615] text-[#F4EFEA] p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 tabular-nums">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#F4EFEA]">
+          <LockKeyholeIcon size={14} className="text-[#FF5400]" />
+          <span>Zero-Trace Speak Up</span>
+        </span>
+        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-400">
+          0 Identity Stored
         </span>
       </div>
 
-      {/* Center Whistleblower Graphic */}
-      <div className="my-1 space-y-1">
-        <div className="flex items-baseline justify-between">
-          <p className="text-xs font-mono text-zinc-400">Secure Tracking Token</p>
-          <span className="text-xs font-mono text-crypto-cyan font-bold">#GRV-9428-X</span>
-        </div>
-        <div className="p-2.5 rounded-xl bg-[#12141a]/90 border border-white/10 text-[11px] font-mono text-zinc-300 leading-tight">
-          &ldquo;Disputed unfair point grading in CTF round 2.&rdquo;
+      <div className="my-1 space-y-1.5">
+        <h3 className="font-display-condensed text-2xl font-extrabold text-white">
+          BUILT NOT TO KNOW WHO SENT IT.
+        </h3>
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-black/30 p-2 font-mono text-[10px] text-[#A39B94]">
+          <span>✗ Auth Cookie / JWT</span>
+          <span>✗ Client IP Address</span>
+          <span>✗ Student Roll ID</span>
+          <span>✗ Exact Timestamp</span>
         </div>
       </div>
 
-      {/* Safety Guarantee */}
-      <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400 pt-1 border-t border-zinc-800">
-        <span className="text-emerald-400 font-bold">Protected Whistleblower</span>
-        <span>Dean Review &rarr;</span>
+      <div className="flex items-center justify-between border-t border-white/10 pt-1.5 font-mono text-[10px] text-[#A39B94]">
+        <span className="text-emerald-400">✓ Local Browser SHA-256 PoW</span>
+        <span>Tracking Key Receipt</span>
       </div>
     </div>
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────────────
-   CARD 9: Student Security ID Credential (Tactile Ownership & Status)
-   ───────────────────────────────────────────────────────────────────────────── */
-export function CardBalanceCard() {
+export function FacultyOperationsCard() {
   return (
-    <div className="bg-card text-card-foreground rounded-2xl h-full p-5 flex flex-col justify-between shadow-[4px_4px_0_0_rgba(0,0,0,0.85)] dark:shadow-matte-md border-2 border-border dark:border-white/10 cursor-grab active:cursor-grabbing hover:-translate-y-1 transition-transform relative select-none">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-mono font-bold text-muted-foreground uppercase tracking-wide">
-          Student Security ID
+    <div className={CARD_SHELL}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-1 font-mono text-[11px] font-semibold text-foreground">
+          <SlidersHorizontalIcon size={14} className="text-[#FF5400]" />
+          <span>Faculty Triage</span>
         </span>
-        <span className="flex items-center gap-1 text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          Active Status
+        <span className="font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+          RBAC Enforced
         </span>
       </div>
 
-      {/* Metric */}
       <div className="my-1">
-        <div className="flex items-baseline gap-1.5">
-          <h2 className="text-3xl font-black text-crypto-purple font-heading">4,457</h2>
-          <span className="text-sm font-bold font-mono text-muted-foreground">pts balance</span>
-        </div>
-        <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
-          Roll: 7338217XXX &bull; CSE (Cybersecurity)
+        <h3 className="font-display-condensed text-3xl font-extrabold text-foreground">
+          APPROVALS WITHOUT EMAIL CHAINS.
+        </h3>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          Review certificate proofs, sign off academic perks, spot inactive students early, and export accreditation CSVs.
         </p>
       </div>
 
-      {/* Quick Action Badges */}
-      <div className="flex items-center gap-2 pt-1">
-        <div className="flex-1 py-1.5 px-2 bg-[#161820] text-white text-center rounded-lg font-mono text-[11px] font-bold border border-black dark:border-white/15 shadow-[2px_2px_0_0_rgba(0,0,0,0.85)] dark:shadow-md">
-          Redeem Perks
+      <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-[11px] font-semibold">
+        <div className="flex items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary/60 py-1.5 text-foreground">
+          <FileCheckIcon size={13} className="text-[#FF5400]" />
+          <span>Proof Queue</span>
         </div>
-        <div className="flex-1 py-1.5 px-2 bg-muted text-foreground text-center rounded-lg font-mono text-[11px] font-bold border border-border">
-          Log CTF Win
+        <div className="flex items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary/60 py-1.5 text-foreground">
+          <Compass01Icon size={13} className="text-[#FF5400]" />
+          <span>CSV Reports</span>
         </div>
       </div>
     </div>
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────────────
-   SLOT & LAYOUT CONFIGURATION
-   ───────────────────────────────────────────────────────────────────────────── */
-type Item = {
+/* -------------------------------------------------------------------------- */
+/* Swapy Layout Configuration                                                 */
+/* -------------------------------------------------------------------------- */
+
+interface BentoItem {
   id: string;
   title: string;
-  widgets: React.ReactNode;
-  className?: string;
-};
+  widgets: ReactNode;
+  className: string;
+}
 
-const initialItems: Item[] = [
-  { id: "1", title: "1", widgets: <CTFScoreCard />, className: "lg:col-span-4 sm:col-span-7 col-span-12" },
-  { id: "2", title: "2", widgets: <HouseMembersCard />, className: "lg:col-span-4 sm:col-span-5 col-span-12" },
-  { id: "3", title: "3", widgets: <TerminalSnippetCard />, className: "lg:col-span-4 sm:col-span-6 col-span-12" },
-  { id: "4", title: "4", widgets: <TeamCard />, className: "lg:col-span-5 sm:col-span-6 col-span-12" },
-  { id: "5", title: "5", widgets: <LogoCard />, className: "lg:col-span-4 sm:col-span-6 col-span-12" },
-  { id: "6", title: "6", widgets: <FontCard />, className: "lg:col-span-3 sm:col-span-6 col-span-12" },
-  { id: "7", title: "7", widgets: <AgencyCard />, className: "lg:col-span-4 sm:col-span-5 col-span-12" },
-  { id: "8", title: "8", widgets: <UserTrustCard />, className: "lg:col-span-4 sm:col-span-7 col-span-12" },
-  { id: "9", title: "9", widgets: <CardBalanceCard />, className: "lg:col-span-4 sm:col-span-12 col-span-12" },
+const initialItems: BentoItem[] = [
+  { id: '1', title: '1', widgets: <RubricTransparencyCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
+  { id: '2', title: '2', widgets: <SeasonalHouseCupCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
+  { id: '3', title: '3', widgets: <SyncWorkerTerminalCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
+  { id: '4', title: '4', widgets: <SixPlatformsCard />, className: 'lg:col-span-5 sm:col-span-6 col-span-12' },
+  { id: '5', title: '5', widgets: <PolygonNotaryCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
+  { id: '6', title: '6', widgets: <CanonicalHousesCard />, className: 'lg:col-span-3 sm:col-span-6 col-span-12' },
+  { id: '7', title: '7', widgets: <PerksCatalogueCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
+  { id: '8', title: '8', widgets: <ZeroTraceSpeakUpCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
+  { id: '9', title: '9', widgets: <FacultyOperationsCard />, className: 'lg:col-span-4 sm:col-span-12 col-span-12' },
 ];
 
 export function SwapyFeatures() {
+  const [activePlatform, setActivePlatform] = useState<SyncPlatformId>('GITHUB');
   const [slotItemMap, setSlotItemMap] = useState<SlotItemMapArray>(
-    utils.initSlotItemMap(initialItems, "id")
+    utils.initSlotItemMap(initialItems, 'id')
   );
 
   const slottedItems = useMemo(
-    () => utils.toSlottedItems(initialItems, "id", slotItemMap),
+    () => utils.toSlottedItems(initialItems, 'id', slotItemMap),
     [slotItemMap]
   );
 
-  const swapyConfig = useMemo(() => ({ swapMode: "hover" as const }), []);
+  const swapyConfig = useMemo(() => ({ swapMode: 'hover' as const }), []);
 
-  const handleSwap = useCallback((event: any) => {
-    console.log("Swapped items:", event.newSlotItemMap.asArray);
-  }, []);
+  const handleSwap = useCallback(
+    (event: { newSlotItemMap: { asArray: SlotItemMapArray } }) => {
+      setSlotItemMap(event.newSlotItemMap.asArray);
+    },
+    []
+  );
+
+  const selectedSpec =
+    PLATFORM_SPECS.find((p) => p.id === activePlatform) ?? PLATFORM_SPECS[0];
 
   return (
-    <section id="interactive-bento" className="py-24 bg-card text-card-foreground px-6 overflow-hidden relative">
-      <div className="max-w-5xl mx-auto text-center mb-12 relative z-10">
-        <div className="inline-block px-3 py-1 bg-crypto-yellow text-black rounded-full text-sm font-mono font-bold mb-6 border-2 border-black shadow-[4px_4px_0_0_rgba(0,0,0,1)] transform -rotate-2">
-          #Platform Capabilities
-        </div>
-        <h2 className="text-4xl md:text-5xl font-heading font-black text-foreground mb-4 tracking-tight">
-          Engineered for Cyber Cadets
-        </h2>
-        <p className="text-muted-foreground font-medium max-w-2xl mx-auto font-sans text-base md:text-lg">
-          Live house wars, proof-of-work synchronization, and zero-trace complaints. Drag and rearrange any tile.
-        </p>
-      </div>
+    <section
+      id="interactive-bento"
+      className="relative overflow-hidden border-y border-border bg-card px-4 py-20 text-card-foreground sm:px-6 md:py-28"
+    >
+      <div className="mx-auto max-w-7xl">
+        {/* Part A: 6-Platform Live Telemetry Hub + Isometric Sync Engine */}
+        <div className="grid grid-cols-1 items-center gap-10 pb-20 lg:grid-cols-12">
+          <div className="space-y-6 lg:col-span-5">
+            <Two26StickerPill tone="blush" tilt="left" dotColor="#FF5400">
+              6-Platform Telemetry Hub
+            </Two26StickerPill>
 
-      <SwapyLayout
-        id="swapy"
-        className="w-full max-w-6xl mx-auto p-4 relative z-10"
-        config={swapyConfig}
-        onSwap={handleSwap}
-      >
-        <div className="grid w-full grid-cols-12 gap-4 md:gap-6 py-4">
-          {slottedItems.map(({ slotId, itemId }) => {
-            const item = initialItems.find((i) => i.id === itemId);
+            <h2 className="font-display-condensed text-4xl sm:text-5xl md:text-6xl font-extrabold text-foreground">
+              SYNC REAL WORK ACROSS{' '}
+              <AnnotatedText variant="underline" color="#FF5400">
+                SIX PLATFORMS.
+              </AnnotatedText>
+            </h2>
 
-            return (
-              <SwapySlot
-                key={slotId}
-                className={`swapyItem h-[260px] ${item?.className}`}
-                id={slotId}
+            <p className="max-w-[56ch] text-base leading-relaxed text-muted-foreground [text-wrap:pretty]">
+              Connect your handles once. Background workers pull public commits, machine roots, room completions, and contest ratings directly into your department dossier.
+            </p>
+
+            {/* Interactive Platform Selector Pills */}
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Select telemetry platform">
+              {PLATFORM_SPECS.map((spec) => {
+                const isSelected = spec.id === activePlatform;
+                return (
+                  <button
+                    key={spec.id}
+                    type="button"
+                    onClick={() => setActivePlatform(spec.id)}
+                    className={`cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold transition-[background-color,color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${
+                      isSelected
+                        ? 'border-[#FF5400] bg-[#FF5400] text-white'
+                        : 'border-border bg-background text-foreground hover-fine:hover:border-[#FF5400]/50'
+                    }`}
+                  >
+                    {spec.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active Platform Readout Card */}
+            <div className="rounded-2xl border border-border bg-background p-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 font-sans text-base font-bold text-foreground">
+                  <CodeIcon size={17} className="text-[#FF5400]" />
+                  {selectedSpec.label}
+                </span>
+                <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {selectedSpec.domain}
+                </span>
+              </div>
+              <p className="mt-2 font-mono text-xs text-foreground">
+                {selectedSpec.ingestedFields}
+              </p>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                {selectedSpec.dossierEffect}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Two26ActionPill to="/profile" variant="ink" size="md">
+                Link your handles
+              </Two26ActionPill>
+              <Link
+                to="/verify"
+                className="font-mono text-xs font-semibold text-muted-foreground underline-offset-4 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:text-foreground hover-fine:hover:underline"
               >
-                <SwapyItem
-                  id={itemId}
-                  className="relative w-full h-full"
-                  key={itemId}
-                >
-                  {item?.widgets}
-                </SwapyItem>
-              </SwapySlot>
-            );
-          })}
+                Inspect credential notary →
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7">
+            <IsometricSyncEngine
+              activePlatform={activePlatform}
+              onSelectPlatform={(platform) => setActivePlatform(platform as SyncPlatformId)}
+              syncedPlatforms={ALL_SYNCED_IDS}
+            />
+          </div>
         </div>
-      </SwapyLayout>
+
+        {/* Part B: Draggable Swapy Department Architecture Bento */}
+        <div className="border-t border-border pt-16">
+          <div className="mx-auto mb-10 max-w-3xl text-center">
+            <span className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[#FF5400]">
+              Interactive Capability Grid • Drag Any Tile to Rearrange
+            </span>
+            <h3 className="mt-2 font-display-condensed text-4xl sm:text-5xl font-extrabold text-foreground">
+              BUILT FOR CAMPUS SCALE. ZERO BLOAT.
+            </h3>
+            <p className="mx-auto mt-3 max-w-[58ch] text-sm sm:text-base text-muted-foreground [text-wrap:pretty]">
+              Every subsystem serves a real student or faculty workflow—transparent points, seasonal fairness, untraceable grievances, and one-click teacher approvals.
+            </p>
+          </div>
+
+          <SwapyLayout
+            id="swapy"
+            className="mx-auto w-full max-w-6xl"
+            config={swapyConfig}
+            onSwap={handleSwap}
+          >
+            <div className="grid w-full grid-cols-12 gap-4 md:gap-5">
+              {slottedItems.map(({ slotId, itemId }) => {
+                const item = initialItems.find((i) => i.id === itemId);
+
+                return (
+                  <SwapySlot
+                    key={slotId}
+                    className={`swapyItem h-[248px] rounded-3xl ${item?.className ?? 'col-span-12'}`}
+                    id={slotId}
+                  >
+                    <SwapyItem
+                      id={itemId}
+                      className="relative h-full w-full"
+                      key={itemId}
+                    >
+                      {item?.widgets}
+                    </SwapyItem>
+                  </SwapySlot>
+                );
+              })}
+            </div>
+          </SwapyLayout>
+        </div>
+      </div>
     </section>
   );
 }

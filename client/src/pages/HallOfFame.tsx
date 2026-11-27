@@ -1,365 +1,515 @@
-import React, { useState, useRef, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link as RouterLink } from "react-router-dom";
-import { Trophy, Image, Trash, Plus, Link as LinkIcon, CurrencyDollar, Buildings, Sparkle, X, GraduationCap, Funnel } from "@phosphor-icons/react";
-import { api } from "../lib/api";
-import { useAuth } from "../contexts/AuthContext";
-import { motion, AnimatePresence } from "framer-motion";
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link as RouterLink } from 'react-router-dom';
+import { Trash2 } from 'lucide-react';
+import { api } from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
+import {
+  AnnotatedText,
+  SegmentedToggleButton,
+  Two26ActionPill,
+  Two26StickerPill,
+} from '@/components/opensourceui';
+import {
+  Add01Icon,
+  ArrowUpRight01Icon,
+  Award01Icon,
+  SparklesIcon,
+  TrophyIcon,
+  UserGroupIcon,
+} from '@/components/icons/huge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+
+interface TaggedStudent {
+  id: string;
+  name: string;
+  avatar?: string | null;
+  house?: string;
+}
+
+interface SpotlightLink {
+  label: string;
+  url: string;
+}
+
+interface SpotlightAuthor {
+  id?: string;
+  name: string;
+}
+
+interface SpotlightItem {
+  id: string;
+  title: string;
+  description: string;
+  image?: string | null;
+  cashPrize?: string | null;
+  department?: string | null;
+  year?: string | null;
+  links?: SpotlightLink[];
+  taggedStudents?: TaggedStudent[];
+  author?: SpotlightAuthor;
+  createdAt: string;
+}
+
+function formatSpotlightDate(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 export function HallOfFame() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  
-  // Form State
-                    
-      const [departmentFilter, setDepartmentFilter] = useState("ALL");
-  const [showFilterMenu, setShowFilterMenu] = useState(false);
-  const [selectedSpotlight, setSelectedSpotlight] = useState<any>(null);
 
-  const { data, isLoading } = useQuery({
+  const [departmentFilter, setDepartmentFilter] = useState('ALL');
+  const [selectedSpotlight, setSelectedSpotlight] =
+    useState<SpotlightItem | null>(null);
+
+  // Preserved GET /spotlights query
+  const { data, isLoading } = useQuery<SpotlightItem[]>({
     queryKey: ['spotlights'],
     queryFn: async () => {
       const res = await api.get('/spotlights');
       return res.data.spotlights || [];
-    }
+    },
   });
 
-  const { data: studentsData } = useQuery({
+  // Preserved GET /spotlights/students warm cache for faculty/admin
+  useQuery({
     queryKey: ['students-for-tagging'],
     queryFn: async () => {
       const res = await api.get('/spotlights/students');
       return res.data.students || [];
     },
-    enabled: user?.role === 'ADMIN' || user?.role === 'TEACHER'
+    enabled: user?.role === 'ADMIN' || user?.role === 'TEACHER',
   });
 
-  
-  const departments = useMemo(() => {
-    if (!data) return ["ALL"];
-    const deps = data.map((d: any) => d.department).filter(Boolean);
-    return ["ALL", ...Array.from(new Set(deps))];
+  const departmentOptions = useMemo(() => {
+    const list = data ?? [];
+    const counts = new Map<string, number>();
+    for (const item of list) {
+      if (item.department) {
+        counts.set(item.department, (counts.get(item.department) ?? 0) + 1);
+      }
+    }
+    return [
+      { value: 'ALL', label: 'All departments', count: list.length },
+      ...Array.from(counts.entries()).map(([dep, count]) => ({
+        value: dep,
+        label: dep,
+        count,
+      })),
+    ];
   }, [data]);
 
   const filteredData = useMemo(() => {
     if (!data) return [];
-    return data.filter((spotlight: any) => {
-      if (departmentFilter !== "ALL" && spotlight.department !== departmentFilter) return false;
-      return true;
-    });
+    if (departmentFilter === 'ALL') return data;
+    return data.filter((s) => s.department === departmentFilter);
   }, [data, departmentFilter]);
 
-    const deleteMutation = useMutation({
+  // Preserved DELETE /spotlights/:id mutation
+  const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
       await api.delete(`/spotlights/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['spotlights'] });
-    }
+      setSelectedSpotlight(null);
+    },
   });
 
-    return (
-    <div className="max-w-7xl mx-auto p-4 md:p-8 flex flex-col gap-6 font-sans">
-      
-      {/* Hero Banner */}
-      <div className="w-full rounded-3xl p-8 md:p-12 text-white shadow-xl relative flex flex-col justify-end min-h-[200px] md:min-h-[250px] bg-gradient-to-br from-amber-500 to-orange-700">
-        {/* Isolated overflow container for background graphic */}
-        <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
-          <div className="absolute top-0 right-0 -mt-10 -mr-10 opacity-10">
-            <Sparkle size={250} />
-          </div>
-        </div>
-        
-        <div className="relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
-          <div>
-            <h1 className="text-4xl md:text-5xl font-black mb-2 tracking-tight">
-              Department Spotlight
+  const canManage = user?.role === 'ADMIN' || user?.role === 'TEACHER';
+
+  return (
+    <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-4 font-sans sm:px-6 md:py-8">
+      {/* Two26 Selected Works Header */}
+      <header className="rounded-[32px] border border-border bg-[var(--canvas-blush)] p-6 sm:p-10 md:p-12">
+        <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
+          <div className="max-w-3xl space-y-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Two26StickerPill tone="ink" tilt="left" dotColor="#FF5400">
+                Department Spotlight
+              </Two26StickerPill>
+              <Two26StickerPill
+                tone="surface"
+                tilt="right"
+                icon={<TrophyIcon size={14} className="text-[#FF5400]" />}
+              >
+                Public Proof of Excellence
+              </Two26StickerPill>
+            </div>
+
+            <h1 className="font-display-condensed text-5xl sm:text-6xl md:text-7xl font-extrabold leading-[0.92] tracking-[-0.03em] text-foreground">
+              SELECTED{' '}
+              <AnnotatedText variant="wavy" color="#FF5400">
+                VICTORIES.
+              </AnnotatedText>
             </h1>
-            <p className="text-white/80 text-lg md:text-xl font-medium max-w-2xl">
-              A gallery of student wins, hackathon victories, and academic achievements.
+
+            <p className="max-w-[58ch] text-base sm:text-lg font-medium leading-relaxed text-foreground/80 [text-wrap:pretty]">
+              National CTF placements, hackathon podiums, security research publications, and major student milestones across the department.
             </p>
           </div>
-          
-          <div className="flex flex-col md:flex-row gap-3 shrink-0">
-            {(user?.role === 'ADMIN' || user?.role === 'TEACHER') && (
-              <RouterLink 
+
+          <div className="flex flex-wrap items-center gap-3">
+            {canManage && (
+              <Two26ActionPill
                 to="/hall-of-fame/new"
-                className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-white text-orange-600 hover:bg-white/90 shadow-lg transition-colors"
+                variant="ink"
+                size="md"
+                icon={<Add01Icon size={15} />}
               >
-                <Plus size={18} weight="bold" /> Publish Victory
-              </RouterLink>
+                Publish victory
+              </Two26ActionPill>
             )}
-            
-            {/* Filter positioned inside the banner */}
-            <div className="relative shrink-0">
-              <button 
-              onClick={() => setShowFilterMenu(!showFilterMenu)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold backdrop-blur-md transition-colors border ${
-                departmentFilter !== "ALL" || showFilterMenu
-                  ? "bg-white text-orange-600 border-white" 
-                  : "bg-black/20 text-white border-transparent hover:bg-black/30"
-              }`}
-            >
-              <Funnel size={18} weight="bold" /> 
-              {departmentFilter === "ALL" ? "Filter" : `Dept: ${departmentFilter}`}
-            </button>
-            
-            {showFilterMenu && (
-              <div className="absolute right-0 top-full mt-2 w-56 bg-card border border-border rounded-xl shadow-2xl z-50 overflow-hidden flex flex-col">
-                <div className="px-4 py-3 bg-muted/50 border-b border-border text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                  Select Department
-                </div>
-                {departments.map((dep: any) => (
-                  <button
-                    key={dep}
-                    onClick={() => {
-                      setDepartmentFilter(dep);
-                      setShowFilterMenu(false);
-                    }}
-                    className={`px-4 py-3 text-sm font-bold text-left transition-colors flex items-center justify-between ${
-                      departmentFilter === dep 
-                        ? "bg-muted text-foreground" 
-                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                    }`}
-                  >
-                    <span>{dep === "ALL" ? "All Departments" : dep}</span>
-                    {departmentFilter === dep && <div className="w-2 h-2 rounded-full bg-orange-500" />}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+            <Two26ActionPill to="/leaderboard" variant="surface" size="md">
+              Live standings
+            </Two26ActionPill>
           </div>
         </div>
-      </div>
 
-      <div className="w-full mx-auto flex flex-col gap-8 mt-6">
-        
-        {/* Feed - Fixed Grid Layout with flex cols to ensure uniform heights */}
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
-          {isLoading ? (
-            <div className="text-center py-20 text-muted-foreground font-medium col-span-full">Loading highlights...</div>
-          ) : filteredData?.length === 0 ? (
-            <div className="text-center bg-muted/30 border-2 border-dashed border-border rounded-3xl p-16 text-muted-foreground flex flex-col items-center col-span-full">
-              <Sparkle size={48} className="opacity-20 mb-4" />
-              <h3 className="text-lg font-bold text-foreground mb-1">No victories posted yet</h3>
-              <p className="m-0 text-sm">When students win big, their achievements will be showcased here.</p>
-            </div>
+        {/* Department Filter Strip */}
+        <div className="mt-8 flex flex-col gap-3 border-t border-foreground/10 pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <span className="font-mono text-xs font-semibold uppercase tracking-wider text-foreground/70 tabular-nums">
+            Showing {filteredData.length} of {data?.length ?? 0} verified highlights
+          </span>
+
+          {departmentOptions.length > 1 ? (
+            <SegmentedToggleButton
+              size="sm"
+              options={departmentOptions}
+              value={departmentFilter}
+              onValueChange={(val) => setDepartmentFilter(val)}
+              aria-label="Filter spotlight by department"
+            />
           ) : (
-            filteredData?.map((spotlight: any) => (
-              <div 
-                key={spotlight.id} 
-                onClick={() => setSelectedSpotlight(spotlight)}
-                className="bg-card border border-border shadow-sm rounded-3xl overflow-hidden hover:shadow-lg transition-all cursor-pointer flex flex-col group h-full"
+            <span className="w-fit rounded-full border border-border bg-card px-3.5 py-1.5 font-mono text-xs font-semibold text-foreground tabular-nums">
+              All departments ({data?.length ?? 0})
+            </span>
+          )}
+        </div>
+      </header>
+
+      {/* Two26 2-Column Selected Works Showcase Grid */}
+      {isLoading ? (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:gap-8">
+          {[1, 2, 3, 4].map((skeleton) => (
+            <div
+              key={skeleton}
+              className="overflow-hidden rounded-[28px] border border-border bg-card"
+            >
+              <div className="aspect-[16/10] w-full animate-pulse bg-secondary" />
+              <div className="space-y-3 p-6 sm:p-7">
+                <div className="h-3.5 w-32 animate-pulse rounded-full bg-secondary" />
+                <div className="h-7 w-3/4 animate-pulse rounded-full bg-secondary" />
+                <div className="h-4 w-full animate-pulse rounded-full bg-secondary/70" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : filteredData.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-[28px] border border-dashed border-border bg-card px-6 py-20 text-center">
+          <span className="mb-4 inline-flex size-14 items-center justify-center rounded-2xl bg-secondary text-[#FF5400]">
+            <SparklesIcon size={26} />
+          </span>
+          <h2 className="font-display-condensed text-3xl font-extrabold text-foreground">
+            {departmentFilter === 'ALL'
+              ? 'NO VICTORIES PUBLISHED YET'
+              : `NO HIGHLIGHTS IN ${departmentFilter}`}
+          </h2>
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+            When students place in CTFs, win hackathons, or publish security research, faculty highlights appear here for recruiters and peers.
+          </p>
+          {departmentFilter !== 'ALL' ? (
+            <div className="mt-6">
+              <Two26ActionPill
+                variant="surface"
+                size="sm"
+                onClick={() => setDepartmentFilter('ALL')}
               >
-                {spotlight.image ? (
-                  <div className="w-full h-48 overflow-hidden bg-muted shrink-0 relative">
-                    <img src={spotlight.image} alt={spotlight.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
-                      <span className="text-white font-bold text-sm flex items-center gap-1">Click to read more <Sparkle size={14} weight="fill" /></span>
+                Show all departments
+              </Two26ActionPill>
+            </div>
+          ) : canManage ? (
+            <div className="mt-6">
+              <Two26ActionPill to="/hall-of-fame/new" variant="ink" size="sm">
+                Publish the first victory
+              </Two26ActionPill>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 lg:gap-8">
+          {filteredData.map((spotlight, index) => {
+            const kickerParts = [
+              spotlight.department,
+              spotlight.year,
+            ].filter(Boolean);
+            const kickerText =
+              kickerParts.length > 0
+                ? kickerParts.join(' • ')
+                : 'Department Victory';
+
+            return (
+              <article
+                key={spotlight.id}
+                onClick={() => setSelectedSpotlight(spotlight)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedSpotlight(spotlight);
+                  }
+                }}
+                tabIndex={0}
+                role="button"
+                aria-label={`Read achievement details for ${spotlight.title}`}
+                className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-[28px] border border-border bg-card text-card-foreground shadow-[0_12px_32px_-16px_rgba(13,13,13,0.12)] outline-none transition-[transform,border-color,box-shadow] duration-180 ease-[var(--ease-out)] hover-fine:hover:-translate-y-1 hover-fine:hover:border-[#FF5400]/50 focus-visible:ring-2 focus-visible:ring-[#FF5400]/45"
+              >
+                {/* Media Frame */}
+                <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden border-b border-border bg-secondary">
+                  {spotlight.image ? (
+                    <img
+                      src={spotlight.image}
+                      alt={spotlight.title}
+                      className="h-full w-full object-cover transition-transform duration-200 ease-[var(--ease-out)] hover-fine:group-hover:scale-[1.02]"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--canvas-blush)]/65 p-6 text-center">
+                      <span className="inline-flex size-14 items-center justify-center rounded-2xl border border-[#FF5400]/25 bg-card text-[#FF5400]">
+                        <TrophyIcon size={28} />
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground tabular-nums">
+                        Record #{String(index + 1).padStart(2, '0')}
+                      </span>
                     </div>
+                  )}
+
+                  {spotlight.cashPrize && (
+                    <span className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1 font-mono text-xs font-bold text-foreground shadow-sm backdrop-blur-sm tabular-nums">
+                      <Award01Icon size={14} className="text-[#FF5400]" />
+                      <span>{spotlight.cashPrize}</span>
+                    </span>
+                  )}
+                </div>
+
+                {/* Card Body */}
+                <div className="flex flex-1 flex-col p-6 sm:p-7">
+                  {/* Vermilion Kicker + Circular Vermilion Action Button */}
+                  <div className="mb-3 flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#FF5400] tabular-nums">
+                        {kickerText}
+                      </p>
+                      <h2 className="mt-1.5 line-clamp-2 font-display-condensed text-3xl sm:text-4xl font-extrabold leading-[0.96] tracking-[-0.025em] text-foreground">
+                        {spotlight.title}
+                      </h2>
+                    </div>
+
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#FF5400] text-white transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:translate-x-0.5 hover-fine:group-hover:-translate-y-0.5"
+                    >
+                      <ArrowUpRight01Icon size={18} />
+                    </span>
                   </div>
-                ) : (
-                  <div className="w-full h-48 bg-gradient-to-br from-muted to-muted/50 shrink-0 flex items-center justify-center border-b border-border">
-                    <Trophy size={48} className="text-muted-foreground opacity-50" />
-                  </div>
-                )}
-                
-                <div className="p-6 flex flex-col grow">
-                  <div className="flex flex-wrap gap-2 text-xs font-bold uppercase tracking-wider mb-3 shrink-0">
-                    {spotlight.department && (
-                      <span className="flex items-center gap-1 bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 border border-blue-200 dark:border-blue-800 px-2 py-1 rounded-md">
-                        <Buildings size={14} weight="bold" /> {spotlight.department}
-                      </span>
-                    )}
-                    {spotlight.year && (
-                      <span className="flex items-center gap-1 bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400 border border-purple-200 dark:border-purple-800 px-2 py-1 rounded-md">
-                        <GraduationCap size={14} weight="bold" /> {spotlight.year}
-                      </span>
-                    )}
-                    {spotlight.cashPrize && (
-                      <span className="flex items-center gap-1 bg-green-50 text-green-600 dark:bg-green-900/30 dark:text-green-400 border border-green-200 dark:border-green-800 px-2 py-1 rounded-md">
-                        <CurrencyDollar size={14} weight="bold" /> {spotlight.cashPrize}
-                      </span>
-                    )}
-                  </div>
-                  
-                  <h2 className="text-xl font-black text-foreground mb-2 line-clamp-2 shrink-0 group-hover:text-crypto-purple transition-colors" title={spotlight.title}>
-                    {spotlight.title}
-                  </h2>
-                  
-                  <p className="text-muted-foreground text-sm line-clamp-3 leading-relaxed mb-4 shrink-0" title={spotlight.description}>
+
+                  <p className="mb-5 line-clamp-3 text-sm leading-relaxed text-muted-foreground">
                     {spotlight.description}
                   </p>
 
-                  {/* Tagged students rendered inside card */}
+                  {/* Tagged Student Pills */}
                   {spotlight.taggedStudents && spotlight.taggedStudents.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mb-4 shrink-0">
-                      {spotlight.taggedStudents.slice(0, 3).map((s: any) => (
-                        <RouterLink 
-                          key={s.id} 
-                          to={`/profile/${s.id}`} 
+                    <div className="mb-5 flex flex-wrap items-center gap-1.5">
+                      {spotlight.taggedStudents.slice(0, 4).map((student) => (
+                        <RouterLink
+                          key={student.id}
+                          to={`/profile/${student.id}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="flex items-center gap-1.5 bg-muted/50 hover:bg-muted border border-border px-2 py-1 rounded-full text-[10px] font-bold transition-colors text-foreground"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/65 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:bg-secondary"
                         >
-                          {s.avatar ? (
-                            <img src={s.avatar} alt="" className="w-4 h-4 rounded-full object-cover" />
+                          {student.avatar ? (
+                            <img
+                              src={student.avatar}
+                              alt=""
+                              className="size-4 rounded-full object-cover"
+                            />
                           ) : (
-                            <div className="w-4 h-4 rounded-full bg-background flex items-center justify-center text-[8px]">{s.name.charAt(0)}</div>
+                            <span className="inline-flex size-4 items-center justify-center rounded-full bg-card font-mono text-[9px] font-bold">
+                              {student.name.charAt(0)}
+                            </span>
                           )}
-                          {s.name}
+                          <span>{student.name}</span>
                         </RouterLink>
                       ))}
-                      {spotlight.taggedStudents.length > 3 && (
-                        <div className="flex items-center justify-center w-6 h-6 rounded-full bg-muted border border-border text-[10px] font-bold">
-                          +{spotlight.taggedStudents.length - 3}
-                        </div>
+                      {spotlight.taggedStudents.length > 4 && (
+                        <span className="inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
+                          +{spotlight.taggedStudents.length - 4}
+                        </span>
                       )}
                     </div>
                   )}
-                  
-                  {/* The footer is pushed to the bottom of the card universally */}
-                  <div className="mt-auto pt-4 border-t border-border/50 shrink-0">
-                    <div className="text-xs font-medium text-muted-foreground flex items-center justify-between">
-                      <span>By {spotlight.author.name}</span>
-                      <span>{new Date(spotlight.createdAt).toLocaleDateString()}</span>
-                    </div>
+
+                  {/* Footer */}
+                  <div className="mt-auto flex items-center justify-between border-t border-border pt-4 font-mono text-xs text-muted-foreground tabular-nums">
+                    <span>Published by {spotlight.author?.name ?? 'Faculty'}</span>
+                    <span>{formatSpotlightDate(spotlight.createdAt)}</span>
                   </div>
                 </div>
-              </div>
-            ))
-          )}
+              </article>
+            );
+          })}
         </div>
-      </div>
+      )}
 
-      {/* Hover Modal overlay */}
-      <AnimatePresence>
-        {selectedSpotlight && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm"
-            onClick={() => setSelectedSpotlight(null)}
-          >
-            <motion.div 
-              initial={{ scale: 0.95, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 20 }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-card border-border border shadow-2xl rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto flex flex-col relative"
-            >
-              <button 
-                onClick={() => setSelectedSpotlight(null)}
-                className="absolute top-4 right-4 z-10 bg-black/50 hover:bg-black/80 text-white rounded-full p-2 backdrop-blur-md transition-colors"
-              >
-                <X size={20} weight="bold" />
-              </button>
-
+      {/* Clean 200ms var(--ease-out) Detail Modal (@base-ui/react Dialog) */}
+      <Dialog
+        open={Boolean(selectedSpotlight)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedSpotlight(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl p-0 gap-0">
+          {selectedSpotlight && (
+            <div>
               {selectedSpotlight.image && (
-                <div className="w-full h-64 md:h-80 shrink-0">
-                  <img src={selectedSpotlight.image} alt={selectedSpotlight.title} className="w-full h-full object-cover" />
+                <div className="aspect-[16/9] w-full overflow-hidden border-b border-border bg-secondary">
+                  <img
+                    src={selectedSpotlight.image}
+                    alt={selectedSpotlight.title}
+                    className="h-full w-full object-cover"
+                  />
                 </div>
               )}
-              
-              <div className="p-6 md:p-8 flex flex-col gap-6">
-                <div>
-                  <h2 className="text-3xl font-black text-foreground leading-tight mb-4">{selectedSpotlight.title}</h2>
-                  
-                  <div className="flex flex-wrap gap-2 text-xs font-bold uppercase tracking-wider mb-2">
+
+              <div className="space-y-6 p-6 sm:p-8">
+                <DialogHeader className="pr-8">
+                  <div className="mb-2 flex flex-wrap items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider tabular-nums">
                     {selectedSpotlight.department && (
-                      <span className="flex items-center gap-1 bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 border border-blue-200 dark:border-blue-800 px-3 py-1.5 rounded-md">
-                        <Buildings size={16} weight="bold" /> {selectedSpotlight.department}
+                      <span className="rounded-full bg-[#FF5400]/12 px-2.5 py-0.5 text-[#FF5400]">
+                        {selectedSpotlight.department}
                       </span>
                     )}
                     {selectedSpotlight.year && (
-                      <span className="flex items-center gap-1 bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400 border border-purple-200 dark:border-purple-800 px-3 py-1.5 rounded-md">
-                        <GraduationCap size={16} weight="bold" /> {selectedSpotlight.year}
+                      <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 text-foreground">
+                        {selectedSpotlight.year}
                       </span>
                     )}
                     {selectedSpotlight.cashPrize && (
-                      <span className="flex items-center gap-1 bg-green-50 text-green-600 dark:bg-green-900/30 dark:text-green-400 border border-green-200 dark:border-green-800 px-3 py-1.5 rounded-md">
-                        <CurrencyDollar size={16} weight="bold" /> {selectedSpotlight.cashPrize}
+                      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2.5 py-0.5 text-foreground">
+                        <Award01Icon size={13} className="text-[#FF5400]" />
+                        {selectedSpotlight.cashPrize}
                       </span>
                     )}
                   </div>
-                  <div className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                    <span>Posted by {selectedSpotlight.author.name}</span>
-                    <span>•</span>
-                    <span>{new Date(selectedSpotlight.createdAt).toLocaleDateString()}</span>
-                  </div>
-                </div>
 
-                {selectedSpotlight.taggedStudents && selectedSpotlight.taggedStudents.length > 0 && (
-                  <div>
-                    <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-wider mb-2">Operatives Involved</h3>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedSpotlight.taggedStudents.map((s: any) => (
-                        <RouterLink 
-                          key={s.id} 
-                          to={`/profile/${s.id}`} 
-                          onClick={(e) => e.stopPropagation()}
-                          className="flex items-center gap-2 bg-muted/50 hover:bg-muted border border-border px-3 py-1.5 rounded-full text-sm font-bold transition-colors text-foreground"
-                        >
-                          {s.avatar ? (
-                            <img src={s.avatar} alt="" className="w-5 h-5 rounded-full object-cover" />
-                          ) : (
-                            <div className="w-5 h-5 rounded-full bg-background flex items-center justify-center text-[10px]">{s.name.charAt(0)}</div>
-                          )}
-                          {s.name}
-                        </RouterLink>
-                      ))}
+                  <DialogTitle className="font-display-condensed text-3xl sm:text-4xl font-extrabold uppercase leading-[0.96] text-foreground">
+                    {selectedSpotlight.title}
+                  </DialogTitle>
+
+                  <DialogDescription className="font-mono text-xs text-muted-foreground tabular-nums">
+                    Published by {selectedSpotlight.author?.name ?? 'Faculty'} •{' '}
+                    {formatSpotlightDate(selectedSpotlight.createdAt)}
+                  </DialogDescription>
+                </DialogHeader>
+
+                {/* Students Recognized */}
+                {selectedSpotlight.taggedStudents &&
+                  selectedSpotlight.taggedStudents.length > 0 && (
+                    <div>
+                      <h3 className="mb-2.5 inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        <UserGroupIcon size={14} className="text-[#FF5400]" />
+                        <span>Students Recognized</span>
+                      </h3>
+                      <div className="flex flex-wrap gap-2">
+                        {selectedSpotlight.taggedStudents.map((student) => (
+                          <RouterLink
+                            key={student.id}
+                            to={`/profile/${student.id}`}
+                            onClick={() => setSelectedSpotlight(null)}
+                            className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/65 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:bg-secondary"
+                          >
+                            {student.avatar ? (
+                              <img
+                                src={student.avatar}
+                                alt=""
+                                className="size-5 rounded-full object-cover"
+                              />
+                            ) : (
+                              <span className="inline-flex size-5 items-center justify-center rounded-full bg-card font-mono text-[10px] font-bold">
+                                {student.name.charAt(0)}
+                              </span>
+                            )}
+                            <span>{student.name}</span>
+                          </RouterLink>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
+                {/* Achievement Summary */}
                 <div>
-                  <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-wider mb-2">Mission Report</h3>
-                  <p className="text-foreground/90 leading-relaxed whitespace-pre-wrap text-base">
+                  <h3 className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Achievement Summary
+                  </h3>
+                  <p className="whitespace-pre-wrap text-sm sm:text-base leading-relaxed text-foreground/90">
                     {selectedSpotlight.description}
                   </p>
                 </div>
 
+                {/* External Proof Links */}
                 {selectedSpotlight.links && selectedSpotlight.links.length > 0 && (
                   <div>
-                    <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-wider mb-2">Project Links</h3>
-                    <div className="flex flex-wrap gap-3">
-                      {selectedSpotlight.links.map((link: any, i: number) => (
-                        <a 
-                          key={i} 
-                          href={link.url} 
-                          target="_blank" 
-                          rel="noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="flex items-center gap-2 bg-foreground text-background hover:opacity-90 px-4 py-2 rounded-xl text-sm font-bold transition-colors"
+                    <h3 className="mb-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      External Links &amp; Proof
+                    </h3>
+                    <div className="flex flex-wrap gap-2.5">
+                      {selectedSpotlight.links.map((link, idx) => (
+                        <Two26ActionPill
+                          key={`${idx}-${link.url}`}
+                          href={link.url}
+                          external
+                          variant="surface"
+                          size="sm"
                         >
-                          <LinkIcon size={16} weight="bold" /> {link.label}
-                        </a>
+                          {link.label}
+                        </Two26ActionPill>
                       ))}
                     </div>
                   </div>
                 )}
 
-                {(user?.role === 'ADMIN' || user?.role === 'TEACHER') && (
-                  <div className="mt-4 pt-6 border-t border-border flex justify-end">
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteMutation.mutate(selectedSpotlight.id);
-                        setSelectedSpotlight(null);
-                      }} 
-                      className="flex items-center gap-2 text-red-500 hover:text-white bg-red-500/10 hover:bg-red-500 px-4 py-2 rounded-xl text-sm font-bold transition-colors"
+                {/* Admin / Teacher Delete */}
+                {canManage && (
+                  <div className="flex items-center justify-end border-t border-border pt-5">
+                    <button
+                      type="button"
+                      disabled={deleteMutation.isPending}
+                      onClick={() => deleteMutation.mutate(selectedSpotlight.id)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs font-semibold text-destructive transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-destructive hover-fine:hover:text-white active:scale-[0.97] disabled:opacity-50"
                     >
-                      <Trash size={16} weight="bold" /> Delete Highlight
+                      <Trash2 className="size-3.5" />
+                      <span>
+                        {deleteMutation.isPending ? 'Removing...' : 'Delete highlight'}
+                      </span>
                     </button>
                   </div>
                 )}
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
