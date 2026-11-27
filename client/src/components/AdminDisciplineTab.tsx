@@ -4,6 +4,10 @@ import { ArrowUpRight, Search } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { Add01Icon, Alert02Icon, ShieldCheckIcon } from "@/components/icons/huge";
+import {
+  CryptidCipherLoader,
+  CryptidStrobeSpinner,
+} from "@/components/opensourceui";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,7 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/cn";
+import { getHousePalette } from "@/lib/houses";
 import { api } from "../lib/api";
 
 export interface DisciplineRecord {
@@ -43,40 +47,44 @@ interface SearchStudentResult {
   points?: number;
 }
 
-function getHousePillClasses(house?: string | null): string {
-  switch ((house ?? "").toUpperCase()) {
-    case "RED":
-      return "border-house-red/25 bg-house-red/10 text-house-red";
-    case "BLUE":
-      return "border-house-blue/25 bg-house-blue/10 text-house-blue";
-    case "GREEN":
-      return "border-house-green/25 bg-house-green/10 text-house-green";
-    case "PURPLE":
-      return "border-house-purple/25 bg-house-purple/10 text-house-purple";
-    default:
-      return "border-border bg-secondary text-muted-foreground";
+function HouseBadge({
+  house,
+  showDot = false,
+}: {
+  house?: string | null;
+  showDot?: boolean;
+}) {
+  const palette = getHousePalette(house);
+  if (!palette) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        {showDot ? (
+          <span aria-hidden className="size-1.5 rounded-full bg-muted-foreground" />
+        ) : null}
+        <span>Unassigned</span>
+      </span>
+    );
   }
-}
 
-function getHouseDotClasses(house?: string | null): string {
-  switch ((house ?? "").toUpperCase()) {
-    case "RED":
-      return "bg-house-red";
-    case "BLUE":
-      return "bg-house-blue";
-    case "GREEN":
-      return "bg-house-green";
-    case "PURPLE":
-      return "bg-house-purple";
-    default:
-      return "bg-muted-foreground";
-  }
-}
-
-function formatHouseName(house?: string | null): string {
-  if (!house) return "Unassigned";
-  const upper = house.toUpperCase();
-  return upper.charAt(0) + upper.slice(1).toLowerCase();
+  return (
+    <span
+      style={{
+        backgroundColor: palette.surface,
+        borderColor: palette.border,
+        color: palette.color,
+      }}
+      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold"
+    >
+      {showDot ? (
+        <span
+          aria-hidden
+          style={{ backgroundColor: palette.color }}
+          className="size-1.5 rounded-full"
+        />
+      ) : null}
+      <span>{palette.shortName}</span>
+    </span>
+  );
 }
 
 function formatShortDate(iso: string): string {
@@ -145,8 +153,15 @@ export function AdminDisciplineTab() {
       {/* Discipline records table */}
       <div className="overflow-hidden rounded-2xl border border-border bg-card">
         {isLoading ? (
-          <div className="flex items-center justify-center px-6 py-14 text-sm font-medium text-muted-foreground">
-            Loading discipline ledger…
+          <div className="flex justify-center px-6 py-14">
+            <CryptidCipherLoader
+              size="sm"
+              label="Conduct Ledger"
+              phrases={[
+                "Loading discipline ledger…",
+                "Reading house penalty logs…",
+              ]}
+            />
           </div>
         ) : records.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
@@ -219,18 +234,7 @@ export function AdminDisciplineTab() {
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
-                            getHousePillClasses(record.user.house),
-                          )}
-                        >
-                          <span
-                            aria-hidden
-                            className={cn("size-1.5 rounded-full", getHouseDotClasses(record.user.house))}
-                          />
-                          <span>{formatHouseName(record.user.house)}</span>
-                        </span>
+                        <HouseBadge house={record.user.house} showDot />
                       </td>
                       <td className="px-4 py-3.5">
                         <p className="m-0 max-w-md text-sm text-foreground [text-wrap:pretty]">
@@ -417,8 +421,9 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
                   className="max-h-56 overflow-y-auto rounded-xl border border-border bg-card divide-y divide-border"
                 >
                   {isSearching ? (
-                    <div className="px-3.5 py-3 text-xs text-muted-foreground">
-                      Searching student directory…
+                    <div className="flex items-center gap-2 px-3.5 py-3 text-xs text-muted-foreground">
+                      <CryptidStrobeSpinner size={13} className="text-[#FF5400]" aria-hidden />
+                      <span>Searching student directory…</span>
                     </div>
                   ) : searchResults.length === 0 ? (
                     <div className="px-3.5 py-3 text-xs text-muted-foreground">
@@ -451,14 +456,7 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
                               {student.points} pts
                             </span>
                           ) : null}
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
-                              getHousePillClasses(student.house),
-                            )}
-                          >
-                            {formatHouseName(student.house)}
-                          </span>
+                          <HouseBadge house={student.house} />
                         </div>
                       </button>
                     ))
@@ -482,14 +480,7 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
                     <span className="truncate text-sm font-semibold text-foreground">
                       {selectedUser.name}
                     </span>
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
-                        getHousePillClasses(selectedUser.house),
-                      )}
-                    >
-                      {formatHouseName(selectedUser.house)}
-                    </span>
+                    <HouseBadge house={selectedUser.house} />
                     {typeof selectedUser.points === "number" ? (
                       <span className="font-mono text-xs text-muted-foreground tabular-nums">
                         ({selectedUser.points} pts)
@@ -593,6 +584,7 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
           {selectedUser ? (
             <Button
               type="button"
+              loading={submitMutation.isPending}
               disabled={!canSubmit}
               onClick={() => submitMutation.mutate()}
               className="bg-house-red text-white hover-fine:hover:opacity-92"

@@ -10,8 +10,9 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { CopyButton } from '@/components/opensourceui';
+import { CopyButton, CryptidStrobeSpinner } from '@/components/opensourceui';
 import { TrophyIcon } from '@/components/icons/huge';
+import { getHousePalette } from '@/lib/houses';
 import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import type { OpportunityType, House } from 'shared';
@@ -48,27 +49,27 @@ const TYPE_STYLES: Record<OpportunityType, { label: string; className: string }>
   BUG_BOUNTY: {
     label: 'Bug bounty',
     className:
-      'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+      'border-accent-amber/30 bg-accent-amber/10 text-accent-amber',
   },
   CTF: {
     label: 'CTF',
     className:
-      'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+      'border-house-red/30 bg-house-red/10 text-house-red',
   },
   HACKATHON: {
     label: 'Hackathon',
     className:
-      'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+      'border-house-green/30 bg-house-green/10 text-house-green',
   },
   INTERNSHIP: {
     label: 'Internship',
     className:
-      'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300',
+      'border-house-blue/30 bg-house-blue/10 text-house-blue',
   },
   WORKSHOP: {
     label: 'Workshop',
     className:
-      'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300',
+      'border-house-purple/30 bg-house-purple/10 text-house-purple',
   },
   CERT_DISCOUNT: {
     label: 'Cert discount',
@@ -77,29 +78,6 @@ const TYPE_STYLES: Record<OpportunityType, { label: string; className: string }>
   OTHER: {
     label: 'Dispatch',
     className: 'border-border bg-secondary text-muted-foreground',
-  },
-};
-
-const HOUSE_PILL_STYLES: Record<House, { dot: string; className: string }> = {
-  RED: {
-    dot: 'var(--house-red)',
-    className:
-      'border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300',
-  },
-  BLUE: {
-    dot: 'var(--house-blue)',
-    className:
-      'border-blue-500/25 bg-blue-500/10 text-blue-700 dark:text-blue-300',
-  },
-  GREEN: {
-    dot: 'var(--house-green)',
-    className:
-      'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-  },
-  PURPLE: {
-    dot: 'var(--house-purple)',
-    className:
-      'border-purple-500/25 bg-purple-500/10 text-purple-700 dark:text-purple-300',
   },
 };
 
@@ -226,16 +204,21 @@ export function OpportunityCard({
                 </div>
 
                 {opportunity.postedBy?.role !== 'ADMIN' &&
-                opportunity.postedBy?.house ? (
-                  <span
-                    className={cn(
-                      'mt-0.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.2 font-mono text-[10px] font-semibold uppercase tracking-wider',
-                      HOUSE_PILL_STYLES[opportunity.postedBy.house]?.className,
-                    )}
-                  >
-                    {opportunity.postedBy.house}
-                  </span>
-                ) : null}
+                opportunity.postedBy?.house ? (() => {
+                  const authorHouse = getHousePalette(opportunity.postedBy.house);
+                  return authorHouse ? (
+                    <span
+                      style={{
+                        backgroundColor: authorHouse.surface,
+                        borderColor: authorHouse.border,
+                        color: authorHouse.color,
+                      }}
+                      className="mt-0.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.2 font-mono text-[10px] font-semibold uppercase tracking-wider"
+                    >
+                      {opportunity.postedBy.house}
+                    </span>
+                  ) : null;
+                })() : null}
               </div>
             </div>
 
@@ -255,7 +238,7 @@ export function OpportunityCard({
                   onClick={() => setConfirmingDelete(true)}
                   disabled={deleteMutation.isPending}
                   aria-label="Delete opportunity"
-                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-rose-500/10 hover-fine:hover:text-rose-500"
+                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-house-red/10 hover-fine:hover:text-house-red"
                 >
                   <Trash2 size={15} />
                 </button>
@@ -283,8 +266,8 @@ export function OpportunityCard({
 
           {/* Inline Delete Confirmation (replaces window.confirm!) */}
           {confirmingDelete ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs">
-              <span className="font-medium text-rose-700 dark:text-rose-300">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-house-red/30 bg-house-red/10 px-3 py-2 text-xs">
+              <span className="font-medium text-house-red">
                 Delete this opportunity post?
               </span>
               <div className="flex items-center gap-1.5">
@@ -299,9 +282,12 @@ export function OpportunityCard({
                   type="button"
                   disabled={deleteMutation.isPending}
                   onClick={() => deleteMutation.mutate()}
-                  className="rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-full bg-house-red px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50 cursor-pointer"
                 >
-                  {deleteMutation.isPending ? 'Deleting…' : 'Confirm'}
+                  {deleteMutation.isPending ? (
+                    <CryptidStrobeSpinner size={11} aria-hidden />
+                  ) : null}
+                  <span>{deleteMutation.isPending ? 'Deleting…' : 'Confirm'}</span>
                 </button>
               </div>
             </div>
@@ -320,19 +306,22 @@ export function OpportunityCard({
 
             {opportunity.targetHouses.length < 4
               ? opportunity.targetHouses.map((h) => {
-                  const hStyle = HOUSE_PILL_STYLES[h];
+                  const hPalette = getHousePalette(h);
+                  if (!hPalette) return null;
                   return (
                     <span
                       key={h}
-                      className={cn(
-                        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider',
-                        hStyle.className,
-                      )}
+                      style={{
+                        backgroundColor: hPalette.surface,
+                        borderColor: hPalette.border,
+                        color: hPalette.color,
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider"
                     >
                       <span
                         aria-hidden="true"
                         className="size-1.5 rounded-full"
-                        style={{ backgroundColor: hStyle.dot }}
+                        style={{ backgroundColor: hPalette.color }}
                       />
                       {h}
                     </span>
@@ -363,7 +352,7 @@ export function OpportunityCard({
 
           {/* Headline & Copy */}
           <div className="space-y-1.5">
-            <h3 className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground leading-tight">
+            <h3 className="font-display-condensed text-2xl font-bold tracking-tight text-foreground leading-tight">
               {opportunity.title}
             </h3>
             <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">

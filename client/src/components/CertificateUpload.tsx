@@ -2,6 +2,7 @@ import { useState, useRef, type ChangeEvent } from 'react';
 import { AlertCircle, CheckCircle2, Upload } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileCheckIcon } from '@/components/icons/huge';
+import { CryptidStrobeSpinner } from '@/components/opensourceui';
 import { api } from '../lib/api';
 import { cn } from '@/lib/cn';
 
@@ -131,6 +132,7 @@ export function CertificateUpload() {
           <div className="w-full max-w-xs flex flex-col gap-2.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium text-foreground flex items-center gap-2">
+                <CryptidStrobeSpinner size={14} className="text-[#FF5400]" aria-hidden />
                 <FileCheckIcon size={15} className="text-[#FF5400]" />
                 {status === 'presigning'
                   ? 'Requesting signed vault slot…'
@@ -153,14 +155,14 @@ export function CertificateUpload() {
       </button>
 
       {errorMsg ? (
-        <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+        <div className="flex items-start gap-2.5 rounded-xl border border-house-red/25 bg-house-red/10 p-3 text-xs text-house-red">
           <AlertCircle size={16} className="mt-0.5 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       ) : null}
 
       {successMsg ? (
-        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
+        <div className="flex items-start gap-2.5 rounded-xl border border-house-green/25 bg-house-green/10 p-3 text-xs text-house-green">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           <span>{successMsg}</span>
         </div>

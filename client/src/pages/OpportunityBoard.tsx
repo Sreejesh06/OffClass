@@ -8,7 +8,9 @@ import { OpportunityCard } from '../components/OpportunityCard';
 import { AchievementModal } from '../components/AchievementModal';
 import type { OpportunityType, House } from 'shared';
 import { cn } from '../lib/utils';
+import { getHousePalette, HOUSE_PALETTE } from '@/lib/houses';
 import {
+  CryptidCipherLoader,
   GraphPaperBackground,
   SegmentedToggleButton,
   SpotlightBar,
@@ -19,51 +21,11 @@ import { Compass01Icon, FireIcon, TrophyIcon } from '@/components/icons/huge';
 
 type Tab = 'ALL' | House | 'MY_BOOKMARKS';
 
-const HOUSE_META: Record<
-  House,
-  {
-    label: string;
-    shortLabel: string;
-    cssVar: string;
-    hex: string;
-    tagline: string;
-    pillClass: string;
-  }
-> = {
-  RED: {
-    label: 'Red House HQ',
-    shortLabel: 'Red',
-    cssVar: 'var(--house-red)',
-    hex: '#E11D48',
-    tagline: 'Offensive Security · Exploit CTFs, bug bounties & red-team labs.',
-    pillClass: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
-  },
-  BLUE: {
-    label: 'Blue House HQ',
-    shortLabel: 'Blue',
-    cssVar: 'var(--house-blue)',
-    hex: '#2563EB',
-    tagline: 'Defensive Security · SOC exercises, DFIR challenges & SIEM workshops.',
-    pillClass: 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300',
-  },
-  GREEN: {
-    label: 'Green House HQ',
-    shortLabel: 'Green',
-    cssVar: 'var(--house-green)',
-    hex: '#059669',
-    tagline: 'DevSecOps · Cloud hardening, secure engineering & hackathons.',
-    pillClass:
-      'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-  },
-  PURPLE: {
-    label: 'Purple House HQ',
-    shortLabel: 'Purple',
-    cssVar: 'var(--house-purple)',
-    hex: '#7C3AED',
-    tagline: 'Threat Intelligence · Cryptography, OSINT & security research.',
-    pillClass:
-      'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300',
-  },
+const HOUSE_TAGLINES: Record<House, string> = {
+  RED: 'Offensive Security · Exploit CTFs, bug bounties & red-team labs.',
+  BLUE: 'Defensive Security · SOC exercises, DFIR challenges & SIEM workshops.',
+  GREEN: 'DevSecOps · Cloud hardening, secure engineering & hackathons.',
+  PURPLE: 'Threat Intelligence · Cryptography, OSINT & security research.',
 };
 
 interface BookmarkRecord {
@@ -190,13 +152,13 @@ export function OpportunityBoard() {
         {
           value: studentHouse,
           label: 'My HQ',
-          accentColor: HOUSE_META[studentHouse].hex,
+          accentColor: HOUSE_PALETTE[studentHouse].color,
         },
         { value: 'ALL', label: 'All houses' },
         ...otherHouses.map((h) => ({
           value: h,
-          label: HOUSE_META[h].shortLabel,
-          accentColor: HOUSE_META[h].hex,
+          label: HOUSE_PALETTE[h].shortName,
+          accentColor: HOUSE_PALETTE[h].color,
         })),
         {
           value: 'MY_BOOKMARKS',
@@ -208,10 +170,10 @@ export function OpportunityBoard() {
 
     return [
       { value: 'ALL', label: 'All houses' },
-      { value: 'RED', label: 'Red', accentColor: HOUSE_META.RED.hex },
-      { value: 'BLUE', label: 'Blue', accentColor: HOUSE_META.BLUE.hex },
-      { value: 'GREEN', label: 'Green', accentColor: HOUSE_META.GREEN.hex },
-      { value: 'PURPLE', label: 'Purple', accentColor: HOUSE_META.PURPLE.hex },
+      { value: 'RED', label: 'Red', accentColor: HOUSE_PALETTE.RED.color },
+      { value: 'BLUE', label: 'Blue', accentColor: HOUSE_PALETTE.BLUE.color },
+      { value: 'GREEN', label: 'Green', accentColor: HOUSE_PALETTE.GREEN.color },
+      { value: 'PURPLE', label: 'Purple', accentColor: HOUSE_PALETTE.PURPLE.color },
       {
         value: 'MY_BOOKMARKS',
         label: 'Saved',
@@ -245,8 +207,8 @@ export function OpportunityBoard() {
       : -1;
   const currentHouseStandings =
     currentHouseIndex >= 0 ? sortedStandings[currentHouseIndex] : undefined;
-  const houseConfig =
-    dashboardHouse !== 'ALL' ? HOUSE_META[dashboardHouse] : null;
+  const housePalette =
+    dashboardHouse !== 'ALL' ? getHousePalette(dashboardHouse) : null;
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex flex-col gap-6 font-sans">
@@ -254,9 +216,9 @@ export function OpportunityBoard() {
       <section
         className="overflow-hidden rounded-2xl border border-border bg-card"
         style={
-          houseConfig
+          housePalette
             ? {
-                borderTopColor: `color-mix(in srgb, ${houseConfig.cssVar} 55%, var(--border))`,
+                borderTopColor: `color-mix(in srgb, ${housePalette.color} 55%, var(--border))`,
               }
             : undefined
         }
@@ -264,24 +226,26 @@ export function OpportunityBoard() {
         <div
           aria-hidden="true"
           className="h-1 w-full"
-          style={{ backgroundColor: houseConfig?.cssVar ?? '#FF5400' }}
+          style={{ backgroundColor: housePalette?.color ?? '#FF5400' }}
         />
 
         <GraphPaperBackground cellSize={28} className="p-6 sm:p-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="space-y-2.5 max-w-2xl">
               <div className="flex flex-wrap items-center gap-2">
-                {houseConfig ? (
+                {housePalette ? (
                   <span
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider',
-                      houseConfig.pillClass,
-                    )}
+                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider"
+                    style={{
+                      backgroundColor: housePalette.surface,
+                      borderColor: housePalette.border,
+                      color: housePalette.color,
+                    }}
                   >
                     <span
                       aria-hidden="true"
                       className="size-1.5 rounded-full"
-                      style={{ backgroundColor: houseConfig.cssVar }}
+                      style={{ backgroundColor: housePalette.color }}
                     />
                     {dashboardHouse} Sector Command
                   </span>
@@ -293,13 +257,24 @@ export function OpportunityBoard() {
                 )}
               </div>
 
-              <h1 className="font-display-condensed text-4xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-none">
-                {houseConfig ? houseConfig.label : 'Department Headquarters'}
+              <h1 className="font-display-condensed text-4xl sm:text-5xl font-bold tracking-tight text-foreground leading-[1.04]">
+                {housePalette ? (
+                  <>
+                    {housePalette.name}{' '}
+                    <span className="italic" style={{ color: housePalette.color }}>
+                      headquarters.
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    Department <span className="italic text-[#FF5400]">headquarters</span>.
+                  </>
+                )}
               </h1>
 
               <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                {houseConfig
-                  ? houseConfig.tagline
+                {dashboardHouse !== 'ALL'
+                  ? HOUSE_TAGLINES[dashboardHouse]
                   : 'Curated CTFs, bug bounties, internships, and cert vouchers across all 4 cybersecurity houses. Form squads and log verified completions.'}
               </p>
             </div>
@@ -319,7 +294,7 @@ export function OpportunityBoard() {
 
       {/* ── Main Layout: Sidebar + Opportunity Feed ───────────────────────── */}
       <div className="flex flex-col lg:flex-row gap-6 items-start">
-        {dashboardHouse !== 'ALL' && houseConfig ? (
+        {dashboardHouse !== 'ALL' && housePalette ? (
           <aside className="w-full lg:w-[300px] shrink-0 flex flex-col gap-5">
             {/* Live House Standing Card */}
             <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
@@ -339,8 +314,8 @@ export function OpportunityBoard() {
 
               <div>
                 <span
-                  className="font-display-condensed text-4xl font-extrabold tracking-tight tabular-nums"
-                  style={{ color: houseConfig.cssVar }}
+                  className="font-display-condensed text-4xl font-bold tracking-tight tabular-nums"
+                  style={{ color: housePalette.color }}
                 >
                   {(currentHouseStandings?.points ?? 0).toLocaleString()}
                 </span>
@@ -362,13 +337,16 @@ export function OpportunityBoard() {
               <div className="flex items-center gap-2">
                 <FireIcon size={16} className="text-[#FF5400]" />
                 <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                  Top {houseConfig.shortLabel} Operatives
+                  Top {housePalette.shortName} Operatives
                 </h2>
               </div>
 
               {!houseLeaderboard ? (
-                <div className="py-4 text-center font-mono text-xs text-muted-foreground">
-                  Loading roster…
+                <div className="flex justify-center py-5">
+                  <CryptidCipherLoader
+                    size="sm"
+                    phrases={['Loading house roster…']}
+                  />
                 </div>
               ) : houseLeaderboard.length === 0 ? (
                 <div className="py-4 text-center text-xs text-muted-foreground">
@@ -455,14 +433,20 @@ export function OpportunityBoard() {
 
           {/* Opportunities Grid */}
           {isLoading ? (
-            <div className="py-16 text-center font-mono text-xs text-muted-foreground">
-              Syncing department dispatches…
+            <div className="flex justify-center py-16">
+              <CryptidCipherLoader
+                label="Department Dispatch"
+                phrases={[
+                  'Syncing department dispatches…',
+                  'Filtering house opportunities…',
+                ]}
+              />
             </div>
           ) : opportunities.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border bg-card py-16 px-6 text-center flex flex-col items-center">
               <Telescope size={40} className="mb-3 text-muted-foreground/45" />
-              <h3 className="font-display-condensed text-2xl font-extrabold text-foreground">
-                Quiet on the Comms
+              <h3 className="font-display-condensed text-2xl font-bold text-foreground">
+                Quiet on the <span className="italic text-muted-foreground">comms</span>.
               </h3>
               <p className="mt-1 text-sm text-muted-foreground max-w-md">
                 {activeTab === 'MY_BOOKMARKS'
