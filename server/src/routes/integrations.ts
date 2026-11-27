@@ -1,56 +1,125 @@
 import { Router, type Router as IRouter, type Request, type Response } from "express";
 import { requireAuth } from "../middlewares/requireAuth.js";
-import { generatePresignedPut, generatePresignedGet, deleteFile, fetchFileHeaderBytes, fetchObjectMetadata } from "../lib/minio.js";
+import {
+  generatePresignedPut,
+  generatePresignedGet,
+  deleteFile,
+  fetchFileHeaderBytes,
+  fetchObjectMetadata,
+} from "../lib/minio.js";
 import { getQueue } from "../lib/queue.js";
 import { prisma } from "../lib/db.js";
 import { fileTypeFromBuffer } from "file-type";
 import type { Provider } from "@prisma/client";
 import { z } from "zod";
 import crypto from "crypto";
-import { computeAchievementHash } from "../lib/blockchain.js";
+import {
+  computeAchievementHash,
+  computeCertificateHash,
+  getConfiguredContractAddress,
+  getConfiguredRpcUrl,
+  verifyHashOnChain,
+} from "../lib/blockchain.js";
 import { awardPoints } from "../lib/leaderboard.js";
 
 const router: IRouter = Router();
 
-const ProviderSchema = z.enum(["GITHUB", "CODEFORCES", "LEETCODE", "GFG", "HTB", "THM"]);
+const ProviderSchema = z.enum([
+  "GITHUB",
+  "CODEFORCES",
+  "LEETCODE",
+  "GFG",
+  "HTB",
+  "THM",
+]);
 
 const ProviderRegex: Record<string, { regex: RegExp; description: string }> = {
-  GITHUB: { regex: /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/, description: "Valid GitHub username required" },
-  CODEFORCES: { regex: /^[a-zA-Z0-9_.-]{3,24}$/, description: "Valid Codeforces handle (3-24 characters) required" },
-  LEETCODE: { regex: /^[a-zA-Z0-9_-]{3,30}$/, description: "Valid LeetCode username required" },
-  GFG: { regex: /^[a-zA-Z0-9_-]{3,50}$/, description: "Valid GeeksForGeeks username required" },
-  HTB: { regex: /^\d{1,10}$/, description: "HackTheBox numeric user ID required" },
-  THM: { regex: /^[a-zA-Z0-9_.-]{3,30}$/, description: "Valid TryHackMe username required" },
+  GITHUB: {
+    regex: /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/,
+    description: "Valid GitHub username required",
+  },
+  CODEFORCES: {
+    regex: /^[a-zA-Z0-9_.-]{3,24}$/,
+    description: "Valid Codeforces handle (3-24 characters) required",
+  },
+  LEETCODE: {
+    regex: /^[a-zA-Z0-9_-]{3,30}$/,
+    description: "Valid LeetCode username required",
+  },
+  GFG: {
+    regex: /^[a-zA-Z0-9_-]{3,50}$/,
+    description: "Valid GeeksForGeeks username required",
+  },
+  HTB: {
+    regex: /^\d{1,10}$/,
+    description: "HackTheBox numeric user ID required",
+  },
+  THM: {
+    regex: /^[a-zA-Z0-9_.-]{3,30}$/,
+    description: "Valid TryHackMe username required",
+  },
 };
 
-const LinkSchema = z.object({
-  provider: ProviderSchema,
-  externalHandle: z.string().min(1).max(100),
-}).superRefine((data, ctx) => {
-  const validator = ProviderRegex[data.provider];
-  if (validator && !validator.regex.test(data.externalHandle)) {
-    ctx.addIssue({
-      code: "custom",
-      message: validator.description || "Invalid handle format",
-      path: ["externalHandle"],
-    });
-  }
-});
+const LinkSchema = z
+  .object({
+    provider: ProviderSchema,
+    externalHandle: z.string().trim().min(1).max(100),
+  })
+  .superRefine((data, ctx) => {
+    const validator = ProviderRegex[data.provider];
+    if (validator && !validator.regex.test(data.externalHandle)) {
+      ctx.addIssue({
+        code: "custom",
+        message: validator.description || "Invalid handle format",
+        path: ["externalHandle"],
+      });
+    }
+  });
 
 router.post("/link", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
     const parsed = LinkSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: "Invalid link data" });
+      res.status(400).json({
+        error: parsed.error.issues?.[0]?.message || "Invalid link data",
+      });
       return;
     }
 
     const { provider, externalHandle } = parsed.data;
     const userId = req.user!.userId;
 
+    // Prevent two students from linking the exact same external platform handle
+    const claimedByOther = await prisma.profileLink.findFirst({
+      where: {
+        provider: provider as Provider,
+        externalHandle: { equals: externalHandle, mode: "insensitive" },
+        userId: { not: userId },
+      },
+      select: { id: true },
+    });
+
+    if (claimedByOther) {
+      res.status(409).json({
+        error: `This ${provider} handle is already linked to another student account.`,
+      });
+      return;
+    }
+
+    const existingOwn = await prisma.profileLink.findUnique({
+      where: { userId_provider: { userId, provider: provider as Provider } },
+    });
+
+    const handleChanged =
+      existingOwn &&
+      existingOwn.externalHandle.toLowerCase() !== externalHandle.toLowerCase();
+
     const link = await prisma.profileLink.upsert({
       where: { userId_provider: { userId, provider: provider as Provider } },
-      update: { externalHandle },
+      update: {
+        externalHandle,
+        ...(handleChanged ? { verified: false } : {}),
+      },
       create: { userId, provider: provider as Provider, externalHandle },
     });
 
@@ -73,7 +142,9 @@ router.get("/links", requireAuth, async (req: Request, res: Response): Promise<v
 
 router.delete("/link/:provider", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
-    const provider = ProviderSchema.parse((req.params.provider as string).toUpperCase()) as Provider;
+    const provider = ProviderSchema.parse(
+      (req.params.provider as string).toUpperCase()
+    ) as Provider;
     await prisma.profileLink.delete({
       where: { userId_provider: { userId: req.user!.userId, provider } },
     });
@@ -83,7 +154,14 @@ router.delete("/link/:provider", requireAuth, async (req: Request, res: Response
   }
 });
 
-const SyncProviderSchema = z.enum(["GITHUB", "CODEFORCES", "LEETCODE", "GFG", "HTB", "THM"]);
+const SyncProviderSchema = z.enum([
+  "GITHUB",
+  "CODEFORCES",
+  "LEETCODE",
+  "GFG",
+  "HTB",
+  "THM",
+]);
 
 router.post("/sync/:provider", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
@@ -106,19 +184,19 @@ router.post("/sync/:provider", requireAuth, async (req: Request, res: Response):
       return;
     }
 
-    // Rate-limit check: 60-second cooldown between syncs for the same provider
+    // Rate-limit check: 60-second cooldown after a successful sync (do not penalize immediate retry after fixing a typo)
     const existingSync = await prisma.profileSync.findUnique({
       where: { userId_provider: { userId, provider } },
       select: { lastSyncedAt: true, status: true },
     });
 
-    if (existingSync?.lastSyncedAt) {
-      const COOLDOWN_MS = 60 * 1000; // 60 seconds
+    if (existingSync?.lastSyncedAt && existingSync.status === "SYNCED") {
+      const COOLDOWN_MS = 60 * 1000;
       const timeSinceSync = Date.now() - existingSync.lastSyncedAt.getTime();
       if (timeSinceSync < COOLDOWN_MS) {
         const remainingSecs = Math.ceil((COOLDOWN_MS - timeSinceSync) / 1000);
-        res.status(429).json({ 
-          error: `Please wait ${remainingSecs}s before syncing ${provider} again.` 
+        res.status(429).json({
+          error: `Please wait ${remainingSecs}s before syncing ${provider} again.`,
         });
         return;
       }
@@ -141,7 +219,7 @@ router.post("/sync/:provider", requireAuth, async (req: Request, res: Response):
 
     res.json({ message: `Sync job enqueued for ${provider}` });
   } catch (err: any) {
-    res.status(400).json({ error: err.message || "Invalid sync request" });
+    res.status(400).json({ error: err?.message || "Invalid sync request" });
   }
 });
 
@@ -163,21 +241,42 @@ router.get("/sync/status", requireAuth, async (req: Request, res: Response): Pro
   }
 });
 
+const ALLOWED_CERT_MIME_TYPES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+] as const;
+
 const PresignSchema = z.object({
-  name: z.string().min(1).max(200),
-  mimeType: z.string(),
+  name: z.string().trim().min(1).max(200),
+  mimeType: z.enum(ALLOWED_CERT_MIME_TYPES, {
+    message: "Only PDF, JPEG, and PNG certificates are supported",
+  }),
 });
 
 router.post("/certs/presign", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, mimeType } = PresignSchema.parse(req.body);
+    const parsed = PresignSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues?.[0]?.message || "Invalid certificate details",
+      });
+      return;
+    }
+    const { name, mimeType } = parsed.data;
     const userId = req.user!.userId;
 
     const fileKey = `certs/${userId}/${crypto.randomBytes(16).toString("hex")}`;
     const uploadUrl = await generatePresignedPut(fileKey, mimeType);
 
     await prisma.certificate.create({
-      data: { userId, name, fileKey, mimeType: "UNKNOWN", status: "PENDING_VERIFICATION" },
+      data: {
+        userId,
+        name,
+        fileKey,
+        mimeType: "UNKNOWN",
+        status: "PENDING_VERIFICATION",
+      },
     });
 
     res.json({ uploadUrl, fileKey });
@@ -203,19 +302,25 @@ router.post("/certs/verify", requireAuth, async (req: Request, res: Response): P
     // Enforce 10MB file size limit
     const MAX_CERT_SIZE = 10 * 1024 * 1024; // 10MB
     const metadata = await fetchObjectMetadata(fileKey);
+    if (metadata.size <= 0) {
+      res.status(400).json({ error: "Uploaded file is empty" });
+      return;
+    }
     if (metadata.size > MAX_CERT_SIZE) {
       await deleteFile(fileKey);
       await prisma.certificate.update({
         where: { fileKey },
         data: { status: "REJECTED_EXCEEDED_SIZE" },
       });
-      res.status(400).json({ error: "File size exceeds the 10MB maximum limit. File deleted." });
+      res
+        .status(400)
+        .json({ error: "File size exceeds the 10MB maximum limit. File deleted." });
       return;
     }
 
     const headerBytes = await fetchFileHeaderBytes(fileKey);
     const typeInfo = await fileTypeFromBuffer(headerBytes);
-    const allowedTypes = ["application/pdf", "image/jpeg", "image/png"];
+    const allowedTypes: readonly string[] = ALLOWED_CERT_MIME_TYPES;
 
     if (!typeInfo || !allowedTypes.includes(typeInfo.mime)) {
       await deleteFile(fileKey);
@@ -232,7 +337,10 @@ router.post("/certs/verify", requireAuth, async (req: Request, res: Response): P
       data: { status: "UPLOADED", mimeType: typeInfo.mime },
     });
 
-    res.json({ message: "File verified and awaiting review", mimeType: typeInfo.mime });
+    res.json({
+      message: "File verified and awaiting review",
+      mimeType: typeInfo.mime,
+    });
   } catch {
     res.status(500).json({ error: "Failed to verify file" });
   }
@@ -249,7 +357,11 @@ router.get("/certs/:id/view", requireAuth, async (req: Request, res: Response): 
 
     // Enforce ownership: only the cert owner or an admin/teacher can view it
     const requestorRole = req.user!.role;
-    if (cert.userId !== req.user!.userId && requestorRole !== "ADMIN" && requestorRole !== "TEACHER") {
+    if (
+      cert.userId !== req.user!.userId &&
+      requestorRole !== "ADMIN" &&
+      requestorRole !== "TEACHER"
+    ) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
@@ -272,15 +384,31 @@ router.delete("/certs/:id", requireAuth, async (req: Request, res: Response): Pr
 
     // If deleting an approved certificate, deduct the awarded points
     if (cert.status === "APPROVED") {
-      const certUser = await prisma.user.findUnique({ where: { id: cert.userId }, select: { house: true } });
+      const certUser = await prisma.user.findUnique({
+        where: { id: cert.userId },
+        select: { house: true },
+      });
       if (certUser) {
-        await awardPoints(cert.userId, certUser.house, -100, `Certificate Removed: ${cert.name}`, "CERTIFICATE", cert.id);
+        await awardPoints(
+          cert.userId,
+          certUser.house,
+          -100,
+          `Certificate Removed: ${cert.name}`,
+          "CERTIFICATE",
+          cert.id
+        );
       }
     }
 
     await deleteFile(cert.fileKey);
     await prisma.certificate.delete({ where: { id: certId } });
-    res.json({ success: true, message: cert.status === "APPROVED" ? "Certificate deleted and points adjusted." : "Certificate deleted." });
+    res.json({
+      success: true,
+      message:
+        cert.status === "APPROVED"
+          ? "Certificate deleted and points adjusted."
+          : "Certificate deleted.",
+    });
   } catch {
     res.status(500).json({ error: "Failed to delete certificate" });
   }
@@ -293,19 +421,17 @@ const ReorderSchema = z.object({
 router.patch("/certs/reorder", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
     const { certIds } = ReorderSchema.parse(req.body);
-    
-    // Check ownership of all certs
+
     const certs = await prisma.certificate.findMany({
       where: { id: { in: certIds } },
     });
-    if (certs.some(c => c.userId !== req.user!.userId)) {
+    if (certs.some((c) => c.userId !== req.user!.userId)) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
 
-    // Update orders sequentially
     await prisma.$transaction(
-      certIds.map((id, index) => 
+      certIds.map((id, index) =>
         prisma.certificate.update({
           where: { id },
           data: { order: index },
@@ -316,47 +442,107 @@ router.patch("/certs/reorder", requireAuth, async (req: Request, res: Response):
     res.json({ success: true });
   } catch (e: any) {
     if (e.name === "ZodError" || e.issues) {
-      res.status(400).json({ error: e.issues?.[0]?.message || e.errors?.[0]?.message || "Invalid input" });
+      res.status(400).json({
+        error: e.issues?.[0]?.message || e.errors?.[0]?.message || "Invalid input",
+      });
       return;
     }
     res.status(500).json({ error: "Failed to reorder certificates" });
   }
 });
 
+/**
+ * GET /api/integrations/verify/:achievementId
+ * Public zero-PII credential verification endpoint for external recruiters.
+ * Supports both approved Achievement UUIDs and approved Certificate UUIDs.
+ */
 router.get("/verify/:achievementId", async (req: Request, res: Response): Promise<void> => {
-    try {
-        const achievementId = req.params.achievementId as string;
-        const achievement = await prisma.achievement.findUnique({
-            where: { id: achievementId },
-            include: { user: { select: { name: true, house: true } } }
-        });
-        
-        if (!achievement) {
-            res.status(404).json({ error: "Achievement not found" });
-            return;
-        }
-        
-        if (achievement.status !== "APPROVED") {
-            res.status(400).json({ error: "Achievement is not yet approved" });
-            return;
-        }
-
-        // Recompute what the hash *should* be based on our DB
-        const expectedHash = computeAchievementHash(achievement);
-        
-        res.json({
-            achievement: {
-                title: achievement.title,
-                category: achievement.category,
-                student: achievement.user.name,
-                date: achievement.date
-            },
-            expectedHash,
-            txHash: achievement.blockchainTxHash
-        });
-    } catch (error) {
-        res.status(500).json({ error: "Verification lookup failed" });
+  try {
+    const rawId = (req.params.achievementId as string)?.trim();
+    if (!rawId || rawId.length > 64) {
+      res.status(400).json({ error: "Invalid credential UUID" });
+      return;
     }
+
+    const contractAddress = getConfiguredContractAddress();
+    const rpcUrl = getConfiguredRpcUrl();
+
+    // 1. Check Achievement table
+    const achievement = await prisma.achievement.findUnique({
+      where: { id: rawId },
+      include: { user: { select: { name: true, house: true } } },
+    });
+
+    if (achievement) {
+      if (achievement.status !== "APPROVED") {
+        res.status(400).json({ error: "Achievement is not yet approved" });
+        return;
+      }
+
+      const expectedHash = computeAchievementHash(achievement);
+      const onChainVerified = await verifyHashOnChain(expectedHash, achievement.id);
+
+      res.json({
+        recordType: "ACHIEVEMENT",
+        achievement: {
+          id: achievement.id,
+          title: achievement.title,
+          category: achievement.category,
+          student: achievement.user.name,
+          house: achievement.user.house,
+          date: achievement.date,
+        },
+        expectedHash,
+        txHash: achievement.blockchainTxHash ?? null,
+        isAnchored: Boolean(achievement.isAnchored),
+        contractAddress,
+        rpcUrl,
+        network: "polygon-amoy",
+        onChainVerified,
+      });
+      return;
+    }
+
+    // 2. Fallback: Check Certificate table (ProfilePortfolio also links `/verify/:cert.id`)
+    const cert = await prisma.certificate.findUnique({
+      where: { id: rawId },
+      include: { user: { select: { name: true, house: true } } },
+    });
+
+    if (!cert) {
+      res.status(404).json({ error: "Achievement not found" });
+      return;
+    }
+
+    if (cert.status !== "APPROVED") {
+      res.status(400).json({ error: "Certificate is not yet approved" });
+      return;
+    }
+
+    const expectedHash = computeCertificateHash(cert);
+    const onChainVerified = await verifyHashOnChain(expectedHash, cert.id);
+
+    res.json({
+      recordType: "CERTIFICATE",
+      achievement: {
+        id: cert.id,
+        title: cert.name || "Verified Certification",
+        category: "CERTIFICATION",
+        student: cert.user.name,
+        house: cert.user.house,
+        date: cert.createdAt,
+      },
+      expectedHash,
+      txHash: cert.blockchainTxHash ?? null,
+      isAnchored: Boolean(cert.isAnchored),
+      contractAddress,
+      rpcUrl,
+      network: "polygon-amoy",
+      onChainVerified,
+    });
+  } catch {
+    res.status(500).json({ error: "Verification lookup failed" });
+  }
 });
 
 export default router;

@@ -19,24 +19,39 @@ export const awardPoints = async (
   referenceId?: string,
   createdBy?: string
 ): Promise<number> => {
-  const [user] = await prisma.$transaction([
-    prisma.user.update({
+  const newTotal = await prisma.$transaction(async (tx) => {
+    const existing = await tx.user.findUnique({
       where: { id: userId },
-      data: { points: { increment: pointsToAdd } },
-    }),
-    prisma.pointsTransaction.create({
+      select: { points: true },
+    });
+    if (!existing) {
+      throw new Error("User not found");
+    }
+
+    const clampedNextPoints =
+      pointsToAdd < 0
+        ? Math.max(0, existing.points + pointsToAdd)
+        : existing.points + pointsToAdd;
+
+    const updated = await tx.user.update({
+      where: { id: userId },
+      data: { points: clampedNextPoints },
+      select: { points: true },
+    });
+
+    await tx.pointsTransaction.create({
       data: {
         userId,
         delta: pointsToAdd,
         reason,
         referenceType,
         referenceId,
-        createdBy
-      }
-    })
-  ]);
+        createdBy,
+      },
+    });
 
-  const newTotal = user.points;
+    return updated.points;
+  });
 
   // Use a pipeline to write to both sorted sets cleanly in one round trip
   const pipeline = redis.pipeline();

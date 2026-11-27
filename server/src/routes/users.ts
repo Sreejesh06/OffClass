@@ -5,13 +5,13 @@ import { z } from "zod";
 import { generatePresignedPut } from "../lib/minio.js";
 import crypto from "crypto";
 import { notifyAdminsAndTeachers } from "../lib/notifications.js";
+import { AchievementCategory } from "@prisma/client";
 
 const router = Router();
 
 /**
  * GET /api/users/:id/profile
  * Public — no auth required. Used for shareable profile URLs.
- * Returns everything needed to render the portfolio card.
  */
 router.get("/:id/profile", async (req: Request, res: Response): Promise<void> => {
   try {
@@ -24,11 +24,25 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
           select: { provider: true, externalHandle: true, verified: true },
         },
         profileSyncs: {
-          select: { provider: true, parsedStats: true, lastSyncedAt: true, status: true },
+          select: {
+            provider: true,
+            parsedStats: true,
+            lastSyncedAt: true,
+            status: true,
+          },
         },
         certificates: {
           where: { status: "APPROVED" },
-          select: { id: true, name: true, createdAt: true, mimeType: true, fileKey: true, order: true, blockchainTxHash: true, isAnchored: true },
+          select: {
+            id: true,
+            name: true,
+            createdAt: true,
+            mimeType: true,
+            fileKey: true,
+            order: true,
+            blockchainTxHash: true,
+            isAnchored: true,
+          },
           orderBy: [{ order: "asc" }, { createdAt: "desc" }],
         },
         pointsTransactions: {
@@ -39,7 +53,12 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
         badges: {
           include: {
             badge: {
-              select: { id: true, name: true, description: true, imageUrl: true },
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                imageUrl: true,
+              },
             },
           },
           orderBy: { awardedAt: "desc" },
@@ -64,43 +83,61 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    // Build activity heatmap by combining calendars from all synced platforms
-    const profileSyncs = await prisma.profileSync.findMany({
-      where: { userId: id, status: "SYNCED" }
-    });
+    const syncedProfiles = user.profileSyncs.filter(
+      (s) => s.status === "SYNCED" || s.status === "SUCCESS"
+    );
 
-    const heatmapMap: Record<string, { points: number; texts: string[]; details: Record<string, number> }> = {};
-    for (const sync of profileSyncs) {
+    const heatmapMap: Record<
+      string,
+      { points: number; texts: string[]; details: Record<string, number> }
+    > = {};
+    for (const sync of syncedProfiles) {
       const stats = sync.parsedStats as any;
-      if (stats?.calendar && typeof stats.calendar === 'object') {
-        const providerName = sync.provider === 'GITHUB' ? 'GitHub Commits' 
-                           : sync.provider === 'LEETCODE' ? 'LeetCode Submissions' 
-                           : sync.provider === 'CODEFORCES' ? 'Codeforces Submissions' 
-                           : sync.provider === 'GFG' ? 'GFG Problems' 
-                           : 'Activities';
+      if (stats?.calendar && typeof stats.calendar === "object") {
+        const providerName =
+          sync.provider === "GITHUB"
+            ? "GitHub Commits"
+            : sync.provider === "LEETCODE"
+              ? "LeetCode Submissions"
+              : sync.provider === "CODEFORCES"
+                ? "Codeforces Submissions"
+                : sync.provider === "GFG"
+                  ? "GFG Problems"
+                  : "Activities";
 
         for (const [dateStr, count] of Object.entries(stats.calendar)) {
-          if (!heatmapMap[dateStr]) heatmapMap[dateStr] = { points: 0, texts: [], details: {} };
+          if (!heatmapMap[dateStr]) {
+            heatmapMap[dateStr] = { points: 0, texts: [], details: {} };
+          }
           heatmapMap[dateStr].points += Number(count);
           heatmapMap[dateStr].texts.push(`${count} ${providerName}`);
           heatmapMap[dateStr].details[sync.provider] = Number(count);
         }
       }
     }
-    const heatmap = Object.entries(heatmapMap).map(([date, data]) => ({ 
-      date, 
+
+    const heatmap = Object.entries(heatmapMap).map(([date, data]) => ({
+      date,
       points: data.points,
-      summary: data.texts.join(' | '),
-      details: data.details
+      summary: data.texts.join(" | "),
+      details: data.details,
     }));
 
-    const rank = await prisma.user.count({
-      where: { points: { gt: user.points }, role: "STUDENT" },
-    });
+    const [higherOverallCount, higherInHouseCount] = await Promise.all([
+      prisma.user.count({
+        where: { points: { gt: user.points }, role: "STUDENT" },
+      }),
+      prisma.user.count({
+        where: {
+          house: user.house,
+          points: { gt: user.points },
+          role: "STUDENT",
+        },
+      }),
+    ]);
 
     const latestSnapshot = user.leaderboardSnapshots[0];
-
-    const activePlatforms = profileSyncs.map(s => s.provider);
+    const activePlatforms = syncedProfiles.map((s) => s.provider);
 
     res.json({
       id: user.id,
@@ -109,8 +146,8 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
       points: user.points,
       bio: user.bio,
       memberSince: user.createdAt,
-      rankOverall: rank + 1,
-      rankInHouse: latestSnapshot?.rankInHouse ?? null,
+      rankOverall: higherOverallCount + 1,
+      rankInHouse: higherInHouseCount + 1,
       termName: latestSnapshot?.termName ?? null,
       profileLinks: user.profileLinks,
       syncs: user.profileSyncs,
@@ -134,7 +171,6 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
 
 /**
  * PATCH /api/users/me/bio
- * Authenticated — update the current user's bio.
  */
 const BioSchema = z.object({
   bio: z.string().max(400, "Bio must be 400 characters or fewer"),
@@ -152,7 +188,9 @@ router.patch("/me/bio", requireAuth, async (req: Request, res: Response): Promis
     res.json({ message: "Bio updated" });
   } catch (e: any) {
     if (e.name === "ZodError" || e.issues) {
-      res.status(400).json({ error: e.issues?.[0]?.message || e.errors?.[0]?.message || "Invalid input" });
+      res.status(400).json({
+        error: e.issues?.[0]?.message || e.errors?.[0]?.message || "Invalid input",
+      });
       return;
     }
     res.status(500).json({ error: "Failed to update bio" });
@@ -161,21 +199,40 @@ router.patch("/me/bio", requireAuth, async (req: Request, res: Response): Promis
 
 /**
  * PATCH /api/users/me/profile
- * Authenticated — update the current user's general profile info.
  */
 const ProfileSchema = z.object({
-  bio: z.string().max(400, "Bio must be 400 characters or fewer").nullable().optional(),
-  workDomain: z.string().max(100, "Domain must be 100 characters or fewer").nullable().optional(),
-  skills: z.array(z.string()).max(20, "Cannot have more than 20 skills").optional(),
-  walletAddress: z.string().optional(),
-  workExperiences: z.array(z.object({
-    id: z.string().optional(),
-    company: z.string().min(1, "Company is required"),
-    role: z.string().min(1, "Role is required"),
-    duration: z.string().min(1, "Duration is required"),
-    description: z.string().nullable().optional(),
-    isCurrent: z.boolean().default(false),
-  })).max(20, "Cannot have more than 20 experiences").optional(),
+  bio: z
+    .string()
+    .max(400, "Bio must be 400 characters or fewer")
+    .nullable()
+    .optional(),
+  workDomain: z
+    .string()
+    .max(100, "Domain must be 100 characters or fewer")
+    .nullable()
+    .optional(),
+  skills: z
+    .array(z.string().trim().min(1).max(60))
+    .max(20, "Cannot have more than 20 skills")
+    .optional(),
+  walletAddress: z
+    .string()
+    .max(100, "Wallet address must be 100 characters or fewer")
+    .nullable()
+    .optional(),
+  workExperiences: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        company: z.string().trim().min(1, "Company is required").max(200),
+        role: z.string().trim().min(1, "Role is required").max(200),
+        duration: z.string().trim().min(1, "Duration is required").max(100),
+        description: z.string().max(2000).nullable().optional(),
+        isCurrent: z.boolean().default(false),
+      })
+    )
+    .max(20, "Cannot have more than 20 experiences")
+    .optional(),
 });
 
 router.patch("/me/profile", requireAuth, async (req: Request, res: Response): Promise<void> => {
@@ -184,29 +241,29 @@ router.patch("/me/profile", requireAuth, async (req: Request, res: Response): Pr
     const userId = req.user!.userId;
 
     await prisma.$transaction(async (tx) => {
-      // Update basic fields
       await tx.user.update({
         where: { id: userId },
         data: {
-          bio: data.bio,
-          workDomain: data.workDomain,
-          skills: data.skills,
-          walletAddress: data.walletAddress,
+          ...(data.bio !== undefined ? { bio: data.bio } : {}),
+          ...(data.workDomain !== undefined ? { workDomain: data.workDomain } : {}),
+          ...(data.skills !== undefined ? { skills: data.skills } : {}),
+          ...(data.walletAddress !== undefined
+            ? { walletAddress: data.walletAddress?.trim() || null }
+            : {}),
         },
       });
 
-      // Handle work experiences if provided
       if (data.workExperiences) {
-        // Delete experiences not in the incoming list
-        const incomingIds = data.workExperiences.map(e => e.id).filter(Boolean) as string[];
+        const incomingIds = data.workExperiences
+          .map((e) => e.id)
+          .filter(Boolean) as string[];
         await tx.workExperience.deleteMany({
           where: {
             userId,
-            id: { notIn: incomingIds }
-          }
+            id: { notIn: incomingIds },
+          },
         });
 
-        // Upsert incoming experiences
         for (const exp of data.workExperiences) {
           if (exp.id) {
             await tx.workExperience.updateMany({
@@ -217,7 +274,7 @@ router.patch("/me/profile", requireAuth, async (req: Request, res: Response): Pr
                 duration: exp.duration,
                 description: exp.description,
                 isCurrent: exp.isCurrent,
-              }
+              },
             });
           } else {
             await tx.workExperience.create({
@@ -228,7 +285,7 @@ router.patch("/me/profile", requireAuth, async (req: Request, res: Response): Pr
                 duration: exp.duration,
                 description: exp.description,
                 isCurrent: exp.isCurrent,
-              }
+              },
             });
           }
         }
@@ -238,7 +295,9 @@ router.patch("/me/profile", requireAuth, async (req: Request, res: Response): Pr
     res.json({ message: "Profile updated successfully" });
   } catch (e: any) {
     if (e.name === "ZodError" || e.issues) {
-      res.status(400).json({ error: e.issues?.[0]?.message || e.errors?.[0]?.message || "Invalid input" });
+      res.status(400).json({
+        error: e.issues?.[0]?.message || e.errors?.[0]?.message || "Invalid input",
+      });
       return;
     }
     console.error(e);
@@ -248,17 +307,18 @@ router.patch("/me/profile", requireAuth, async (req: Request, res: Response): Pr
 
 /**
  * PATCH /api/users/me/avatar
- * Authenticated — update the current user's avatar.
  */
 const AvatarSchema = z.object({
-  avatar: z.string().max(50000, "Avatar is too large"),
+  avatar: z.string().max(100_000, "Avatar is too large"),
 });
-
 
 router.post("/me/avatar/presign", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
-    const { mimeType } = req.body;
-    if (!mimeType || !["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+    const { mimeType } = req.body ?? {};
+    if (
+      !mimeType ||
+      !["image/jpeg", "image/png", "image/webp"].includes(mimeType)
+    ) {
       res.status(400).json({ error: "Invalid mime type" });
       return;
     }
@@ -266,7 +326,7 @@ router.post("/me/avatar/presign", requireAuth, async (req: Request, res: Respons
     const fileKey = `avatars/${req.user!.userId}-${crypto.randomBytes(8).toString("hex")}.${ext}`;
     const uploadUrl = await generatePresignedPut(fileKey, mimeType);
     res.json({ uploadUrl, fileKey });
-  } catch (e) {
+  } catch {
     res.status(500).json({ error: "Failed to generate presigned URL" });
   }
 });
@@ -283,7 +343,9 @@ router.patch("/me/avatar", requireAuth, async (req: Request, res: Response): Pro
     res.json({ message: "Avatar updated" });
   } catch (e: any) {
     if (e.name === "ZodError" || e.issues) {
-      res.status(400).json({ error: e.issues?.[0]?.message || e.errors?.[0]?.message || "Invalid input" });
+      res.status(400).json({
+        error: e.issues?.[0]?.message || e.errors?.[0]?.message || "Invalid input",
+      });
       return;
     }
     res.status(500).json({ error: "Failed to update avatar" });
@@ -292,7 +354,6 @@ router.patch("/me/avatar", requireAuth, async (req: Request, res: Response): Pro
 
 /**
  * GET /api/users/me/house-transfer
- * Authenticated — check current user's latest house transfer request status.
  */
 router.get("/me/house-transfer", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
@@ -325,12 +386,12 @@ router.get("/me/house-transfer", requireAuth, async (req: Request, res: Response
 
 /**
  * POST /api/users/me/house-transfer
- * Authenticated — submit a ticket requesting teacher approval to transfer house.
  */
 const HouseTransferSchema = z.object({
   targetHouse: z.enum(["RED", "BLUE", "GREEN", "PURPLE"]),
   reason: z
     .string()
+    .trim()
     .min(10, "Please provide a reason of at least 10 characters")
     .max(500, "Reason must be 500 characters or fewer"),
 });
@@ -361,7 +422,8 @@ router.post("/me/house-transfer", requireAuth, async (req: Request, res: Respons
 
     if (existingPending) {
       res.status(400).json({
-        error: "You already have a pending house transfer request awaiting teacher review",
+        error:
+          "You already have a pending house transfer request awaiting teacher review",
       });
       return;
     }
@@ -381,7 +443,9 @@ router.post("/me/house-transfer", requireAuth, async (req: Request, res: Respons
     });
   } catch (e: any) {
     if (e.name === "ZodError" || e.issues) {
-      res.status(400).json({ error: e.issues?.[0]?.message || e.errors?.[0]?.message || "Invalid input" });
+      res.status(400).json({
+        error: e.issues?.[0]?.message || e.errors?.[0]?.message || "Invalid input",
+      });
       return;
     }
     console.error(e);
@@ -389,16 +453,28 @@ router.post("/me/house-transfer", requireAuth, async (req: Request, res: Respons
   }
 });
 
+const EvidenceImageSchema = z
+  .string()
+  .max(2_500_000, "Evidence image exceeds 2.5MB limit")
+  .refine(
+    (val) =>
+      /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(val) ||
+      /^https?:\/\//i.test(val),
+    "Evidence image must be a valid base64 image or HTTPS URL"
+  );
+
 const AchievementSubmitSchema = z.object({
-  title: z.string().min(2).max(200),
-  category: z.enum(["HACKATHON", "CTF", "COMPETITION", "PUBLICATION", "OTHER"]),
-  position: z.string().min(1).max(100),
-  date: z.string().refine((d) => !isNaN(Date.parse(d)), { message: "Invalid date" }),
+  title: z.string().trim().min(2).max(200),
+  category: z.nativeEnum(AchievementCategory),
+  position: z.string().trim().min(1).max(100),
+  date: z.string().refine((d) => !Number.isNaN(Date.parse(d)), {
+    message: "Invalid date",
+  }),
   semester: z.string().max(50).optional().nullable(),
   prize: z.string().max(200).optional().nullable(),
   description: z.string().max(2000).optional().nullable(),
   opportunityId: z.string().uuid().optional().nullable(),
-  images: z.array(z.string().url()).max(5).optional().default([]),
+  images: z.array(EvidenceImageSchema).max(5).optional().default([]),
 });
 
 router.post("/me/achievements", requireAuth, async (req: Request, res: Response): Promise<void> => {
@@ -406,10 +482,22 @@ router.post("/me/achievements", requireAuth, async (req: Request, res: Response)
     const userId = req.user!.userId;
     const parsed = AchievementSubmitSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues?.[0]?.message ?? "Invalid input" });
+      res
+        .status(400)
+        .json({ error: parsed.error.issues?.[0]?.message ?? "Invalid input" });
       return;
     }
-    const { title, category, position, date, semester, prize, description, opportunityId, images } = parsed.data;
+    const {
+      title,
+      category,
+      position,
+      date,
+      semester,
+      prize,
+      description,
+      opportunityId,
+      images,
+    } = parsed.data;
 
     const achievement = await prisma.achievement.create({
       data: {
@@ -426,9 +514,15 @@ router.post("/me/achievements", requireAuth, async (req: Request, res: Response)
       },
     });
 
-    const student = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
-    await notifyAdminsAndTeachers("New Achievement Pending", `${student?.name || "A student"} submitted a new achievement: "${title}"`);
-    
+    const student = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true },
+    });
+    notifyAdminsAndTeachers(
+      "New Achievement Pending",
+      `${student?.name || "A student"} submitted a new achievement: "${title}"`
+    ).catch((err) => console.error("Failed to notify faculty:", err));
+
     res.status(201).json({
       message: "Achievement submitted for review",
       achievement,

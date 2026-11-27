@@ -1,7 +1,7 @@
 import { Worker, type Job } from "bullmq";
 import { redis } from "../lib/redis.js";
 import { prisma } from "../lib/db.js";
-import { awardPoints } from "../lib/leaderboard.js";
+import { getOverallKey, getHouseKey } from "../lib/leaderboard.js";
 import type { SyncJobData } from "../lib/queue.js";
 import { QUEUE_CONFIGS } from "../lib/queue.js";
 
@@ -42,7 +42,7 @@ const SCORE_KEYS: Record<string, string> = {
   github: "score",
 };
 
-const processSyncJob = async (job: Job<SyncJobData>) => {
+export const processSyncJob = async (job: Job<SyncJobData>) => {
   const { userId, provider, handle } = job.data;
   const key = provider.toLowerCase();
 
@@ -56,57 +56,96 @@ const processSyncJob = async (job: Job<SyncJobData>) => {
     const rawSnapshot = await fetchFn(handle);
     const parsedStats = parseFn(rawSnapshot);
 
-    // Diff against previous sync for point delta
-    const prevSync = await prisma.profileSync.findUnique({
-      where: { userId_provider: { userId, provider } },
-    });
-
     const scoreKey = SCORE_KEYS[key] ?? "points";
-    const oldScore = Number((prevSync?.parsedStats as any)?.[scoreKey] ?? 0);
-    const newScore = Number(parsedStats[scoreKey] ?? 0);
+    const rawNewScore = Number(parsedStats[scoreKey] ?? 0);
+    const newScore =
+      Number.isFinite(rawNewScore) && rawNewScore > 0
+        ? Math.floor(rawNewScore)
+        : 0;
 
-    if (newScore > oldScore) {
-      const user = await prisma.user.findUnique({ where: { id: userId } });
-      if (user) {
-        const delta = newScore - oldScore;
-        await awardPoints(
-          user.id,
-          user.house,
-          delta,
-          `Platform sync: ${provider} (+${delta} points)`,
-          "PLATFORM_SYNC",
-          handle   // external handle (e.g., GitHub username) as the reference
-        );
+    // Atomically compute idempotent delta against high-water mark, award points, and persist sync snapshot
+    const txResult = await prisma.$transaction(async (tx) => {
+      const prevSync = await tx.profileSync.findUnique({
+        where: { userId_provider: { userId, provider } },
+      });
+
+      const prevStats = (prevSync?.parsedStats as Record<string, unknown> | null) ?? {};
+      const prevScore = Number(prevStats[scoreKey] ?? 0) || 0;
+      const prevHighWater = Number(prevStats._highWaterScore ?? 0) || 0;
+      const highWaterBefore = Math.max(0, prevScore, prevHighWater);
+      const nextHighWater = Math.max(highWaterBefore, newScore);
+      const delta = newScore > highWaterBefore ? newScore - highWaterBefore : 0;
+
+      const statsWithHighWater = {
+        ...parsedStats,
+        _highWaterScore: nextHighWater,
+      };
+
+      let updatedUserPoints: number | null = null;
+      let userHouse: "RED" | "BLUE" | "GREEN" | "PURPLE" | null = null;
+
+      if (delta > 0) {
+        const updatedUser = await tx.user.update({
+          where: { id: userId },
+          data: { points: { increment: delta } },
+          select: { id: true, points: true, house: true },
+        });
+
+        await tx.pointsTransaction.create({
+          data: {
+            userId: updatedUser.id,
+            delta,
+            reason: `Platform sync: ${provider} (+${delta} points)`,
+            referenceType: "PLATFORM_SYNC",
+            referenceId: handle,
+          },
+        });
+
+        updatedUserPoints = updatedUser.points;
+        userHouse = updatedUser.house;
       }
+
+      await tx.profileSync.upsert({
+        where: { userId_provider: { userId, provider } },
+        update: {
+          rawSnapshot: rawSnapshot as any,
+          parsedStats: statsWithHighWater as any,
+          lastSyncedAt: new Date(),
+          lastError: null,
+          status: "SYNCED",
+        },
+        create: {
+          userId,
+          provider,
+          rawSnapshot: rawSnapshot as any,
+          parsedStats: statsWithHighWater as any,
+          lastSyncedAt: new Date(),
+          status: "SYNCED",
+        },
+      });
+
+      await tx.profileLink.updateMany({
+        where: { userId, provider, verified: false },
+        data: { verified: true },
+      });
+
+      return { delta, updatedUserPoints, userHouse };
+    });
+
+    // Write-through updated points to Redis sorted sets if points increased
+    if (
+      txResult.delta > 0 &&
+      txResult.updatedUserPoints !== null &&
+      txResult.userHouse !== null
+    ) {
+      const pipeline = redis.pipeline();
+      pipeline.zadd(getOverallKey(), txResult.updatedUserPoints, userId);
+      pipeline.zadd(getHouseKey(txResult.userHouse), txResult.updatedUserPoints, userId);
+      await pipeline.exec();
     }
-
-    // Upsert the sync record with raw + parsed data
-    await prisma.profileSync.upsert({
-      where: { userId_provider: { userId, provider } },
-      update: {
-        rawSnapshot: rawSnapshot as any,
-        parsedStats: parsedStats as any,
-        lastSyncedAt: new Date(),
-        lastError: null,
-        status: "SYNCED",
-      },
-      create: {
-        userId,
-        provider,
-        rawSnapshot: rawSnapshot as any,
-        parsedStats: parsedStats as any,
-        status: "SYNCED",
-      },
-    });
-
-    // Mark the profile link as verified on first successful sync
-    await prisma.profileLink.updateMany({
-      where: { userId, provider, verified: false },
-      data: { verified: true },
-    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Unknown sync error";
-    // Write error, leave previous snapshot untouched
+    // Record error without overwriting previously synced parsedStats/highWaterScore
     await prisma.profileSync.upsert({
       where: { userId_provider: { userId, provider } },
       update: { lastError: message, status: "FAILED" },
@@ -119,20 +158,67 @@ const processSyncJob = async (job: Job<SyncJobData>) => {
         status: "FAILED",
       },
     });
-    throw err; // Re-throw so BullMQ handles retry
+    throw err;
   }
 };
 
-// Boot one Worker per platform queue
-for (const [name, config] of Object.entries(QUEUE_CONFIGS)) {
-  new Worker<SyncJobData>(
-    name,
-    processSyncJob,
-    {
+const activeWorkers: Worker<SyncJobData>[] = [];
+
+export function startSyncWorkers(): Worker<SyncJobData>[] {
+  if (activeWorkers.length > 0) {
+    return activeWorkers;
+  }
+
+  for (const [name, config] of Object.entries(QUEUE_CONFIGS)) {
+    const worker = new Worker<SyncJobData>(name, processSyncJob, {
       connection: redis,
       concurrency: config.concurrency,
       limiter: { max: config.rateMax, duration: config.rateDuration },
-      prefix: 'sync'
-    }
+      prefix: "sync",
+    });
+
+    worker.on("error", (err) => {
+      console.error(`[syncWorker:${name}] Worker error:`, err.message);
+    });
+
+    worker.on("failed", (job, err) => {
+      console.warn(
+        `[syncWorker:${name}] Job ${job?.id ?? "unknown"} failed: ${err.message}`
+      );
+    });
+
+    activeWorkers.push(worker);
+  }
+
+  return activeWorkers;
+}
+
+export async function stopSyncWorkers(): Promise<void> {
+  if (activeWorkers.length === 0) return;
+  const toClose = activeWorkers.splice(0, activeWorkers.length);
+  await Promise.allSettled(toClose.map((w) => w.close()));
+}
+
+// Automatically start workers when invoked directly as a standalone process (`node dist/workers/syncWorker.js` or `tsx src/workers/syncWorker.ts`).
+// Note: we match `process.argv[1]` rather than `import.meta.url` because tsup code-splitting places shared worker code into `dist/chunk-*.js`.
+const isStandaloneEntry =
+  process.env.NODE_ENV !== "test" &&
+  /(?:^|[/\\])syncWorker\.(?:[cm]?js|ts)$/i.test(process.argv[1] ?? "");
+
+if (isStandaloneEntry) {
+  startSyncWorkers();
+  console.log(
+    `[syncWorker] Started ${activeWorkers.length} BullMQ platform sync workers.`
   );
+
+  const shutdown = async (signal: string) => {
+    console.log(`[syncWorker] Received ${signal}, closing workers...`);
+    await stopSyncWorkers();
+    await prisma.$disconnect();
+    redis.disconnect();
+    process.exit(0);
+  };
+
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("SIGINT", () => void shutdown("SIGINT"));
 }

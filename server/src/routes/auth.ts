@@ -5,12 +5,12 @@ import qrcode from "qrcode";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { prisma } from "../lib/db.js";
-import { 
-  generateAccessToken, 
-  generateRefreshToken, 
-  hashToken, 
-  setAuthCookies, 
-  clearAuthCookies 
+import {
+  generateAccessToken,
+  generateRefreshToken,
+  hashToken,
+  setAuthCookies,
+  clearAuthCookies,
 } from "../lib/auth.js";
 import { SignupPayloadSchema, LoginPayloadSchema, PasswordSchema } from "shared";
 import { requireAuth } from "../middlewares/requireAuth.js";
@@ -18,14 +18,27 @@ import { sendEmail } from "../lib/mailer.js";
 import { logAction } from "../lib/audit.js";
 import { z } from "zod";
 import rateLimit from "express-rate-limit";
+import type { House } from "@prisma/client";
 
 const router: IRouter = Router();
+
+const ALL_HOUSES: readonly House[] = ["RED", "BLUE", "GREEN", "PURPLE"];
+
+function getFrontendBaseUrl(): string {
+  const raw =
+    process.env.FRONTEND_URL ||
+    process.env.CLIENT_URL ||
+    "http://localhost:5173";
+  return (raw.split(",")[0] || "http://localhost:5173").trim().replace(/\/+$/, "");
+}
 
 // Strict limiter specifically targeting brute-force sensitive endpoints
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 15,
-  message: { error: "Too many attempts from this IP, please try again after 15 minutes." },
+  message: {
+    error: "Too many attempts from this IP, please try again after 15 minutes.",
+  },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -33,36 +46,57 @@ const authLimiter = rateLimit({
 router.post("/signup", authLimiter, async (req, res): Promise<void> => {
   try {
     const payload = SignupPayloadSchema.parse(req.body);
-    
-    // Check email domain in a transaction to prevent TOCTOU
-    const user = await prisma.$transaction(async (tx) => {
-      // Must be a college email
-      const allowedDomain = process.env.ALLOWED_EMAIL_DOMAIN || "@sece.ac.in";
-      if (!payload.email.endsWith(allowedDomain)) {
+    const normalizedEmail = payload.email.trim().toLowerCase();
+    const cleanName = payload.name.trim();
+
+    const result = await prisma.$transaction(async (tx) => {
+      const allowedDomain = (
+        process.env.ALLOWED_EMAIL_DOMAIN || "@sece.ac.in"
+      )
+        .trim()
+        .toLowerCase();
+
+      if (!normalizedEmail.endsWith(allowedDomain)) {
         throw new Error(`Only ${allowedDomain} emails are allowed`);
       }
 
-      const existingUser = await tx.user.findUnique({
-        where: { email: payload.email },
+      const existingUser = await tx.user.findFirst({
+        where: { email: { equals: normalizedEmail, mode: "insensitive" } },
       });
 
       if (existingUser) {
         throw new Error("Email already in use");
       }
 
-      // Randomly assign a house for phase 0 testing
-      const houses = ["RED", "BLUE", "GREEN", "PURPLE"] as const;
-      const assignedHouse = houses[Math.floor(Math.random() * houses.length)]!;
-      
+      // Balanced house assignment: place new students into the least-populated house(s)
+      const houseCounts = await tx.user.groupBy({
+        by: ["house"],
+        where: { role: "STUDENT" },
+        _count: { _all: true },
+      });
+      const countMap: Record<House, number> = {
+        RED: 0,
+        BLUE: 0,
+        GREEN: 0,
+        PURPLE: 0,
+      };
+      for (const row of houseCounts) {
+        countMap[row.house] = row._count._all;
+      }
+      const minCount = Math.min(...ALL_HOUSES.map((h) => countMap[h]));
+      const candidateHouses = ALL_HOUSES.filter((h) => countMap[h] === minCount);
+      const assignedHouse =
+        candidateHouses[crypto.randomInt(0, candidateHouses.length)]!;
+
       const passwordHash = await bcrypt.hash(payload.password, 10);
-      
+
       const newUser = await tx.user.create({
         data: {
-          email: payload.email,
-          name: payload.name,
+          email: normalizedEmail,
+          name: cleanName,
           passwordHash,
           house: assignedHouse,
-          role: "STUDENT", // Default to student
+          role: "STUDENT",
         },
       });
 
@@ -73,23 +107,36 @@ router.post("/signup", authLimiter, async (req, res): Promise<void> => {
           email: newUser.email,
           token: hashedToken,
           expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
-        }
+        },
       });
 
       return { user: newUser, token };
     });
 
-    const verificationUrl = `${process.env.FRONTEND_URL || "http://localhost:5173"}/verify-email?token=${user.token}`;
-    await sendEmail({
-      to: user.user.email,
-      subject: "Verify your Cryptid account",
-      html: `Welcome to Cryptid! Click <a href="${verificationUrl}">here</a> to verify your email.`,
-    });
+    const verificationUrl = `${getFrontendBaseUrl()}/verify-email?token=${result.token}`;
+    try {
+      await sendEmail({
+        to: result.user.email,
+        subject: "Verify your Cryptid account",
+        html: `Welcome to Cryptid! Click <a href="${verificationUrl}">here</a> to verify your email.`,
+      });
+    } catch (mailErr) {
+      console.warn(
+        "Warning: Verification email delivery failed after account creation:",
+        mailErr
+      );
+    }
 
-    res.status(201).json({ message: "User created. Please check your email to verify your account.", userId: user.user.id });
+    res.status(201).json({
+      message: "User created. Please check your email to verify your account.",
+      userId: result.user.id,
+    });
   } catch (error: any) {
     if (error.name === "ZodError" || error.issues) {
-      const msg = error.issues?.[0]?.message || error.errors?.[0]?.message || "Invalid input";
+      const msg =
+        error.issues?.[0]?.message ||
+        error.errors?.[0]?.message ||
+        "Invalid input";
       res.status(400).json({ error: msg });
       return;
     }
@@ -119,22 +166,32 @@ router.post("/login", authLimiter, async (req, res): Promise<void> => {
 
     // Check if account is temporarily locked
     if (user.lockedUntil && user.lockedUntil > new Date()) {
-      const remainingMinutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / (60 * 1000));
+      const remainingMinutes = Math.ceil(
+        (user.lockedUntil.getTime() - Date.now()) / (60 * 1000)
+      );
       res.status(423).json({
-        error: `Account temporarily locked due to consecutive failed attempts. Please try again in ${remainingMinutes} minute${remainingMinutes > 1 ? "s" : ""}.`
+        error: `Account temporarily locked due to consecutive failed attempts. Please try again in ${remainingMinutes} minute${remainingMinutes > 1 ? "s" : ""}.`,
       });
       return;
     }
 
-    const requireEmailVerification = process.env.REQUIRE_EMAIL_VERIFICATION === "true";
+    const requireEmailVerification =
+      process.env.REQUIRE_EMAIL_VERIFICATION === "true";
     if (requireEmailVerification && !user.emailVerified) {
-      res.status(403).json({ error: "Please verify your email address before logging in." });
+      res
+        .status(403)
+        .json({ error: "Please verify your email address before logging in." });
       return;
     }
 
     const isValid = await bcrypt.compare(payload.password, user.passwordHash);
     if (!isValid) {
-      const newAttempts = user.failedLoginAttempts + 1;
+      // Reset stale expired lockout counter before incrementing
+      const baseAttempts =
+        user.lockedUntil && user.lockedUntil <= new Date()
+          ? 0
+          : user.failedLoginAttempts;
+      const newAttempts = baseAttempts + 1;
       let lockedUntil: Date | null = null;
       if (newAttempts >= 5) {
         lockedUntil = new Date(Date.now() + 15 * 60 * 1000); // 15-minute lockout
@@ -148,7 +205,7 @@ router.post("/login", authLimiter, async (req, res): Promise<void> => {
         where: { id: user.id },
         data: {
           failedLoginAttempts: newAttempts,
-          ...(lockedUntil ? { lockedUntil } : {}),
+          lockedUntil,
         },
       });
 
@@ -159,21 +216,21 @@ router.post("/login", authLimiter, async (req, res): Promise<void> => {
 
       if (lockedUntil) {
         res.status(423).json({
-          error: "Account locked for 15 minutes due to 5 consecutive failed login attempts."
+          error:
+            "Account locked for 15 minutes due to 5 consecutive failed login attempts.",
         });
         return;
       }
 
       const attemptsLeft = 5 - newAttempts;
       res.status(401).json({
-        error: `Invalid credentials. ${attemptsLeft} attempt${attemptsLeft > 1 ? "s" : ""} remaining before temporary lockout.`
+        error: `Invalid credentials. ${attemptsLeft} attempt${attemptsLeft > 1 ? "s" : ""} remaining before temporary lockout.`,
       });
       return;
     }
 
     // Require TOTP for elevated roles
     if (user.role !== "STUDENT" && user.isTotpEnabled) {
-      // Issue a 5-minute temporary token instead of full access
       const tempToken = jwt.sign(
         { userId: user.id, role: user.role, requireTotp: true },
         process.env.JWT_SECRET!,
@@ -185,7 +242,7 @@ router.post("/login", authLimiter, async (req, res): Promise<void> => {
 
     const accessToken = generateAccessToken(user.id, user.role);
     const refreshToken = generateRefreshToken();
-    
+
     await prisma.$transaction([
       prisma.refreshToken.create({
         data: {
@@ -201,8 +258,8 @@ router.post("/login", authLimiter, async (req, res): Promise<void> => {
           lastLoginAt: new Date(),
           failedLoginAttempts: 0,
           lockedUntil: null,
-        }
-      })
+        },
+      }),
     ]);
 
     await logAction(user.id, "LOGIN_SUCCESS", "USER", user.id);
@@ -211,19 +268,24 @@ router.post("/login", authLimiter, async (req, res): Promise<void> => {
     res.json({ message: "Logged in successfully" });
   } catch (error: any) {
     if (error.name === "ZodError" || error.issues) {
-      const msg = error.issues?.[0]?.message || error.errors?.[0]?.message || "Invalid input";
+      const msg =
+        error.issues?.[0]?.message ||
+        error.errors?.[0]?.message ||
+        "Invalid input";
       res.status(400).json({ error: msg });
       return;
     }
     console.error("Login unexpected error:", error);
-    res.status(500).json({ error: "Internal server error. Please try again later." });
+    res
+      .status(500)
+      .json({ error: "Internal server error. Please try again later." });
   }
 });
 
 router.post("/refresh", async (req, res): Promise<void> => {
   const token = req.cookies.refresh_token;
-  
-  if (!token) {
+
+  if (!token || typeof token !== "string") {
     res.status(401).json({ error: "No refresh token provided" });
     return;
   }
@@ -242,14 +304,16 @@ router.post("/refresh", async (req, res): Promise<void> => {
       return;
     }
 
-    // Reuse detection! If token was already revoked, compromise is highly likely.
+    // Reuse detection: if token was already revoked, burn the entire token family
     if (storedToken.isRevoked) {
       await prisma.refreshToken.updateMany({
         where: { familyId: storedToken.familyId },
         data: { isRevoked: true },
       });
       clearAuthCookies(res);
-      res.status(401).json({ error: "Token compromise detected. Please login again." });
+      res
+        .status(401)
+        .json({ error: "Token compromise detected. Please login again." });
       return;
     }
 
@@ -259,24 +323,44 @@ router.post("/refresh", async (req, res): Promise<void> => {
       return;
     }
 
-    // Mark current token as revoked
-    await prisma.refreshToken.update({
-      where: { id: storedToken.id },
-      data: { isRevoked: true },
-    });
-
-    // Issue new token pair
-    const newAccessToken = generateAccessToken(storedToken.userId, storedToken.user.role);
+    const newAccessToken = generateAccessToken(
+      storedToken.userId,
+      storedToken.user.role
+    );
     const newRefreshToken = generateRefreshToken();
 
-    await prisma.refreshToken.create({
-      data: {
-        hashedToken: hashToken(newRefreshToken),
-        familyId: storedToken.familyId, // Same family
-        userId: storedToken.userId,
-        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      },
+    // Atomically revoke current token (guarding against concurrent replay) and mint rotated replacement
+    const rotated = await prisma.$transaction(async (tx) => {
+      const revoked = await tx.refreshToken.updateMany({
+        where: { id: storedToken.id, isRevoked: false },
+        data: { isRevoked: true },
+      });
+      if (revoked.count === 0) {
+        await tx.refreshToken.updateMany({
+          where: { familyId: storedToken.familyId },
+          data: { isRevoked: true },
+        });
+        return false;
+      }
+
+      await tx.refreshToken.create({
+        data: {
+          hashedToken: hashToken(newRefreshToken),
+          familyId: storedToken.familyId,
+          userId: storedToken.userId,
+          expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        },
+      });
+      return true;
     });
+
+    if (!rotated) {
+      clearAuthCookies(res);
+      res
+        .status(401)
+        .json({ error: "Token compromise detected. Please login again." });
+      return;
+    }
 
     setAuthCookies(res, newAccessToken, newRefreshToken);
     res.json({ message: "Tokens refreshed" });
@@ -287,8 +371,8 @@ router.post("/refresh", async (req, res): Promise<void> => {
 
 router.post("/logout", requireAuth, async (req, res): Promise<void> => {
   const token = req.cookies.refresh_token;
-  
-  if (token) {
+
+  if (token && typeof token === "string") {
     const hashedToken = hashToken(token);
     await prisma.refreshToken.updateMany({
       where: { hashedToken },
@@ -304,7 +388,15 @@ router.get("/me", requireAuth, async (req: Request, res: Response): Promise<void
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.userId },
-      select: { id: true, email: true, name: true, role: true, house: true, points: true, isTotpEnabled: true }
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        house: true,
+        points: true,
+        isTotpEnabled: true,
+      },
     });
 
     if (!user) {
@@ -320,15 +412,15 @@ router.get("/me", requireAuth, async (req: Request, res: Response): Promise<void
 
 router.post("/login/totp", authLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
-    const { tempToken, code } = req.body;
-    
-    // Verify temp token
-    const payload = jwt.verify(
-      tempToken,
-      process.env.JWT_SECRET!
-    ) as any;
+    const { tempToken, code } = req.body ?? {};
+    if (typeof tempToken !== "string" || typeof code !== "string") {
+      res.status(400).json({ error: "tempToken and 6-digit code are required" });
+      return;
+    }
 
-    if (!payload.requireTotp) {
+    const payload = jwt.verify(tempToken, process.env.JWT_SECRET!) as any;
+
+    if (!payload?.requireTotp) {
       res.status(400).json({ error: "Invalid token type" });
       return;
     }
@@ -339,18 +431,16 @@ router.post("/login/totp", authLimiter, async (req: Request, res: Response): Pro
       return;
     }
 
-    // Verify 6-digit code natively using otplib
-    const isValid = await verify({ token: code, secret: user.totpSecret });
+    const isValid = await verify({ token: code.trim(), secret: user.totpSecret });
     if (!isValid) {
       res.status(401).json({ error: "Invalid 2FA code" });
       return;
     }
 
-    // Success! Mint the real tokens
     const accessToken = generateAccessToken(user.id, user.role);
     const refreshToken = generateRefreshToken();
     const hashedToken = hashToken(refreshToken);
-    const familyId = crypto.randomBytes(16).toString("hex");
+    const familyId = crypto.randomUUID();
 
     await prisma.$transaction([
       prisma.refreshToken.create({
@@ -358,14 +448,20 @@ router.post("/login/totp", authLimiter, async (req: Request, res: Response): Pro
           hashedToken,
           userId: user.id,
           familyId,
-          expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-        }
+          expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        },
       }),
       prisma.user.update({
         where: { id: user.id },
-        data: { lastLoginAt: new Date() }
-      })
+        data: {
+          lastLoginAt: new Date(),
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        },
+      }),
     ]);
+
+    await logAction(user.id, "LOGIN_SUCCESS_2FA", "USER", user.id);
 
     setAuthCookies(res, accessToken, refreshToken);
     res.json({ message: "Login successful via 2FA" });
@@ -389,14 +485,12 @@ router.post("/2fa/setup", requireAuth, async (req: Request, res: Response): Prom
 
     const secret = generateSecret();
     const otpauth = generateURI({ label: user.email, issuer: "Cryptid", secret });
-    
-    // Save secret temporarily (not fully enabled yet until verified)
+
     await prisma.user.update({
       where: { id: user.id },
-      data: { totpSecret: secret }
+      data: { totpSecret: secret },
     });
 
-    // Generate the QR code image for Google Authenticator / Authy
     const qrCodeUrl = await qrcode.toDataURL(otpauth);
     res.json({ secret, qrCodeUrl });
   } catch {
@@ -406,15 +500,19 @@ router.post("/2fa/setup", requireAuth, async (req: Request, res: Response): Prom
 
 router.post("/2fa/verify-setup", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
-    const { code } = req.body;
+    const { code } = req.body ?? {};
+    if (typeof code !== "string" || !code.trim()) {
+      res.status(400).json({ error: "Verification code is required" });
+      return;
+    }
     const user = await prisma.user.findUnique({ where: { id: req.user!.userId } });
-    
+
     if (!user || !user.totpSecret) {
       res.status(400).json({ error: "2FA setup not initiated" });
       return;
     }
 
-    const isValid = await verify({ token: code, secret: user.totpSecret });
+    const isValid = await verify({ token: code.trim(), secret: user.totpSecret });
     if (!isValid) {
       res.status(400).json({ error: "Invalid code" });
       return;
@@ -422,8 +520,10 @@ router.post("/2fa/verify-setup", requireAuth, async (req: Request, res: Response
 
     await prisma.user.update({
       where: { id: user.id },
-      data: { isTotpEnabled: true }
+      data: { isTotpEnabled: true },
     });
+
+    await logAction(user.id, "TOTP_2FA_ENABLED", "USER", user.id);
 
     res.json({ message: "2FA successfully enabled!" });
   } catch {
@@ -433,16 +533,20 @@ router.post("/2fa/verify-setup", requireAuth, async (req: Request, res: Response
 
 router.post("/resend-verification", authLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
-    const { email } = req.body;
-    if (!email) {
+    const rawEmail = req.body?.email;
+    if (typeof rawEmail !== "string" || !rawEmail.trim()) {
       res.status(400).json({ error: "Email is required" });
       return;
     }
+    const email = rawEmail.trim().toLowerCase();
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
+    });
     if (!user) {
-      // Don't leak user existence
-      res.json({ message: "If your email is registered and unverified, a new link was sent." });
+      res.json({
+        message: "If your email is registered and unverified, a new link was sent.",
+      });
       return;
     }
 
@@ -451,41 +555,43 @@ router.post("/resend-verification", authLimiter, async (req: Request, res: Respo
       return;
     }
 
-    await prisma.verificationToken.deleteMany({ where: { email } });
+    await prisma.verificationToken.deleteMany({ where: { email: user.email } });
 
     const token = crypto.randomBytes(32).toString("hex");
     const hashedToken = hashToken(token);
     await prisma.verificationToken.create({
       data: {
-        email,
+        email: user.email,
         token: hashedToken,
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
-      }
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
     });
 
-    const verificationUrl = `${process.env.FRONTEND_URL || "http://localhost:5173"}/verify-email?token=${token}`;
+    const verificationUrl = `${getFrontendBaseUrl()}/verify-email?token=${token}`;
     await sendEmail({
-      to: email,
+      to: user.email,
       subject: "Verify your Cryptid account",
       html: `Welcome to Cryptid! Click <a href="${verificationUrl}">here</a> to verify your email.`,
     });
 
-    res.json({ message: "If your email is registered and unverified, a new link was sent." });
-  } catch (error) {
+    res.json({
+      message: "If your email is registered and unverified, a new link was sent.",
+    });
+  } catch {
     res.status(500).json({ error: "Internal server error" });
   }
 });
 
 router.post("/verify-email", async (req: Request, res: Response): Promise<void> => {
   try {
-    const { token } = req.body;
-    if (!token) {
+    const { token } = req.body ?? {};
+    if (typeof token !== "string" || !token.trim()) {
       res.status(400).json({ error: "Token is required" });
       return;
     }
 
     const verificationToken = await prisma.verificationToken.findUnique({
-      where: { token: hashToken(token) },
+      where: { token: hashToken(token.trim()) },
     });
 
     if (!verificationToken) {
@@ -505,53 +611,58 @@ router.post("/verify-email", async (req: Request, res: Response): Promise<void> 
       }),
       prisma.verificationToken.delete({
         where: { id: verificationToken.id },
-      })
+      }),
     ]);
 
     res.json({ message: "Email verified successfully" });
-  } catch (error) {
+  } catch {
     res.status(500).json({ error: "Internal server error" });
   }
 });
 
 router.post("/forgot-password", authLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
-    const { email } = req.body;
-    if (!email) {
+    const rawEmail = req.body?.email;
+    if (typeof rawEmail !== "string" || !rawEmail.trim()) {
       res.status(400).json({ error: "Email is required" });
       return;
     }
+    const email = rawEmail.trim().toLowerCase();
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
+    });
     if (!user) {
-      // Don't leak whether the email exists
-      res.json({ message: "If an account with that email exists, we sent a password reset link." });
+      res.json({
+        message: "If an account with that email exists, we sent a password reset link.",
+      });
       return;
     }
 
     const token = crypto.randomBytes(32).toString("hex");
     const hashedToken = hashToken(token);
-    
-    // Clear any existing reset tokens for this user
-    await prisma.passwordResetToken.deleteMany({ where: { email } });
-    
+
+    await prisma.passwordResetToken.deleteMany({ where: { email: user.email } });
+
     await prisma.passwordResetToken.create({
       data: {
-        email,
+        email: user.email,
         token: hashedToken,
         expiresAt: new Date(Date.now() + 1 * 60 * 60 * 1000), // 1 hour
-      }
+      },
     });
 
-    const resetUrl = `${process.env.FRONTEND_URL || "http://localhost:5173"}/reset-password?token=${token}`;
+    const resetUrl = `${getFrontendBaseUrl()}/reset-password?token=${token}`;
     await sendEmail({
-      to: email,
+      to: user.email,
       subject: "Reset your Cryptid password",
       html: `Click <a href="${resetUrl}">here</a> to reset your password. This link expires in 1 hour.`,
     });
 
-    res.json({ message: "If an account with that email exists, we sent a password reset link." });
-  } catch (error) {
+    res.json({
+      message: "If an account with that email exists, we sent a password reset link.",
+    });
+  } catch {
     res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -566,7 +677,7 @@ router.post("/reset-password", authLimiter, async (req: Request, res: Response):
     const { token, password } = ResetPasswordPayloadSchema.parse(req.body);
 
     const resetToken = await prisma.passwordResetToken.findUnique({
-      where: { token: hashToken(token) },
+      where: { token: hashToken(token.trim()) },
     });
 
     if (!resetToken) {
@@ -579,7 +690,9 @@ router.post("/reset-password", authLimiter, async (req: Request, res: Response):
       return;
     }
 
-    const user = await prisma.user.findUnique({ where: { email: resetToken.email } });
+    const user = await prisma.user.findUnique({
+      where: { email: resetToken.email },
+    });
     if (!user) {
       res.status(400).json({ error: "User not found" });
       return;
@@ -590,22 +703,30 @@ router.post("/reset-password", authLimiter, async (req: Request, res: Response):
     await prisma.$transaction([
       prisma.user.update({
         where: { id: user.id },
-        data: { passwordHash },
+        data: {
+          passwordHash,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        },
       }),
       prisma.passwordResetToken.delete({
         where: { id: resetToken.id },
       }),
-      // Revoke all existing sessions
       prisma.refreshToken.updateMany({
         where: { userId: user.id },
         data: { isRevoked: true },
-      })
+      }),
     ]);
+
+    await logAction(user.id, "PASSWORD_RESET", "USER", user.id);
 
     res.json({ message: "Password reset successfully" });
   } catch (error: any) {
     if (error.name === "ZodError" || error.issues) {
-      const msg = error.issues?.[0]?.message || error.errors?.[0]?.message || "Invalid input";
+      const msg =
+        error.issues?.[0]?.message ||
+        error.errors?.[0]?.message ||
+        "Invalid input";
       res.status(400).json({ error: msg });
       return;
     }

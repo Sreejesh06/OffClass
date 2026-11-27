@@ -1,7 +1,10 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts"],
+  entry: {
+    index: "src/index.ts",
+    "workers/syncWorker": "src/workers/syncWorker.ts",
+  },
   format: ["esm"],
   clean: true,
   noExternal: ["shared"],
