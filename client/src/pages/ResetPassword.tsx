@@ -1,8 +1,10 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { api } from "../lib/api";
+import { CryptidLogo } from "@/components/CryptidLogo";
 import {
+  CryptidStrobeSpinner,
   GraphPaperBackground,
   Two26ActionPill,
 } from "@/components/opensourceui";
@@ -96,27 +98,38 @@ export function ResetPassword() {
 
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-3.5 py-1.5 shadow-2xs transition-[border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50"
+            aria-label="Cryptid Home"
+            className="inline-flex items-center rounded-full border border-border bg-card px-3.5 py-1.5 shadow-2xs transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-[1px] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.98] motion-reduce:transition-none"
           >
-            <span aria-hidden className="size-2.5 rounded-full bg-[#FF5400]" />
-            <span className="font-display-condensed text-xl font-extrabold tracking-tight text-[#FF5400]">
-              CRYPTID
-            </span>
-            <span className="hidden font-mono text-[10px] font-semibold tracking-widest text-muted-foreground uppercase sm:inline">
-              SECE CYBER
-            </span>
+            <CryptidLogo size="sm" multicolor />
           </Link>
         </header>
 
         <main className="mx-auto flex w-full max-w-md flex-1 items-center justify-center px-4 sm:px-6 py-8">
           {!token ? (
-            <div className="w-full rounded-3xl border border-rose-500/35 bg-card p-7 sm:p-9 shadow-[0_18px_44px_-16px_rgba(13,13,13,0.14)] space-y-5">
-              <div className="inline-flex size-11 items-center justify-center rounded-2xl border border-rose-500/35 bg-rose-500/12 text-rose-500">
+            <div
+              style={{
+                borderColor:
+                  "color-mix(in srgb, var(--house-red) 35%, transparent)",
+              }}
+              className="w-full rounded-3xl border bg-card p-7 sm:p-9 shadow-[0_18px_44px_-16px_rgba(13,13,13,0.14)] space-y-5"
+            >
+              <div
+                style={{
+                  borderColor:
+                    "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                  backgroundColor:
+                    "color-mix(in srgb, var(--house-red) 12%, transparent)",
+                  color: "var(--house-red)",
+                }}
+                className="inline-flex size-11 items-center justify-center rounded-2xl border"
+              >
                 <Alert02Icon size={22} />
               </div>
               <div className="space-y-1.5">
-                <h1 className="font-display-condensed text-4xl font-extrabold tracking-tight text-foreground">
-                  INVALID RESET LINK
+                <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
+                  Invalid <span className="italic text-[#FF5400]">reset</span>{" "}
+                  link.
                 </h1>
                 <p className="text-sm text-muted-foreground">
                   No password reset token was found in this URL. Request a fresh
@@ -144,8 +157,9 @@ export function ResetPassword() {
                     <LockKeyholeIcon size={20} />
                   )}
                 </div>
-                <h1 className="font-display-condensed text-4xl font-extrabold tracking-tight text-foreground">
-                  SET NEW PASSWORD
+                <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
+                  Set a new{" "}
+                  <span className="italic text-[#FF5400]">password</span>.
                 </h1>
                 <p className="text-sm text-muted-foreground">
                   Choose a strong new password for your Cryptid account.
@@ -155,11 +169,17 @@ export function ResetPassword() {
               {status === "success" ? (
                 <div
                   role="status"
-                  className="flex items-start gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/12 p-4 text-sm text-emerald-800 dark:text-emerald-300"
+                  style={{
+                    borderColor:
+                      "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                    backgroundColor:
+                      "color-mix(in srgb, var(--house-green) 10%, var(--card))",
+                  }}
+                  className="flex items-start gap-3 rounded-2xl border p-4 text-sm text-foreground"
                 >
                   <CheckIcon
                     size={18}
-                    className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                    className="mt-0.5 shrink-0 text-[var(--house-green)]"
                   />
                   <span className="font-medium leading-relaxed">
                     {message} Redirecting to sign in…
@@ -171,7 +191,7 @@ export function ResetPassword() {
                     <div className="flex items-center justify-between">
                       <label
                         htmlFor="password"
-                        className="block text-xs font-bold tracking-wide text-foreground uppercase"
+                        className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
                       >
                         New password
                       </label>
@@ -217,7 +237,7 @@ export function ResetPassword() {
                             className={`h-1 rounded-full transition-colors duration-150 ${
                               idx < metCount
                                 ? metCount === 5
-                                  ? "bg-emerald-500"
+                                  ? "bg-[var(--house-green)]"
                                   : "bg-[#FF5400]"
                                 : "bg-border"
                             }`}
@@ -229,11 +249,18 @@ export function ResetPassword() {
                         {passwordRules.map((rule) => (
                           <span
                             key={rule.id}
-                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-colors duration-150 ${
+                            style={
                               rule.met
-                                ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
-                                : "border-border bg-background/70 text-muted-foreground"
-                            }`}
+                                ? {
+                                    borderColor:
+                                      "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                                    backgroundColor:
+                                      "color-mix(in srgb, var(--house-green) 12%, transparent)",
+                                    color: "var(--house-green)",
+                                  }
+                                : undefined
+                            }
+                            className="inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground tabular-nums transition-colors duration-150"
                           >
                             {rule.met ? (
                               <CheckIcon size={11} />
@@ -253,12 +280,16 @@ export function ResetPassword() {
                   {status === "error" ? (
                     <div
                       role="alert"
-                      className="flex items-start gap-2.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-3 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                      style={{
+                        borderColor:
+                          "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                        backgroundColor:
+                          "color-mix(in srgb, var(--house-red) 10%, var(--card))",
+                        color: "var(--house-red)",
+                      }}
+                      className="flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-xs font-semibold"
                     >
-                      <Alert02Icon
-                        size={16}
-                        className="mt-0.5 shrink-0 text-rose-500"
-                      />
+                      <Alert02Icon size={16} className="mt-0.5 shrink-0" />
                       <span>{message}</span>
                     </div>
                   ) : null}
@@ -266,11 +297,12 @@ export function ResetPassword() {
                   <button
                     type="submit"
                     disabled={status === "loading"}
+                    aria-busy={status === "loading" || undefined}
                     className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
                   >
                     {status === "loading" ? (
                       <>
-                        <Loader2 className="size-4 animate-spin" aria-hidden />
+                        <CryptidStrobeSpinner size={15} aria-hidden />
                         <span>Updating password…</span>
                       </>
                     ) : (

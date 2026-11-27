@@ -1,8 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { api } from "../lib/api";
-import { GraphPaperBackground } from "@/components/opensourceui";
+import { CryptidLogo } from "@/components/CryptidLogo";
+import {
+  CryptidStrobeSpinner,
+  GraphPaperBackground,
+} from "@/components/opensourceui";
 import {
   Alert02Icon,
   CheckIcon,
@@ -55,15 +59,10 @@ export function ForgotPassword() {
 
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-3.5 py-1.5 shadow-2xs transition-[border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50"
+            aria-label="Cryptid Home"
+            className="inline-flex items-center rounded-full border border-border bg-card px-3.5 py-1.5 shadow-2xs transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-[1px] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.98] motion-reduce:transition-none"
           >
-            <span aria-hidden className="size-2.5 rounded-full bg-[#FF5400]" />
-            <span className="font-display-condensed text-xl font-extrabold tracking-tight text-[#FF5400]">
-              CRYPTID
-            </span>
-            <span className="hidden font-mono text-[10px] font-semibold tracking-widest text-muted-foreground uppercase sm:inline">
-              SECE CYBER
-            </span>
+            <CryptidLogo size="sm" multicolor />
           </Link>
         </header>
 
@@ -73,8 +72,9 @@ export function ForgotPassword() {
               <div className="inline-flex size-10 items-center justify-center rounded-2xl border border-border bg-secondary text-[#FF5400]">
                 <LockKeyholeIcon size={20} />
               </div>
-              <h1 className="font-display-condensed text-4xl font-extrabold tracking-tight text-foreground">
-                RESET PASSWORD
+              <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
+                Reset your{" "}
+                <span className="italic text-[#FF5400]">password</span>.
               </h1>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 Enter your{" "}
@@ -89,11 +89,17 @@ export function ForgotPassword() {
             {status === "success" ? (
               <div
                 role="status"
-                className="flex items-start gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/12 p-4 text-sm text-emerald-800 dark:text-emerald-300"
+                style={{
+                  borderColor:
+                    "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                  backgroundColor:
+                    "color-mix(in srgb, var(--house-green) 10%, var(--card))",
+                }}
+                className="flex items-start gap-3 rounded-2xl border p-4 text-sm text-foreground"
               >
                 <CheckIcon
                   size={18}
-                  className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  className="mt-0.5 shrink-0 text-[var(--house-green)]"
                 />
                 <span className="font-medium leading-relaxed">{message}</span>
               </div>
@@ -102,7 +108,7 @@ export function ForgotPassword() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="email"
-                    className="block text-xs font-bold tracking-wide text-foreground uppercase"
+                    className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
                   >
                     College email
                   </label>
@@ -121,12 +127,16 @@ export function ForgotPassword() {
                 {status === "error" ? (
                   <div
                     role="alert"
-                    className="flex items-start gap-2.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-3 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                    style={{
+                      borderColor:
+                        "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                      backgroundColor:
+                        "color-mix(in srgb, var(--house-red) 10%, var(--card))",
+                      color: "var(--house-red)",
+                    }}
+                    className="flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-xs font-semibold"
                   >
-                    <Alert02Icon
-                      size={16}
-                      className="mt-0.5 shrink-0 text-rose-500"
-                    />
+                    <Alert02Icon size={16} className="mt-0.5 shrink-0" />
                     <span>{message}</span>
                   </div>
                 ) : null}
@@ -134,11 +144,12 @@ export function ForgotPassword() {
                 <button
                   type="submit"
                   disabled={status === "loading"}
+                  aria-busy={status === "loading" || undefined}
                   className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
                 >
                   {status === "loading" ? (
                     <>
-                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                      <CryptidStrobeSpinner size={15} aria-hidden />
                       <span>Sending link…</span>
                     </>
                   ) : (

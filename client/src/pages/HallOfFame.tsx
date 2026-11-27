@@ -6,6 +6,8 @@ import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import {
   AnnotatedText,
+  CryptidCipherLoader,
+  CryptidStrobeSpinner,
   SegmentedToggleButton,
   Two26ActionPill,
   Two26StickerPill,
@@ -75,13 +77,14 @@ export function HallOfFame() {
   const [selectedSpotlight, setSelectedSpotlight] =
     useState<SpotlightItem | null>(null);
 
-  // Preserved GET /spotlights query
-  const { data, isLoading } = useQuery<SpotlightItem[]>({
+  // Preserved GET /spotlights query (settles immediately on offline/502 instead of infinite retry)
+  const { data, isLoading, isError } = useQuery<SpotlightItem[]>({
     queryKey: ['spotlights'],
     queryFn: async () => {
       const res = await api.get('/spotlights');
       return res.data.spotlights || [];
     },
+    retry: false,
   });
 
   // Preserved GET /spotlights/students warm cache for faculty/admin
@@ -92,6 +95,7 @@ export function HallOfFame() {
       return res.data.students || [];
     },
     enabled: user?.role === 'ADMIN' || user?.role === 'TEACHER',
+    retry: false,
   });
 
   const departmentOptions = useMemo(() => {
@@ -150,10 +154,10 @@ export function HallOfFame() {
               </Two26StickerPill>
             </div>
 
-            <h1 className="font-display-condensed text-5xl sm:text-6xl md:text-7xl font-extrabold leading-[0.92] tracking-[-0.03em] text-foreground">
-              SELECTED{' '}
+            <h1 className="font-display-condensed text-5xl sm:text-6xl md:text-7xl font-bold leading-[0.96] tracking-[-0.028em] text-foreground">
+              Selected{' '}
               <AnnotatedText variant="wavy" color="#FF5400">
-                VICTORIES.
+                <span className="italic text-[#FF5400]">victories</span>.
               </AnnotatedText>
             </h1>
 
@@ -202,31 +206,33 @@ export function HallOfFame() {
       </header>
 
       {/* Two26 2-Column Selected Works Showcase Grid */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:gap-8">
-          {[1, 2, 3, 4].map((skeleton) => (
-            <div
-              key={skeleton}
-              className="overflow-hidden rounded-[28px] border border-border bg-card"
-            >
-              <div className="aspect-[16/10] w-full animate-pulse bg-secondary" />
-              <div className="space-y-3 p-6 sm:p-7">
-                <div className="h-3.5 w-32 animate-pulse rounded-full bg-secondary" />
-                <div className="h-7 w-3/4 animate-pulse rounded-full bg-secondary" />
-                <div className="h-4 w-full animate-pulse rounded-full bg-secondary/70" />
-              </div>
-            </div>
-          ))}
+      {isLoading && !isError ? (
+        <div className="flex min-h-[300px] items-center justify-center rounded-[28px] border border-border bg-card px-6 py-20">
+          <CryptidCipherLoader
+            size="lg"
+            label="Department Spotlight"
+            phrases={[
+              'Curating department victories…',
+              'Checking verified archive…',
+            ]}
+          />
         </div>
       ) : filteredData.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-[28px] border border-dashed border-border bg-card px-6 py-20 text-center">
           <span className="mb-4 inline-flex size-14 items-center justify-center rounded-2xl bg-secondary text-[#FF5400]">
             <SparklesIcon size={26} />
           </span>
-          <h2 className="font-display-condensed text-3xl font-extrabold text-foreground">
-            {departmentFilter === 'ALL'
-              ? 'NO VICTORIES PUBLISHED YET'
-              : `NO HIGHLIGHTS IN ${departmentFilter}`}
+          <h2 className="font-display-condensed text-3xl sm:text-4xl font-bold text-foreground">
+            {departmentFilter === 'ALL' ? (
+              <>
+                No <span className="italic text-[#FF5400]">victories</span> published yet.
+              </>
+            ) : (
+              <>
+                No highlights in{' '}
+                <span className="italic text-[#FF5400]">{departmentFilter}</span>.
+              </>
+            )}
           </h2>
           <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
             When students place in CTFs, win hackathons, or publish security research, faculty highlights appear here for recruiters and peers.
@@ -413,7 +419,7 @@ export function HallOfFame() {
                     )}
                   </div>
 
-                  <DialogTitle className="font-display-condensed text-3xl sm:text-4xl font-extrabold uppercase leading-[0.96] text-foreground">
+                  <DialogTitle className="font-display-condensed text-3xl sm:text-4xl font-bold leading-[1.02] text-foreground">
                     {selectedSpotlight.title}
                   </DialogTitle>
 
@@ -495,12 +501,17 @@ export function HallOfFame() {
                     <button
                       type="button"
                       disabled={deleteMutation.isPending}
+                      aria-busy={deleteMutation.isPending || undefined}
                       onClick={() => deleteMutation.mutate(selectedSpotlight.id)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs font-semibold text-destructive transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-destructive hover-fine:hover:text-white active:scale-[0.97] disabled:opacity-50"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs font-semibold text-destructive transition-[background-color,color,transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-destructive hover-fine:hover:text-white active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50"
                     >
-                      <Trash2 className="size-3.5" />
+                      {deleteMutation.isPending ? (
+                        <CryptidStrobeSpinner size={14} aria-hidden />
+                      ) : (
+                        <Trash2 className="size-3.5" aria-hidden />
+                      )}
                       <span>
-                        {deleteMutation.isPending ? 'Removing...' : 'Delete highlight'}
+                        {deleteMutation.isPending ? 'Removing…' : 'Delete highlight'}
                       </span>
                     </button>
                   </div>

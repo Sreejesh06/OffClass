@@ -11,7 +11,12 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { api } from '../lib/api';
-import { CopyButton, Two26ActionPill, Two26StickerPill } from '@/components/opensourceui';
+import {
+  CopyButton,
+  CryptidStrobeSpinner,
+  Two26ActionPill,
+  Two26StickerPill,
+} from '@/components/opensourceui';
 import {
   ArrowUpRight01Icon,
   GithubIcon,
@@ -122,8 +127,8 @@ export const ContributorsSection: React.FC = () => {
             Student-Built Open Source
           </Two26StickerPill>
 
-          <h2 className="font-display-condensed text-4xl sm:text-5xl md:text-6xl font-extrabold text-foreground">
-            ENGINEERED BY DEPARTMENT BUILDERS.
+          <h2 className="font-display-condensed text-4xl sm:text-5xl md:text-6xl font-bold text-foreground">
+            Engineered by <span className="italic text-[#FF5400]">department</span> builders.
           </h2>
 
           <p className="max-w-[58ch] text-base leading-relaxed text-muted-foreground [text-wrap:pretty]">
@@ -192,11 +197,17 @@ export const ContributorsSection: React.FC = () => {
             <button
               type="button"
               onClick={() => refetch()}
+              disabled={isFetching}
+              aria-busy={isFetching || undefined}
               title="Refresh GitHub telemetry"
               aria-label="Refresh GitHub telemetry"
-              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-[color,border-color,transform] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:text-foreground active:scale-[0.97]"
+              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-[color,border-color,transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:text-foreground active:scale-[0.97] disabled:pointer-events-none disabled:opacity-75"
             >
-              <RefreshCw className={`size-3.5 ${isFetching ? 'animate-spin text-[#FF5400]' : ''}`} />
+              {isFetching ? (
+                <CryptidStrobeSpinner size={14} className="text-[#FF5400]" aria-hidden />
+              ) : (
+                <RefreshCw className="size-3.5" aria-hidden />
+              )}
             </button>
           </div>
         </div>
@@ -265,19 +276,19 @@ export const ContributorsSection: React.FC = () => {
                     </div>
 
                     <div className="rounded-xl border border-border bg-card p-3">
-                      <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                      <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--house-green)]">
                         <Plus className="size-3" /> Added
                       </span>
-                      <p className="mt-1 text-xl font-bold text-emerald-700 dark:text-emerald-400">
+                      <p className="mt-1 text-xl font-bold text-[var(--house-green)]">
                         +{c.additions.toLocaleString()}
                       </p>
                     </div>
 
                     <div className="rounded-xl border border-border bg-card p-3">
-                      <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                      <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--house-red)]">
                         <Minus className="size-3" /> Refined
                       </span>
-                      <p className="mt-1 text-xl font-bold text-rose-700 dark:text-rose-400">
+                      <p className="mt-1 text-xl font-bold text-[var(--house-red)]">
                         -{c.deletions.toLocaleString()}
                       </p>
                     </div>
@@ -325,8 +336,8 @@ export const ContributorsSection: React.FC = () => {
             <span className="mb-1 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#FF5400]/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FF5400]">
               Department Open Source
             </span>
-            <DialogTitle className="font-display-condensed text-3xl font-extrabold uppercase text-foreground">
-              Contribute to Cryptid
+            <DialogTitle className="font-display-condensed text-3xl font-bold text-foreground">
+              Contribute to <span className="italic text-[#FF5400]">Cryptid</span>.
             </DialogTitle>
             <DialogDescription>
               Students maintain the platform together. Every merged PR updates the live builder leaderboard automatically.

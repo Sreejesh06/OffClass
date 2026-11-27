@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { api } from "../lib/api";
+import { CryptidLogo } from "@/components/CryptidLogo";
 import {
+  CryptidCipherLoader,
+  CryptidStrobeSpinner,
   GraphPaperBackground,
   Two26ActionPill,
 } from "@/components/opensourceui";
@@ -77,15 +80,10 @@ export function VerifyEmail() {
 
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-3.5 py-1.5 shadow-2xs transition-[border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50"
+            aria-label="Cryptid Home"
+            className="inline-flex items-center rounded-full border border-border bg-card px-3.5 py-1.5 shadow-2xs transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-[1px] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.98] motion-reduce:transition-none"
           >
-            <span aria-hidden className="size-2.5 rounded-full bg-[#FF5400]" />
-            <span className="font-display-condensed text-xl font-extrabold tracking-tight text-[#FF5400]">
-              CRYPTID
-            </span>
-            <span className="hidden font-mono text-[10px] font-semibold tracking-widest text-muted-foreground uppercase sm:inline">
-              SECE CYBER
-            </span>
+            <CryptidLogo size="sm" multicolor />
           </Link>
         </header>
 
@@ -93,16 +91,29 @@ export function VerifyEmail() {
           <div className="w-full rounded-3xl border border-border bg-card p-7 sm:p-9 shadow-[0_18px_44px_-16px_rgba(13,13,13,0.14)] space-y-6">
             <div className="space-y-2">
               <div
-                className={`inline-flex size-11 items-center justify-center rounded-2xl border ${
+                style={
                   status === "success"
-                    ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                    ? {
+                        borderColor:
+                          "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                        backgroundColor:
+                          "color-mix(in srgb, var(--house-green) 12%, transparent)",
+                        color: "var(--house-green)",
+                      }
                     : status === "error"
-                      ? "border-rose-500/35 bg-rose-500/12 text-rose-500"
-                      : "border-border bg-secondary text-[#FF5400]"
-                }`}
+                      ? {
+                          borderColor:
+                            "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                          backgroundColor:
+                            "color-mix(in srgb, var(--house-red) 12%, transparent)",
+                          color: "var(--house-red)",
+                        }
+                      : undefined
+                }
+                className="inline-flex size-11 items-center justify-center rounded-2xl border border-border bg-secondary text-[#FF5400]"
               >
                 {status === "loading" ? (
-                  <Loader2 className="size-5 animate-spin" aria-hidden />
+                  <CryptidStrobeSpinner size={18} aria-hidden />
                 ) : status === "error" ? (
                   <Alert02Icon size={22} />
                 ) : (
@@ -110,8 +121,8 @@ export function VerifyEmail() {
                 )}
               </div>
 
-              <h1 className="font-display-condensed text-4xl font-extrabold tracking-tight text-foreground">
-                EMAIL VERIFICATION
+              <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
+                Email <span className="italic text-[#FF5400]">verification</span>.
               </h1>
               <p className="text-sm text-muted-foreground">
                 {status === "loading" &&
@@ -123,30 +134,50 @@ export function VerifyEmail() {
               </p>
             </div>
 
-            <div
-              role="status"
-              aria-live="polite"
-              className={`flex items-start gap-3 rounded-2xl border p-4 text-sm font-medium ${
-                status === "success"
-                  ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300"
-                  : status === "error"
-                    ? "border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300"
-                    : "border-border bg-secondary/60 text-foreground"
-              }`}
-            >
-              {status === "success" ? (
-                <CheckIcon
-                  size={18}
-                  className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+            {status === "loading" ? (
+              <div className="flex justify-center rounded-2xl border border-border bg-secondary/45 py-6">
+                <CryptidCipherLoader
+                  size="sm"
+                  label="Enrollment Seal"
+                  phrases={[
+                    "Verifying @sece.ac.in token…",
+                    "Activating student dossier…",
+                  ]}
                 />
-              ) : status === "error" ? (
-                <Alert02Icon
-                  size={18}
-                  className="mt-0.5 shrink-0 text-rose-500"
-                />
-              ) : null}
-              <span>{message}</span>
-            </div>
+              </div>
+            ) : (
+              <div
+                role="status"
+                aria-live="polite"
+                style={
+                  status === "success"
+                    ? {
+                        borderColor:
+                          "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                        backgroundColor:
+                          "color-mix(in srgb, var(--house-green) 10%, var(--card))",
+                      }
+                    : {
+                        borderColor:
+                          "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                        backgroundColor:
+                          "color-mix(in srgb, var(--house-red) 10%, var(--card))",
+                        color: "var(--house-red)",
+                      }
+                }
+                className="flex items-start gap-3 rounded-2xl border p-4 text-sm font-medium text-foreground"
+              >
+                {status === "success" ? (
+                  <CheckIcon
+                    size={18}
+                    className="mt-0.5 shrink-0 text-[var(--house-green)]"
+                  />
+                ) : (
+                  <Alert02Icon size={18} className="mt-0.5 shrink-0" />
+                )}
+                <span>{message}</span>
+              </div>
+            )}
 
             {status !== "loading" ? (
               <div className="pt-1">

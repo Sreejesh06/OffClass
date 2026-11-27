@@ -4,12 +4,19 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { api } from '../../lib/api';
 import {
+  HOUSE_LIST,
+  HOUSE_PALETTE,
+  resolveHousePalette,
+  type HouseUpperKey,
+} from '@/lib/houses';
+import { IsometricNotaryPipeline } from '@/components/isometric';
+import {
+  CryptidCipherLoader,
+  CryptidStrobeSpinner,
   SegmentedToggleButton,
   StackedCardsEffect,
-  TerminalLogCard,
   Two26ActionPill,
   type StackedCardItem,
-  type TerminalLogLine,
 } from '@/components/opensourceui';
 import {
   Award01Icon,
@@ -21,14 +28,14 @@ import {
 } from '@/components/icons/huge';
 
 type PreviewMode = 'standings' | 'dossier' | 'notary';
-type HouseTab = 'overall' | 'RED' | 'BLUE' | 'GREEN' | 'PURPLE';
+type HouseTab = 'overall' | HouseUpperKey;
 
 interface LeaderboardEntry {
   id: string;
   rank: number;
   previousRank: number;
   name: string;
-  house: 'RED' | 'BLUE' | 'GREEN' | 'PURPLE';
+  house: HouseUpperKey;
   points: number;
   avatar: string | null;
 }
@@ -46,56 +53,10 @@ const PREVIEW_MODE_OPTIONS = [
 
 const HOUSE_FILTER_OPTIONS = [
   { value: 'overall', label: 'Overall', accentColor: '#FF5400' },
-  { value: 'RED', label: 'Red', accentColor: '#E11D48' },
-  { value: 'BLUE', label: 'Blue', accentColor: '#2563EB' },
-  { value: 'GREEN', label: 'Green', accentColor: '#059669' },
-  { value: 'PURPLE', label: 'Purple', accentColor: '#7C3AED' },
-] as const;
-
-const HOUSE_CONFIG = {
-  RED: {
-    label: 'Red House • Lion',
-    shortName: 'Red',
-    specialty: 'The Offensive Force • Penetration Testing & Red Team Ops',
-    accent: 'var(--house-red)',
-    hex: '#E11D48',
-    badgeClass:
-      'border-[color-mix(in_srgb,var(--house-red)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-red)_10%,transparent)] text-[var(--house-red)]',
-  },
-  BLUE: {
-    label: 'Blue House • Wolf',
-    shortName: 'Blue',
-    specialty: 'The Defensive Shield • SOC, SIEM & Incident Response',
-    accent: 'var(--house-blue)',
-    hex: '#2563EB',
-    badgeClass:
-      'border-[color-mix(in_srgb,var(--house-blue)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-blue)_10%,transparent)] text-[var(--house-blue)]',
-  },
-  GREEN: {
-    label: 'Green House • Phoenix',
-    shortName: 'Green',
-    specialty: 'The Innovation Engine • DevSecOps, AppSec & Cryptography',
-    accent: 'var(--house-green)',
-    hex: '#059669',
-    badgeClass:
-      'border-[color-mix(in_srgb,var(--house-green)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-green)_10%,transparent)] text-[var(--house-green)]',
-  },
-  PURPLE: {
-    label: 'Purple House • Panther',
-    shortName: 'Purple',
-    specialty: 'The Strategic Mind • OSINT, Threat Intel & GRC',
-    accent: 'var(--house-purple)',
-    hex: '#7C3AED',
-    badgeClass:
-      'border-[color-mix(in_srgb,var(--house-purple)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-purple)_10%,transparent)] text-[var(--house-purple)]',
-  },
-} as const;
-
-const CANONICAL_HOUSES = [
-  { key: 'RED', name: 'Red', hex: '#E11D48', token: 'var(--house-red)' },
-  { key: 'BLUE', name: 'Blue', hex: '#2563EB', token: 'var(--house-blue)' },
-  { key: 'GREEN', name: 'Green', hex: '#059669', token: 'var(--house-green)' },
-  { key: 'PURPLE', name: 'Purple', hex: '#7C3AED', token: 'var(--house-purple)' },
+  { value: 'RED', label: 'Red', accentColor: HOUSE_PALETTE.RED.color },
+  { value: 'BLUE', label: 'Blue', accentColor: HOUSE_PALETTE.BLUE.color },
+  { value: 'GREEN', label: 'Green', accentColor: HOUSE_PALETTE.GREEN.color },
+  { value: 'PURPLE', label: 'Purple', accentColor: HOUSE_PALETTE.PURPLE.color },
 ] as const;
 
 const DOSSIER_SPECIMEN_DECK: readonly StackedCardItem[] = [
@@ -123,33 +84,6 @@ const DOSSIER_SPECIMEN_DECK: readonly StackedCardItem[] = [
   },
 ];
 
-const NOTARY_TERMINAL_LINES: readonly TerminalLogLine[] = [
-  {
-    id: 'notary-1',
-    type: 'cmd',
-    text: 'cryptid notary inspect --network polygon-amoy',
-    timestamp: '01',
-  },
-  {
-    id: 'notary-2',
-    type: 'out',
-    text: 'Step 1/3  Querying PostgreSQL 16 credential record (faculty sign-off)...',
-    meta: 'OFF-CHAIN',
-  },
-  {
-    id: 'notary-3',
-    type: 'info',
-    text: 'Step 2/3  Computing deterministic SHA-256 digest (stripping Name, Email, Roll)...',
-    meta: '0 PII',
-  },
-  {
-    id: 'notary-4',
-    type: 'ok',
-    text: 'Step 3/3  Polygon Amoy contract state ready for independent recruiter check.',
-    meta: 'VERIFIABLE',
-  },
-];
-
 function getAvatarUrl(id: string, name: string, avatar: string | null): string {
   if (avatar && (avatar.startsWith('data:image') || avatar.startsWith('http'))) {
     return avatar;
@@ -164,8 +98,12 @@ export function HeroLeaderboardMockup() {
   const [activeTab, setActiveTab] = useState<HouseTab>('overall');
   const [credentialUuid, setCredentialUuid] = useState('');
 
-  // 1. Real-time Leaderboard query (100% preserved)
-  const { data: leaderboardData, isLoading: isLeaderboardLoading } = useQuery({
+  // 1. Real-time Leaderboard query
+  const {
+    data: leaderboardData,
+    isLoading: isLeaderboardLoading,
+    isError: isLeaderboardError,
+  } = useQuery({
     queryKey: ['hero-leaderboard', activeTab],
     queryFn: async () => {
       const endpoint =
@@ -175,16 +113,22 @@ export function HeroLeaderboardMockup() {
       const res = await api.get(endpoint);
       return res.data;
     },
+    retry: 1,
     staleTime: 30 * 1000,
   });
 
-  // 2. Real-time House Cup Standings query (100% preserved, fake fallback numbers removed)
-  const { data: hallOfFameData, isLoading: isHousesLoading } = useQuery({
+  // 2. Real-time House Cup Standings query
+  const {
+    data: hallOfFameData,
+    isLoading: isHousesLoading,
+    isError: isHousesError,
+  } = useQuery({
     queryKey: ['hero-hall-of-fame'],
     queryFn: async () => {
       const res = await api.get('/leaderboard/hall-of-fame');
       return res.data;
     },
+    retry: 1,
     staleTime: 60 * 1000,
   });
 
@@ -193,12 +137,16 @@ export function HeroLeaderboardMockup() {
       ? hallOfFameData.houseStandings
       : [];
 
-    const normalized = CANONICAL_HOUSES.map((house) => {
+    const normalized = HOUSE_LIST.map((house) => {
       const match = rawList.find(
-        (item) => item.name?.toLowerCase() === house.name.toLowerCase()
+        (item) =>
+          item.name?.toLowerCase() === house.shortName.toLowerCase() ||
+          item.name?.toLowerCase() === house.name.toLowerCase(),
       );
       return {
-        ...house,
+        key: house.upperKey,
+        name: house.shortName,
+        token: house.color,
         points: Math.max(0, Number(match?.points ?? 0)),
       };
     });
@@ -244,6 +192,9 @@ export function HeroLeaderboardMockup() {
         ? '/profile'
         : '/verify';
 
+  const activeHouseEntry =
+    activeTab === 'overall' ? null : HOUSE_PALETTE[activeTab];
+
   return (
     <div className="w-full overflow-hidden rounded-[28px] border border-border bg-card text-card-foreground shadow-[0_24px_60px_-18px_rgba(13,13,13,0.16)] dark:shadow-[0_28px_64px_-18px_rgba(0,0,0,0.65)] text-left font-sans">
       {/* Studio Chrome Header + 3-Mode Segmented Switcher */}
@@ -256,7 +207,10 @@ export function HeroLeaderboardMockup() {
               <span className="size-2.5 rounded-full bg-foreground/15" aria-hidden="true" />
             </div>
             <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 font-mono text-[11px] font-medium text-muted-foreground">
-              <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span
+                className="size-1.5 shrink-0 rounded-full bg-[var(--house-green)]"
+                aria-hidden="true"
+              />
               <span className="truncate">cryptid.sece.ac.in{activeUrlPath}</span>
             </span>
           </div>
@@ -287,12 +241,13 @@ export function HeroLeaderboardMockup() {
                 <span className="inline-flex size-7 items-center justify-center rounded-full bg-[#FF5400]/12 text-[#FF5400]">
                   <TrophyIcon size={15} />
                 </span>
-                <span className="font-display-condensed text-lg font-extrabold tracking-tight text-foreground">
-                  Inter-House Cup Standings
+                <span className="font-display-condensed text-lg font-bold tracking-tight text-foreground">
+                  Inter-house cup <span className="italic text-[#FF5400]">standings</span>
                 </span>
-                {isHousesLoading ? (
-                  <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                    Syncing standings...
+                {isHousesLoading && !isHousesError ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                    <CryptidStrobeSpinner size={12} className="text-[#FF5400]" aria-hidden />
+                    <span>Syncing standings…</span>
                   </span>
                 ) : houseStandings.leader ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-semibold text-foreground tabular-nums">
@@ -364,15 +319,15 @@ export function HeroLeaderboardMockup() {
           {/* Sub-Filter Bar */}
           <div className="flex flex-col gap-3 border-b border-border bg-card px-4 py-3.5 sm:px-6 md:flex-row md:items-center md:justify-between">
             <div>
-              <h3 className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
-                {activeTab === 'overall'
-                  ? 'Department Overall Standings'
-                  : HOUSE_CONFIG[activeTab].label}
+              <h3 className="font-display-condensed text-2xl font-bold tracking-tight text-foreground">
+                {activeHouseEntry
+                  ? `${activeHouseEntry.name} • ${activeHouseEntry.mascot}`
+                  : 'Department overall standings'}
               </h3>
               <p className="text-xs text-muted-foreground">
-                {activeTab === 'overall'
-                  ? 'Live seasonal ranking across all four specialization houses'
-                  : HOUSE_CONFIG[activeTab].specialty}
+                {activeHouseEntry
+                  ? `${activeHouseEntry.subtitle} • ${activeHouseEntry.domain}`
+                  : 'Live seasonal ranking across all four specialization houses'}
               </p>
             </div>
 
@@ -387,24 +342,22 @@ export function HeroLeaderboardMockup() {
 
           {/* Leaderboard Body */}
           <div className="bg-background/55 p-4 sm:p-6">
-            {isLeaderboardLoading ? (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                {[1, 2, 3].map((slot) => (
-                  <div
-                    key={slot}
-                    className="flex h-52 flex-col items-center justify-center rounded-2xl border border-border bg-card p-5"
-                  >
-                    <div className="mb-3 size-14 animate-pulse rounded-full bg-secondary" />
-                    <div className="mb-2 h-3.5 w-28 animate-pulse rounded-full bg-secondary" />
-                    <div className="h-3 w-16 animate-pulse rounded-full bg-secondary/70" />
-                  </div>
-                ))}
+            {isLeaderboardLoading && !isLeaderboardError ? (
+              <div className="flex min-h-[220px] items-center justify-center rounded-2xl border border-border bg-card p-8">
+                <CryptidCipherLoader
+                  size="sm"
+                  label="Seasonal Ledger"
+                  phrases={[
+                    'Syncing live house standings…',
+                    'Verifying student rankings…',
+                  ]}
+                />
               </div>
             ) : top3.length > 0 ? (
               <>
                 <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-3">
                   {top3.map((student, idx) => {
-                    const houseMeta = HOUSE_CONFIG[student.house] ?? HOUSE_CONFIG.RED;
+                    const houseMeta = resolveHousePalette(student.house);
                     const isFirst = idx === 0;
                     const rankDelta = (student.previousRank || student.rank) - student.rank;
 
@@ -432,7 +385,12 @@ export function HeroLeaderboardMockup() {
                           </span>
 
                           <span
-                            className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${houseMeta.badgeClass}`}
+                            style={{
+                              borderColor: houseMeta.border,
+                              backgroundColor: houseMeta.surface,
+                              color: houseMeta.color,
+                            }}
+                            className="rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase"
                           >
                             {houseMeta.shortName} House
                           </span>
@@ -450,11 +408,11 @@ export function HeroLeaderboardMockup() {
                             </p>
                             <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
                               {rankDelta > 0 ? (
-                                <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                                <span className="inline-flex items-center gap-1 text-[var(--house-green)]">
                                   <TrendingUp className="size-3" /> +{rankDelta} this term
                                 </span>
                               ) : rankDelta < 0 ? (
-                                <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400">
+                                <span className="inline-flex items-center gap-1 text-[var(--house-red)]">
                                   <TrendingDown className="size-3" /> {rankDelta} this term
                                 </span>
                               ) : (
@@ -483,7 +441,7 @@ export function HeroLeaderboardMockup() {
                 {runnersUp.length > 0 && (
                   <div className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
                     {runnersUp.map((entry) => {
-                      const houseMeta = HOUSE_CONFIG[entry.house] ?? HOUSE_CONFIG.RED;
+                      const houseMeta = resolveHousePalette(entry.house);
                       const delta = (entry.previousRank || entry.rank) - entry.rank;
                       return (
                         <Link
@@ -504,7 +462,12 @@ export function HeroLeaderboardMockup() {
                               {entry.name}
                             </span>
                             <span
-                              className={`hidden sm:inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${houseMeta.badgeClass}`}
+                              style={{
+                                borderColor: houseMeta.border,
+                                backgroundColor: houseMeta.surface,
+                                color: houseMeta.color,
+                              }}
+                              className="hidden sm:inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase"
                             >
                               {houseMeta.shortName}
                             </span>
@@ -516,9 +479,9 @@ export function HeroLeaderboardMockup() {
                             </span>
                             <span className="w-6 text-right">
                               {delta > 0 ? (
-                                <span className="text-emerald-600 dark:text-emerald-400">+{delta}</span>
+                                <span className="text-[var(--house-green)]">+{delta}</span>
                               ) : delta < 0 ? (
-                                <span className="text-rose-600 dark:text-rose-400">{delta}</span>
+                                <span className="text-[var(--house-red)]">{delta}</span>
                               ) : (
                                 <span className="text-muted-foreground">—</span>
                               )}
@@ -536,9 +499,9 @@ export function HeroLeaderboardMockup() {
                   <Award01Icon size={22} />
                 </span>
                 <p className="font-sans text-base font-semibold text-foreground">
-                  {activeTab === 'overall'
-                    ? 'Term standings are ready for the first verified submissions'
-                    : `No students ranked in ${HOUSE_CONFIG[activeTab].shortName} House yet`}
+                  {activeHouseEntry
+                    ? `No students ranked in ${activeHouseEntry.name} yet`
+                    : 'Term standings are ready for the first verified submissions'}
                 </p>
                 <p className="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
                   Points populate automatically from linked GitHub, HackTheBox, and Codeforces accounts or faculty-approved CTF and certification proofs.
@@ -585,7 +548,7 @@ export function HeroLeaderboardMockup() {
                       description:
                         'Public proof-of-work record compiling synced platform activity, seasonal house contributions, and anchored certificates.',
                       meta: `${entries[0].points.toLocaleString()} PTS`,
-                      accentColor: HOUSE_CONFIG[entries[0].house]?.hex ?? '#FF5400',
+                      accentColor: resolveHousePalette(entries[0].house).color,
                       tags: ['Synced Handles', 'Term Ledger', 'SHA-256 Proof'],
                       avatarText: entries[0].name.slice(0, 2).toUpperCase(),
                     }
@@ -600,8 +563,9 @@ export function HeroLeaderboardMockup() {
               <span className="font-mono text-xs font-semibold uppercase tracking-widest text-[#FF5400]">
                 Proof-of-Work Dossier Structure
               </span>
-              <h3 className="mt-1 font-display-condensed text-3xl sm:text-4xl font-extrabold text-foreground">
-                One verifiable page per student. Zero resume guesswork.
+              <h3 className="mt-1 font-display-condensed text-3xl sm:text-4xl font-bold text-foreground">
+                One verifiable page per student.{' '}
+                <span className="italic text-[#FF5400]">Zero</span> resume guesswork.
               </h3>
               <p className="mt-2 max-w-[58ch] text-sm leading-relaxed text-muted-foreground">
                 Instead of static PDFs, every student profile separates seasonal house points from permanent technical achievements so recruiters and faculty see real output.
@@ -660,18 +624,9 @@ export function HeroLeaderboardMockup() {
 
       {/* MODE 3: IMMUTABLE NOTARY CHECK */}
       {previewMode === 'notary' && (
-        <div className="grid grid-cols-1 items-center gap-6 bg-background/55 p-6 sm:p-8 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-6 bg-background/55 p-6 sm:p-8 lg:grid-cols-12">
           <div className="lg:col-span-7">
-            <TerminalLogCard
-              title="cryptid-notary — polygon-amoy"
-              lines={NOTARY_TERMINAL_LINES}
-              status="POLYGON AMOY RPC • ZERO PII ON-CHAIN"
-              footerSlot={
-                <span className="font-mono text-[10px] text-[#A39B94] tabular-nums">
-                  SHA-256 Deterministic Digest
-                </span>
-              }
-            />
+            <IsometricNotaryPipeline compact defaultSimulatorOpen={false} />
           </div>
 
           <div className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6 lg:col-span-5">
@@ -680,8 +635,9 @@ export function HeroLeaderboardMockup() {
               <span>Recruiter Credential Check</span>
             </div>
 
-            <h3 className="font-display-condensed text-2xl sm:text-3xl font-extrabold text-foreground">
-              Verify an achievement UUID independently.
+            <h3 className="font-display-condensed text-2xl sm:text-3xl font-bold text-foreground">
+              Verify an achievement UUID{' '}
+              <span className="italic text-[#FF5400]">independently</span>.
             </h3>
 
             <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
@@ -714,7 +670,7 @@ export function HeroLeaderboardMockup() {
                   to="/verify"
                   className="px-2 font-mono text-xs font-semibold text-muted-foreground underline-offset-4 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:text-foreground hover-fine:hover:underline"
                 >
-                  How zero-PII hashing works →
+                  Interactive tamper simulator →
                 </Link>
               </div>
             </form>

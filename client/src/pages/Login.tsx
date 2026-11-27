@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
+import { CryptidLogo } from "@/components/CryptidLogo";
 import {
+  CryptidStrobeSpinner,
   GraphPaperBackground,
   Two26StickerPill,
 } from "@/components/opensourceui";
@@ -81,18 +83,10 @@ export function Login() {
 
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-3.5 py-1.5 shadow-2xs transition-[border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50"
+            aria-label="Cryptid Home"
+            className="inline-flex items-center rounded-full border border-border bg-card px-3.5 py-1.5 shadow-2xs transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-[1px] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.98] motion-reduce:transition-none"
           >
-            <span
-              aria-hidden
-              className="size-2.5 rounded-full bg-[#FF5400]"
-            />
-            <span className="font-display-condensed text-xl font-extrabold tracking-tight text-[#FF5400]">
-              CRYPTID
-            </span>
-            <span className="hidden font-mono text-[10px] font-semibold tracking-widest text-muted-foreground uppercase sm:inline">
-              SECE CYBER
-            </span>
+            <CryptidLogo size="sm" multicolor />
           </Link>
         </header>
 
@@ -110,9 +104,11 @@ export function Login() {
                   Department Dossier Access
                 </Two26StickerPill>
 
-                <h2 className="font-display-condensed text-4xl lg:text-5xl font-extrabold tracking-tight text-foreground">
-                  EFFORT IS VISIBLE.
-                  <span className="block text-[#FF5400]">SKILL IS VERIFIED.</span>
+                <h2 className="font-display-condensed text-4xl lg:text-5xl font-bold tracking-tight text-foreground">
+                  Effort is visible.
+                  <span className="mt-0.5 block">
+                    <span className="italic text-[#FF5400]">Skill</span> is verified.
+                  </span>
                 </h2>
 
                 <p className="text-sm leading-relaxed text-muted-foreground text-pretty">
@@ -161,8 +157,8 @@ export function Login() {
                   <div className="inline-flex size-10 items-center justify-center rounded-2xl border border-border bg-secondary text-[#FF5400]">
                     <LockKeyholeIcon size={20} />
                   </div>
-                  <h1 className="font-display-condensed text-4xl font-extrabold tracking-tight text-foreground">
-                    SIGN IN TO CRYPTID
+                  <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
+                    Sign in to <span className="italic text-[#FF5400]">Cryptid</span>.
                   </h1>
                   <p className="text-sm text-muted-foreground">
                     Enter your roll number or college email to open your dossier.
@@ -173,7 +169,7 @@ export function Login() {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="identifier"
-                      className="block text-xs font-bold tracking-wide text-foreground uppercase"
+                      className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
                     >
                       Roll number or college email
                     </label>
@@ -186,7 +182,7 @@ export function Login() {
                       placeholder="24SY052 or student@sece.ac.in"
                       className={`w-full rounded-2xl border bg-background px-4 py-3 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
                         error
-                          ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
+                          ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
                           : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
                       }`}
                     />
@@ -196,7 +192,7 @@ export function Login() {
                     <div className="flex items-center justify-between">
                       <label
                         htmlFor="password"
-                        className="block text-xs font-bold tracking-wide text-foreground uppercase"
+                        className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
                       >
                         Password
                       </label>
@@ -218,7 +214,7 @@ export function Login() {
                         placeholder="••••••••"
                         className={`w-full rounded-2xl border bg-background py-3 pr-11 pl-4 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
                           error
-                            ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
+                            ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
                             : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
                         }`}
                       />
@@ -242,12 +238,16 @@ export function Login() {
                   {error ? (
                     <div
                       role="alert"
-                      className="flex items-start gap-2.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-3 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                      style={{
+                        borderColor:
+                          "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                        backgroundColor:
+                          "color-mix(in srgb, var(--house-red) 10%, var(--card))",
+                        color: "var(--house-red)",
+                      }}
+                      className="flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-xs font-semibold"
                     >
-                      <Alert02Icon
-                        size={16}
-                        className="mt-0.5 shrink-0 text-rose-500"
-                      />
+                      <Alert02Icon size={16} className="mt-0.5 shrink-0" />
                       <span>{error}</span>
                     </div>
                   ) : null}
@@ -255,11 +255,12 @@ export function Login() {
                   <button
                     type="submit"
                     disabled={isLoading}
+                    aria-busy={isLoading || undefined}
                     className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
                   >
                     {isLoading ? (
                       <>
-                        <Loader2 className="size-4 animate-spin" aria-hidden />
+                        <CryptidStrobeSpinner size={15} aria-hidden />
                         <span>Authenticating…</span>
                       </>
                     ) : (

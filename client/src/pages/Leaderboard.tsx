@@ -6,6 +6,14 @@ import type { House } from "../components/ThemeProvider";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../lib/api";
 import {
+  HOUSE_IDS,
+  HOUSE_PALETTE,
+  normalizeHouseId,
+  type HouseId,
+  type HousePaletteEntry,
+} from "@/lib/houses";
+import {
+  CryptidCipherLoader,
   SegmentedToggleButton,
   SpotlightBar,
   Two26ActionPill,
@@ -36,110 +44,17 @@ interface HallOfFameHouseStanding {
   points?: number;
 }
 
-type CanonicalHouse = "red" | "blue" | "green" | "purple";
-
-interface HouseMeta {
-  key: CanonicalHouse;
-  shortName: string;
-  name: string;
-  mascot: string;
-  subtitle: string;
-  motto: string;
-  philosophy: string;
-  cssVar: string;
-  cardSurfaceClass: string;
-  badgeClass: string;
-  dotClass: string;
-  barClass: string;
-}
-
-const HOUSE_META: Record<CanonicalHouse, HouseMeta> = {
-  red: {
-    key: "red",
-    shortName: "Red",
-    name: "Red House",
-    mascot: "Lion",
-    subtitle: "The Offensive Force",
-    motto: "Find. Break. Improve.",
-    philosophy:
-      "Adversary simulation, red teaming, exploit development, and vulnerability research.",
-    cssVar: "var(--house-red)",
-    cardSurfaceClass:
-      "border-[color-mix(in_srgb,var(--house-red)_26%,var(--border))] bg-[color-mix(in_srgb,var(--house-red)_7%,var(--card))]",
-    badgeClass:
-      "border-[color-mix(in_srgb,var(--house-red)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-red)_11%,transparent)] text-[var(--house-red)]",
-    dotClass: "bg-[var(--house-red)]",
-    barClass: "bg-[var(--house-red)]",
-  },
-  blue: {
-    key: "blue",
-    shortName: "Blue",
-    name: "Blue House",
-    mascot: "Wolf",
-    subtitle: "The Defensive Shield",
-    motto: "Detect. Defend. Stay Ahead.",
-    philosophy:
-      "Resilient defense, SOC monitoring, incident response, digital forensics, and threat hunting.",
-    cssVar: "var(--house-blue)",
-    cardSurfaceClass:
-      "border-[color-mix(in_srgb,var(--house-blue)_26%,var(--border))] bg-[color-mix(in_srgb,var(--house-blue)_7%,var(--card))]",
-    badgeClass:
-      "border-[color-mix(in_srgb,var(--house-blue)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-blue)_11%,transparent)] text-[var(--house-blue)]",
-    dotClass: "bg-[var(--house-blue)]",
-    barClass: "bg-[var(--house-blue)]",
-  },
-  green: {
-    key: "green",
-    shortName: "Green",
-    name: "Green House",
-    mascot: "Phoenix",
-    subtitle: "The Innovation Engine",
-    motto: "Build. Research. Create.",
-    philosophy:
-      "DevSecOps, AppSec, cryptography, AI security, open-source tooling, and security engineering.",
-    cssVar: "var(--house-green)",
-    cardSurfaceClass:
-      "border-[color-mix(in_srgb,var(--house-green)_26%,var(--border))] bg-[color-mix(in_srgb,var(--house-green)_7%,var(--card))]",
-    badgeClass:
-      "border-[color-mix(in_srgb,var(--house-green)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-green)_11%,transparent)] text-[var(--house-green)]",
-    dotClass: "bg-[var(--house-green)]",
-    barClass: "bg-[var(--house-green)]",
-  },
-  purple: {
-    key: "purple",
-    shortName: "Purple",
-    name: "Purple House",
-    mascot: "Panther",
-    subtitle: "The Strategic Mind",
-    motto: "Analyse. Solve. Lead.",
-    philosophy:
-      "Cyber intelligence (OSINT), threat modeling, GRC & cybersecurity policy, and strategic leadership.",
-    cssVar: "var(--house-purple)",
-    cardSurfaceClass:
-      "border-[color-mix(in_srgb,var(--house-purple)_26%,var(--border))] bg-[color-mix(in_srgb,var(--house-purple)_7%,var(--card))]",
-    badgeClass:
-      "border-[color-mix(in_srgb,var(--house-purple)_28%,transparent)] bg-[color-mix(in_srgb,var(--house-purple)_11%,transparent)] text-[var(--house-purple)]",
-    dotClass: "bg-[var(--house-purple)]",
-    barClass: "bg-[var(--house-purple)]",
-  },
-};
-
-const CANONICAL_HOUSES: readonly CanonicalHouse[] = [
-  "red",
-  "blue",
-  "green",
-  "purple",
-];
-
 const SEGMENT_OPTIONS: readonly SegmentedOptionItem[] = [
   { value: "overall", label: "Overall", accentColor: "#FF5400" },
-  { value: "red", label: "Red", accentColor: "var(--house-red)" },
-  { value: "blue", label: "Blue", accentColor: "var(--house-blue)" },
-  { value: "green", label: "Green", accentColor: "var(--house-green)" },
-  { value: "purple", label: "Purple", accentColor: "var(--house-purple)" },
+  { value: "red", label: "Red", accentColor: HOUSE_PALETTE.red.color },
+  { value: "blue", label: "Blue", accentColor: HOUSE_PALETTE.blue.color },
+  { value: "green", label: "Green", accentColor: HOUSE_PALETTE.green.color },
+  { value: "purple", label: "Purple", accentColor: HOUSE_PALETTE.purple.color },
 ];
 
-function normalizeHouse(raw: string | null | undefined): CanonicalHouse | null {
+function matchHouseId(raw: string | null | undefined): HouseId | null {
+  const direct = normalizeHouseId(raw);
+  if (direct) return direct;
   if (!raw) return null;
   const lower = raw.trim().toLowerCase();
   if (lower.includes("red")) return "red";
@@ -147,6 +62,11 @@ function normalizeHouse(raw: string | null | undefined): CanonicalHouse | null {
   if (lower.includes("green")) return "green";
   if (lower.includes("purple")) return "purple";
   return null;
+}
+
+function getHouseEntry(raw: string | null | undefined): HousePaletteEntry | null {
+  const id = matchHouseId(raw);
+  return id ? HOUSE_PALETTE[id] : null;
 }
 
 const getAvatar = (fallbackSeed: string, avatarSeed?: string | null) => {
@@ -158,14 +78,28 @@ const getAvatar = (fallbackSeed: string, avatarSeed?: string | null) => {
 function RankDeltaBadge({ diff }: Readonly<{ diff: number }>) {
   if (diff > 0) {
     return (
-      <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
+      <span
+        style={{
+          borderColor: "color-mix(in srgb, var(--house-green) 28%, transparent)",
+          backgroundColor: "color-mix(in srgb, var(--house-green) 11%, transparent)",
+          color: "var(--house-green)",
+        }}
+        className="inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
+      >
         <ArrowUpRight size={12} strokeWidth={2.4} aria-hidden />+{diff}
       </span>
     );
   }
   if (diff < 0) {
     return (
-      <span className="inline-flex items-center gap-0.5 rounded-full border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 font-mono text-xs font-semibold text-rose-600 tabular-nums dark:text-rose-400">
+      <span
+        style={{
+          borderColor: "color-mix(in srgb, var(--house-red) 28%, transparent)",
+          backgroundColor: "color-mix(in srgb, var(--house-red) 11%, transparent)",
+          color: "var(--house-red)",
+        }}
+        className="inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
+      >
         <ArrowDownRight size={12} strokeWidth={2.4} aria-hidden />
         {diff}
       </span>
@@ -199,16 +133,21 @@ function PodiumCard({
   }
 
   const isFirst = position === 1;
-  const houseKey = normalizeHouse(entry.house);
-  const meta = houseKey ? HOUSE_META[houseKey] : null;
+  const meta = getHouseEntry(entry.house);
   const rankDiff = entry.previousRank - entry.rank;
   const relativePct = Math.round((entry.points / Math.max(maxPoints, 1)) * 100);
 
   return (
     <article
-      className={`group relative flex w-full flex-col justify-between overflow-hidden rounded-3xl border p-6 transition-[transform,border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-1 motion-reduce:transition-none ${
-        meta ? meta.cardSurfaceClass : "border-border bg-card"
-      } ${
+      style={
+        meta
+          ? {
+              borderColor: `color-mix(in srgb, ${meta.color} 26%, var(--border))`,
+              backgroundColor: `color-mix(in srgb, ${meta.color} 7%, var(--card))`,
+            }
+          : undefined
+      }
+      className={`group relative flex w-full flex-col justify-between overflow-hidden rounded-3xl border border-border bg-card p-6 transition-[transform,border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-1 motion-reduce:transition-none ${
         isFirst
           ? "min-h-[360px] shadow-[0_16px_38px_-14px_rgba(13,13,13,0.16)] md:-translate-y-2"
           : "min-h-[330px] shadow-[0_8px_24px_-12px_rgba(13,13,13,0.10)]"
@@ -217,7 +156,7 @@ function PodiumCard({
       {/* Condensed Rank Watermark */}
       <span
         aria-hidden
-        className="font-display-condensed pointer-events-none absolute top-4 right-5 text-7xl font-extrabold text-foreground/[0.06] tabular-nums select-none dark:text-foreground/[0.08]"
+        className="font-display-condensed pointer-events-none absolute top-4 right-5 text-7xl font-bold text-foreground/[0.06] tabular-nums select-none dark:text-foreground/[0.08]"
       >
         0{position}
       </span>
@@ -263,16 +202,22 @@ function PodiumCard({
         </h3>
 
         <span
-          className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider uppercase ${
+          style={
             meta
-              ? meta.badgeClass
-              : "border-border bg-secondary text-muted-foreground"
-          }`}
+              ? {
+                  borderColor: meta.border,
+                  backgroundColor: meta.surface,
+                  color: meta.color,
+                }
+              : undefined
+          }
+          className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
         >
           {meta ? (
             <span
               aria-hidden
-              className={`size-1.5 rounded-full ${meta.dotClass}`}
+              style={{ backgroundColor: meta.color }}
+              className="size-1.5 rounded-full"
             />
           ) : null}
           {meta ? `${meta.shortName} · ${meta.mascot}` : String(entry.house)}
@@ -318,7 +263,7 @@ export function Leaderboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const perPage = 50;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["leaderboard", activeTab],
     queryFn: async () => {
       const endpoint =
@@ -328,6 +273,7 @@ export function Leaderboard() {
       const res = await api.get(endpoint);
       return res.data;
     },
+    retry: 1,
   });
 
   const { data: hallOfFameData } = useQuery({
@@ -336,6 +282,7 @@ export function Leaderboard() {
       const res = await api.get("/leaderboard/hall-of-fame");
       return res.data;
     },
+    retry: 1,
     staleTime: 60 * 1000,
   });
 
@@ -351,9 +298,8 @@ export function Leaderboard() {
   }, [rawEntries, searchQuery]);
 
   // Aggregate accurate 4-House Cup Standings from /leaderboard/hall-of-fame
-  // (falling back to overall entries sum if hall-of-fame is still loading)
   const houseCup = useMemo(() => {
-    const totals: Record<CanonicalHouse, number> = {
+    const totals: Record<HouseId, number> = {
       red: 0,
       blue: 0,
       green: 0,
@@ -365,22 +311,22 @@ export function Leaderboard() {
 
     if (Array.isArray(rawStandings) && rawStandings.length > 0) {
       for (const item of rawStandings) {
-        const key = normalizeHouse(item.name ?? item.house);
+        const key = matchHouseId(item.name ?? item.house);
         if (key) {
           totals[key] = Number(item.points) || 0;
         }
       }
     } else if (activeTab === "overall" && rawEntries.length > 0) {
       for (const entry of rawEntries) {
-        const key = normalizeHouse(entry.house);
+        const key = matchHouseId(entry.house);
         if (key) {
           totals[key] += entry.points || 0;
         }
       }
     }
 
-    const sorted = CANONICAL_HOUSES.map((key) => ({
-      ...HOUSE_META[key],
+    const sorted = HOUSE_IDS.map((key) => ({
+      ...HOUSE_PALETTE[key],
       points: totals[key],
     })).sort((a, b) => b.points - a.points);
 
@@ -454,13 +400,15 @@ export function Leaderboard() {
 
   const activeHouseMeta =
     activeTab !== "overall" && activeTab !== "none"
-      ? HOUSE_META[activeTab]
+      ? getHouseEntry(activeTab)
       : null;
 
   const totalVisiblePoints = useMemo(
     () => allEntries.reduce((sum, e) => sum + e.points, 0),
     [allEntries],
   );
+
+  const showLoading = isLoading && !isError;
 
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 md:py-10 font-sans space-y-8">
@@ -474,8 +422,8 @@ export function Leaderboard() {
           >
             Seasonal Ledger • Resets Each Term
           </Two26StickerPill>
-          <h1 className="font-display-condensed text-5xl font-extrabold tracking-tight text-foreground sm:text-6xl md:text-7xl">
-            INTER-HOUSE STANDINGS
+          <h1 className="font-display-condensed text-5xl font-bold tracking-tight text-foreground sm:text-6xl md:text-7xl">
+            Inter-house <span className="italic text-[#FF5400]">standings</span>.
           </h1>
           <p className="max-w-[60ch] text-sm sm:text-base leading-relaxed text-muted-foreground text-pretty">
             Every point is backed by synced commits, competitive ratings, CTF
@@ -537,10 +485,13 @@ export function Leaderboard() {
                 : 25;
             return (
               <div
-                key={house.key}
-                style={{ width: `${share}%` }}
-                className={`h-full rounded-full ${house.barClass} transition-[width,opacity] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${
-                  activeTab === "overall" || activeTab === house.key
+                key={house.id}
+                style={{
+                  width: `${share}%`,
+                  backgroundColor: house.color,
+                }}
+                className={`h-full rounded-full transition-[width,opacity] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${
+                  activeTab === "overall" || activeTab === house.id
                     ? "opacity-100"
                     : "opacity-35"
                 }`}
@@ -552,7 +503,7 @@ export function Leaderboard() {
         {/* 4 House Cards with Exact Deficit from #1 */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {houseCup.sorted.map((house, idx) => {
-            const isSelected = activeTab === house.key;
+            const isSelected = activeTab === house.id;
             const deficit = houseCup.leaderPoints - house.points;
             const leadOverSecond =
               idx === 0 && houseCup.runnerUp
@@ -561,14 +512,22 @@ export function Leaderboard() {
 
             return (
               <button
-                key={house.key}
+                key={house.id}
                 type="button"
                 onClick={() =>
-                  handleTabChange(isSelected ? "overall" : house.key)
+                  handleTabChange(isSelected ? "overall" : house.id)
+                }
+                style={
+                  isSelected
+                    ? {
+                        borderColor: `color-mix(in srgb, ${house.color} 28%, var(--border))`,
+                        backgroundColor: `color-mix(in srgb, ${house.color} 8%, var(--card))`,
+                      }
+                    : undefined
                 }
                 className={`group flex cursor-pointer flex-col justify-between rounded-2xl border p-3.5 text-left transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.98] motion-reduce:transition-none ${
                   isSelected
-                    ? house.cardSurfaceClass
+                    ? ""
                     : "border-border bg-background/60 hover-fine:hover:border-foreground/25 hover-fine:hover:bg-secondary/50"
                 }`}
               >
@@ -576,7 +535,8 @@ export function Leaderboard() {
                   <span className="inline-flex items-center gap-2 text-xs font-bold text-foreground">
                     <span
                       aria-hidden
-                      className={`size-2.5 rounded-full ${house.dotClass}`}
+                      style={{ backgroundColor: house.color }}
+                      className="size-2.5 rounded-full"
                     />
                     {house.name}
                   </span>
@@ -602,7 +562,7 @@ export function Leaderboard() {
                   <span
                     className={`font-mono text-[11px] font-medium tabular-nums ${
                       idx === 0
-                        ? "text-emerald-600 dark:text-emerald-400"
+                        ? "text-[var(--house-green)]"
                         : "text-muted-foreground"
                     }`}
                   >
@@ -624,20 +584,29 @@ export function Leaderboard() {
       {/* Active House Track Banner */}
       {activeHouseMeta ? (
         <section
-          className={`flex flex-col items-start justify-between gap-4 rounded-3xl border p-5 sm:p-6 md:flex-row md:items-center ${activeHouseMeta.cardSurfaceClass}`}
+          style={{
+            borderColor: `color-mix(in srgb, ${activeHouseMeta.color} 26%, var(--border))`,
+            backgroundColor: `color-mix(in srgb, ${activeHouseMeta.color} 7%, var(--card))`,
+          }}
+          className="flex flex-col items-start justify-between gap-4 rounded-3xl border p-5 sm:p-6 md:flex-row md:items-center"
         >
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase ${activeHouseMeta.badgeClass}`}
+                style={{
+                  borderColor: activeHouseMeta.border,
+                  backgroundColor: activeHouseMeta.surface,
+                  color: activeHouseMeta.color,
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase"
               >
                 Mascot: {activeHouseMeta.mascot}
               </span>
               <span className="font-mono text-xs font-medium text-muted-foreground">
-                {activeHouseMeta.subtitle}
+                {activeHouseMeta.subtitle} • {activeHouseMeta.pigmentName}
               </span>
             </div>
-            <h2 className="font-display-condensed text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+            <h2 className="font-display-condensed text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
               &ldquo;{activeHouseMeta.motto}&rdquo;
             </h2>
             <p className="max-w-[62ch] text-xs sm:text-sm leading-relaxed text-muted-foreground">
@@ -677,7 +646,7 @@ export function Leaderboard() {
                   <RankDeltaBadge diff={currentUserStanding.rankMovement} />
                 </div>
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="font-display-condensed text-3xl font-extrabold text-foreground tabular-nums">
+                  <span className="font-display-condensed text-3xl font-bold text-foreground tabular-nums">
                     Rank #{currentUserStanding.myEntry.rank}
                   </span>
                   <span className="font-mono text-sm font-semibold text-foreground tabular-nums">
@@ -698,7 +667,7 @@ export function Leaderboard() {
                         ({currentUserStanding.aboveEntry.name})
                       </>
                     ) : (
-                      <strong className="font-semibold text-emerald-600 dark:text-emerald-400">
+                      <strong className="font-semibold text-[var(--house-green)]">
                         You hold the #1 spot in this view
                       </strong>
                     )}
@@ -732,7 +701,7 @@ export function Leaderboard() {
       ) : null}
 
       {/* Top 3 Podium */}
-      {!searchQuery.trim() && !isLoading && allEntries.length > 0 ? (
+      {!searchQuery.trim() && !showLoading && allEntries.length > 0 ? (
         <section
           aria-label="Top three operatives"
           className="grid grid-cols-1 items-end gap-5 pt-2 md:grid-cols-3"
@@ -831,19 +800,16 @@ export function Leaderboard() {
 
       {/* Dense Studio Standings Table */}
       <section aria-label="Full standings table">
-        {isLoading ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-border bg-card py-20 text-muted-foreground"
-          >
-            <span className="inline-flex items-center gap-2.5 rounded-full border border-border bg-secondary px-4 py-1.5 font-mono text-xs font-medium uppercase">
-              <span
-                aria-hidden
-                className="size-2 animate-pulse rounded-full bg-[#FF5400]"
-              />
-              Loading live standings
-            </span>
+        {showLoading ? (
+          <div className="flex flex-col items-center justify-center rounded-3xl border border-border bg-card py-20">
+            <CryptidCipherLoader
+              size="md"
+              label="Seasonal Standings"
+              phrases={[
+                "Verifying seasonal house ledger…",
+                "Ranking department dossiers…",
+              ]}
+            />
           </div>
         ) : allEntries.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-border bg-card px-6 py-16 text-center">
@@ -883,15 +849,14 @@ export function Leaderboard() {
             <div className="divide-y divide-border">
               {paginatedData.map((entry) => {
                 const rankDiff = entry.previousRank - entry.rank;
-                const houseKey = normalizeHouse(entry.house);
-                const meta = houseKey ? HOUSE_META[houseKey] : null;
+                const meta = getHouseEntry(entry.house);
                 const isSelf = Boolean(user && user.id === entry.id);
 
                 return (
                   <div
                     key={entry.id}
                     onClick={() => navigate(`/profile/${entry.id}`)}
-                    className={`group grid cursor-pointer grid-cols-1 items-center gap-3 px-4 py-3.5 transition-colors duration-100 ease md:grid-cols-12 md:px-5 ${
+                    className={`group grid cursor-pointer grid-cols-1 items-center gap-3 px-4 py-3.5 transition-colors duration-150 ease-[var(--ease-out)] md:grid-cols-12 md:px-5 ${
                       isSelf
                         ? "bg-[#FF5400]/[0.06] hover-fine:hover:bg-[#FF5400]/[0.10]"
                         : "hover-fine:hover:bg-secondary/60"
@@ -931,11 +896,16 @@ export function Leaderboard() {
                           {/* Mobile inline house badge */}
                           <div className="mt-0.5 flex items-center gap-2 md:hidden">
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                              style={
                                 meta
-                                  ? meta.badgeClass
-                                  : "border-border bg-secondary text-muted-foreground"
-                              }`}
+                                  ? {
+                                      borderColor: meta.border,
+                                      backgroundColor: meta.surface,
+                                      color: meta.color,
+                                    }
+                                  : undefined
+                              }
+                              className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground uppercase"
                             >
                               {meta ? meta.shortName : String(entry.house)}
                             </span>
@@ -960,16 +930,22 @@ export function Leaderboard() {
                     {/* Desktop House */}
                     <div className="hidden md:col-span-2 md:flex">
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${
+                        style={
                           meta
-                            ? meta.badgeClass
-                            : "border-border bg-secondary text-muted-foreground"
-                        }`}
+                            ? {
+                                borderColor: meta.border,
+                                backgroundColor: meta.surface,
+                                color: meta.color,
+                              }
+                            : undefined
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground uppercase"
                       >
                         {meta ? (
                           <span
                             aria-hidden
-                            className={`size-1.5 rounded-full ${meta.dotClass}`}
+                            style={{ backgroundColor: meta.color }}
+                            className="size-1.5 rounded-full"
                           />
                         ) : null}
                         {meta ? meta.shortName : String(entry.house)}
@@ -1007,7 +983,7 @@ export function Leaderboard() {
       </section>
 
       {/* Pagination Controls */}
-      {!isLoading && totalPages > 1 ? (
+      {!showLoading && totalPages > 1 ? (
         <nav
           aria-label="Leaderboard pagination"
           className="flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3"

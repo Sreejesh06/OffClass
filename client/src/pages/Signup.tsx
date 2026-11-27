@@ -1,8 +1,10 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { api } from "../lib/api";
+import { CryptidLogo } from "@/components/CryptidLogo";
 import {
+  CryptidStrobeSpinner,
   GraphPaperBackground,
   Two26ActionPill,
   Two26StickerPill,
@@ -139,28 +141,38 @@ export function Signup() {
 
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-3.5 py-1.5 shadow-2xs transition-[border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50"
+            aria-label="Cryptid Home"
+            className="inline-flex items-center rounded-full border border-border bg-card px-3.5 py-1.5 shadow-2xs transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-[1px] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.98] motion-reduce:transition-none"
           >
-            <span aria-hidden className="size-2.5 rounded-full bg-[#FF5400]" />
-            <span className="font-display-condensed text-xl font-extrabold tracking-tight text-[#FF5400]">
-              CRYPTID
-            </span>
-            <span className="hidden font-mono text-[10px] font-semibold tracking-widest text-muted-foreground uppercase sm:inline">
-              SECE CYBER
-            </span>
+            <CryptidLogo size="sm" multicolor />
           </Link>
         </header>
 
         <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-4 sm:px-6 py-6 md:py-10">
           {isSuccess ? (
-            <div className="w-full max-w-lg rounded-3xl border border-emerald-500/35 bg-card p-8 sm:p-10 text-center shadow-[0_18px_44px_-16px_rgba(13,13,13,0.14)] space-y-5">
-              <div className="mx-auto inline-flex size-14 items-center justify-center rounded-2xl border border-emerald-500/35 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+            <div
+              style={{
+                borderColor:
+                  "color-mix(in srgb, var(--house-green) 35%, transparent)",
+              }}
+              className="w-full max-w-lg rounded-3xl border bg-card p-8 sm:p-10 text-center shadow-[0_18px_44px_-16px_rgba(13,13,13,0.14)] space-y-5"
+            >
+              <div
+                style={{
+                  borderColor:
+                    "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                  backgroundColor:
+                    "color-mix(in srgb, var(--house-green) 12%, transparent)",
+                  color: "var(--house-green)",
+                }}
+                className="mx-auto inline-flex size-14 items-center justify-center rounded-2xl border"
+              >
                 <IdVerifiedIcon size={28} />
               </div>
 
               <div className="space-y-2">
-                <h1 className="font-display-condensed text-4xl font-extrabold tracking-tight text-foreground">
-                  DOSSIER CREATED
+                <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
+                  Dossier <span className="italic text-[#FF5400]">created</span>.
                 </h1>
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   Check your{" "}
@@ -171,8 +183,13 @@ export function Signup() {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-border bg-secondary/60 px-4 py-3 font-mono text-xs text-muted-foreground">
-                Redirecting to sign in shortly…
+              <div className="inline-flex items-center gap-2 rounded-2xl border border-border bg-secondary/60 px-4 py-3 font-mono text-xs text-muted-foreground">
+                <CryptidStrobeSpinner
+                  size={13}
+                  className="text-[#FF5400]"
+                  aria-hidden
+                />
+                <span>Redirecting to sign in shortly…</span>
               </div>
 
               <div className="flex justify-center pt-1">
@@ -194,9 +211,11 @@ export function Signup() {
                     Verified @sece.ac.in Enrollment
                   </Two26StickerPill>
 
-                  <h2 className="font-display-condensed text-4xl lg:text-5xl font-extrabold tracking-tight text-foreground">
-                    CLAIM YOUR
-                    <span className="block text-[#FF5400]">PROOF OF WORK.</span>
+                  <h2 className="font-display-condensed text-4xl lg:text-5xl font-bold tracking-tight text-foreground">
+                    Claim your
+                    <span className="mt-0.5 block">
+                      <span className="italic text-[#FF5400]">proof</span> of work.
+                    </span>
                   </h2>
 
                   <p className="text-sm leading-relaxed text-muted-foreground text-pretty">
@@ -240,8 +259,9 @@ export function Signup() {
                     <div className="inline-flex size-10 items-center justify-center rounded-2xl border border-border bg-secondary text-[#FF5400]">
                       <SecurityLockIcon size={20} />
                     </div>
-                    <h1 className="font-display-condensed text-4xl font-extrabold tracking-tight text-foreground">
-                      CREATE STUDENT ACCOUNT
+                    <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
+                      Create student{" "}
+                      <span className="italic text-[#FF5400]">account</span>.
                     </h1>
                     <p className="text-sm text-muted-foreground">
                       Register with your college email to receive your
@@ -253,7 +273,7 @@ export function Signup() {
                     <div className="space-y-1.5">
                       <label
                         htmlFor="name"
-                        className="block text-xs font-bold tracking-wide text-foreground uppercase"
+                        className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
                       >
                         Full name
                       </label>
@@ -271,7 +291,7 @@ export function Signup() {
                     <div className="space-y-1.5">
                       <label
                         htmlFor="email"
-                        className="block text-xs font-bold tracking-wide text-foreground uppercase"
+                        className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
                       >
                         College email (@sece.ac.in)
                       </label>
@@ -290,7 +310,7 @@ export function Signup() {
                       <div className="flex items-center justify-between">
                         <label
                           htmlFor="password"
-                          className="block text-xs font-bold tracking-wide text-foreground uppercase"
+                          className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
                         >
                           Password
                         </label>
@@ -334,7 +354,7 @@ export function Signup() {
                               className={`h-1 rounded-full transition-colors duration-150 ${
                                 idx < metCount
                                   ? metCount === 5
-                                    ? "bg-emerald-500"
+                                    ? "bg-[var(--house-green)]"
                                     : "bg-[#FF5400]"
                                   : "bg-border"
                               }`}
@@ -346,11 +366,18 @@ export function Signup() {
                           {passwordRules.map((rule) => (
                             <span
                               key={rule.id}
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-colors duration-150 ${
+                              style={
                                 rule.met
-                                  ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
-                                  : "border-border bg-background/70 text-muted-foreground"
-                              }`}
+                                  ? {
+                                      borderColor:
+                                        "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                                      backgroundColor:
+                                        "color-mix(in srgb, var(--house-green) 12%, transparent)",
+                                      color: "var(--house-green)",
+                                    }
+                                  : undefined
+                              }
+                              className="inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground tabular-nums transition-colors duration-150"
                             >
                               {rule.met ? (
                                 <CheckIcon size={11} />
@@ -370,7 +397,7 @@ export function Signup() {
                     <div className="space-y-1.5">
                       <label
                         htmlFor="confirmPassword"
-                        className="block text-xs font-bold tracking-wide text-foreground uppercase"
+                        className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
                       >
                         Confirm password
                       </label>
@@ -408,12 +435,16 @@ export function Signup() {
                     {error ? (
                       <div
                         role="alert"
-                        className="flex items-start gap-2.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-3 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                        style={{
+                          borderColor:
+                            "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                          backgroundColor:
+                            "color-mix(in srgb, var(--house-red) 10%, var(--card))",
+                          color: "var(--house-red)",
+                        }}
+                        className="flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-xs font-semibold"
                       >
-                        <Alert02Icon
-                          size={16}
-                          className="mt-0.5 shrink-0 text-rose-500"
-                        />
+                        <Alert02Icon size={16} className="mt-0.5 shrink-0" />
                         <span>{error}</span>
                       </div>
                     ) : null}
@@ -421,11 +452,12 @@ export function Signup() {
                     <button
                       type="submit"
                       disabled={isLoading}
+                      aria-busy={isLoading || undefined}
                       className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
                     >
                       {isLoading ? (
                         <>
-                          <Loader2 className="size-4 animate-spin" aria-hidden />
+                          <CryptidStrobeSpinner size={15} aria-hidden />
                           <span>Creating account…</span>
                         </>
                       ) : (

@@ -34,10 +34,11 @@ export const Houses: React.FC = () => {
                 </Two26StickerPill>
               </div>
 
-              <h1 className="font-display-condensed text-5xl sm:text-6xl md:text-7xl font-extrabold leading-[0.92] tracking-[-0.03em] text-foreground">
-                FOUR HOUSES.{' '}
+              <h1 className="font-display-condensed text-5xl sm:text-6xl md:text-7xl font-bold leading-[0.96] tracking-[-0.028em] text-foreground">
+                Four houses,{' '}
+                <span className="italic text-[#FF5400]">distinct</span>{' '}
                 <AnnotatedText variant="wavy" color="#FF5400">
-                  REAL SPECIALIZATIONS.
+                  craft.
                 </AnnotatedText>
               </h1>
 

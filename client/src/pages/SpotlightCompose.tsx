@@ -5,7 +5,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ImagePlus, Link2, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
-import { Two26ActionPill, Two26StickerPill } from '@/components/opensourceui';
+import { getHousePalette } from '@/lib/houses';
+import {
+  CryptidStrobeSpinner,
+  Two26ActionPill,
+  Two26StickerPill,
+} from '@/components/opensourceui';
 import {
   Award01Icon,
   LockKeyholeIcon,
@@ -45,13 +50,16 @@ export function SpotlightCompose() {
   const isAuthorized = user?.role === 'ADMIN' || user?.role === 'TEACHER';
 
   // Preserved GET /spotlights/students query
-  const { data: studentsData } = useQuery<TagStudentOption[]>({
+  const { data: studentsData, isLoading: isStudentsLoading } = useQuery<
+    TagStudentOption[]
+  >({
     queryKey: ['students-for-tagging'],
     queryFn: async () => {
       const res = await api.get('/spotlights/students');
       return res.data.students || [];
     },
     enabled: isAuthorized,
+    retry: 1,
   });
 
   // Preserved POST /spotlights mutation
@@ -121,8 +129,8 @@ export function SpotlightCompose() {
           <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#FF5400]">
             Faculty &amp; Admin Access Required
           </span>
-          <h1 className="mt-2 font-display-condensed text-4xl font-extrabold text-foreground">
-            PUBLISHING RESTRICTED
+          <h1 className="mt-2 font-display-condensed text-4xl font-bold text-foreground">
+            Publishing <span className="italic text-[#FF5400]">restricted</span>.
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             Only verified teachers and department administrators can publish official spotlight entries to the Hall of Fame.
@@ -170,8 +178,8 @@ export function SpotlightCompose() {
               Spotlight Editorial
             </Two26StickerPill>
           </div>
-          <h1 className="mt-3 font-display-condensed text-4xl sm:text-5xl font-extrabold text-foreground">
-            PUBLISH A DEPARTMENT VICTORY
+          <h1 className="mt-3 font-display-condensed text-4xl sm:text-5xl font-bold text-foreground">
+            Publish a department <span className="italic text-[#FF5400]">victory</span>.
           </h1>
           <p className="mt-2 max-w-[58ch] text-sm sm:text-base text-foreground/80">
             Record a major CTF placement, hackathon win, or research milestone on the public Hall of Fame and link participating student dossiers.
@@ -338,38 +346,61 @@ export function SpotlightCompose() {
 
               {studentSearch.trim().length > 0 && (
                 <div className="absolute right-0 left-0 top-full z-40 mt-1.5 max-h-60 overflow-y-auto rounded-2xl border border-border bg-card shadow-lg">
-                  {matchingStudents.length > 0 ? (
-                    matchingStudents.map((student) => (
-                      <button
-                        key={student.id}
-                        type="button"
-                        onClick={() => {
-                          setTaggedStudentIds((prev) => [...prev, student.id]);
-                          setStudentSearch('');
-                        }}
-                        className="flex w-full cursor-pointer items-center gap-3 border-b border-border/60 px-4 py-2.5 text-left transition-colors duration-150 ease-[var(--ease-out)] last:border-b-0 hover-fine:hover:bg-secondary/65"
-                      >
-                        {student.avatar ? (
-                          <img
-                            src={student.avatar}
-                            alt=""
-                            className="size-7 rounded-full object-cover"
-                          />
-                        ) : (
-                          <span className="inline-flex size-7 items-center justify-center rounded-full bg-secondary font-mono text-xs font-bold">
-                            {student.name.charAt(0)}
+                  {isStudentsLoading ? (
+                    <div className="flex items-center gap-2 px-4 py-3 font-mono text-xs text-muted-foreground">
+                      <CryptidStrobeSpinner
+                        size={13}
+                        className="text-[#FF5400]"
+                        aria-hidden
+                      />
+                      <span>Loading student roster…</span>
+                    </div>
+                  ) : matchingStudents.length > 0 ? (
+                    matchingStudents.map((student) => {
+                      const housePalette = getHousePalette(student.house);
+                      return (
+                        <button
+                          key={student.id}
+                          type="button"
+                          onClick={() => {
+                            setTaggedStudentIds((prev) => [...prev, student.id]);
+                            setStudentSearch('');
+                          }}
+                          className="flex w-full cursor-pointer items-center gap-3 border-b border-border/60 px-4 py-2.5 text-left transition-colors duration-150 ease-[var(--ease-out)] last:border-b-0 hover-fine:hover:bg-secondary/65"
+                        >
+                          {student.avatar ? (
+                            <img
+                              src={student.avatar}
+                              alt=""
+                              className="size-7 rounded-full object-cover"
+                            />
+                          ) : (
+                            <span className="inline-flex size-7 items-center justify-center rounded-full bg-secondary font-mono text-xs font-bold">
+                              {student.name.charAt(0)}
+                            </span>
+                          )}
+                          <span className="text-sm font-semibold text-foreground">
+                            {student.name}
                           </span>
-                        )}
-                        <span className="text-sm font-semibold text-foreground">
-                          {student.name}
-                        </span>
-                        {student.house && (
-                          <span className="ml-auto rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-muted-foreground">
-                            {student.house}
-                          </span>
-                        )}
-                      </button>
-                    ))
+                          {student.house && (
+                            <span
+                              style={
+                                housePalette
+                                  ? {
+                                      borderColor: housePalette.border,
+                                      backgroundColor: housePalette.surface,
+                                      color: housePalette.color,
+                                    }
+                                  : undefined
+                              }
+                              className="ml-auto rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-muted-foreground"
+                            >
+                              {housePalette ? housePalette.shortName : student.house}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
                   ) : (
                     <p className="px-4 py-3 font-mono text-xs text-muted-foreground">
                       No matching untagged students found.
@@ -511,13 +542,12 @@ export function SpotlightCompose() {
               type="button"
               variant="vermilion"
               size="lg"
-              disabled={
-                !title.trim() || !description.trim() || postMutation.isPending
-              }
+              loading={postMutation.isPending}
+              disabled={!title.trim() || !description.trim()}
               onClick={() => postMutation.mutate()}
             >
               {postMutation.isPending
-                ? 'Publishing highlight...'
+                ? 'Publishing highlight…'
                 : 'Publish to Spotlight'}
             </Two26ActionPill>
           </div>

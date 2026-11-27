@@ -152,16 +152,16 @@ export const ModernLanding: React.FC = () => {
                 </Two26StickerPill>
               </motion.div>
 
-              {/* Monumental Condensed Display Headline */}
+              {/* Monumental Crimson Pro Display Headline */}
               <motion.h1
                 {...staggerProps(1)}
-                className="font-display-condensed max-w-5xl text-[clamp(3.35rem,8.8vw,7.4rem)] font-extrabold tracking-[-0.03em] leading-[0.9] text-foreground"
+                className="font-display-condensed max-w-5xl text-[clamp(3.35rem,8.6vw,7.2rem)] font-bold tracking-[-0.028em] leading-[0.96] text-foreground"
               >
-                <span className="block">SKILL IS EARNED.</span>
+                <span className="block">Skill is earned.</span>
                 <span className="mt-1 block">
-                  <span className="text-[#FF5400]">EFFORT IS </span>
+                  <span className="italic text-[#FF5400]">Effort</span> is{' '}
                   <AnnotatedText variant="wavy" color="#FF5400">
-                    <span className="text-foreground">VISIBLE.</span>
+                    <span className="text-foreground">visible.</span>
                   </AnnotatedText>
                 </span>
               </motion.h1>
@@ -213,10 +213,10 @@ export const ModernLanding: React.FC = () => {
               WHY CRYPTID EXISTS
             </span>
 
-            <h2 className="mt-4 font-display-condensed text-4xl sm:text-5xl md:text-6xl font-extrabold leading-[0.95] tracking-[-0.03em] text-foreground">
-              ATTENDANCE SHEETS SAY NOTHING ABOUT WHO CAN{' '}
+            <h2 className="mt-4 font-display-condensed text-4xl sm:text-5xl md:text-6xl font-bold leading-[1.02] tracking-[-0.025em] text-foreground">
+              Attendance sheets say nothing about who can{' '}
               <AnnotatedText variant="underline" color="#FF5400">
-                ACTUALLY SECURE A SYSTEM.
+                <span className="italic text-[#FF5400]">actually</span> secure a system.
               </AnnotatedText>
             </h2>
 
@@ -261,8 +261,8 @@ export const ModernLanding: React.FC = () => {
               <span className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[#FF5400]">
                 FREQUENTLY ASKED QUESTIONS
               </span>
-              <h2 className="mt-2 font-display-condensed text-4xl sm:text-5xl md:text-6xl font-extrabold text-foreground">
-                THINGS YOU MIGHT ASK.
+              <h2 className="mt-2 font-display-condensed text-4xl sm:text-5xl md:text-6xl font-bold text-foreground">
+                Things you <span className="italic text-[#FF5400]">might</span> ask.
               </h2>
             </div>
 

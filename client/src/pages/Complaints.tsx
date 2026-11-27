@@ -8,7 +8,6 @@ import {
 import {
   Bug,
   GraduationCap,
-  Loader2,
   MessageSquare,
   Search,
   ShieldAlert,
@@ -17,8 +16,11 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { useAuth } from "../contexts/AuthContext";
+import { HOUSE_PALETTE } from "@/lib/houses";
 import {
   CopyButton,
+  CryptidStrobeSpinner,
   SegmentedToggleButton,
   TerminalLogCard,
   ThermalReceipt,
@@ -73,7 +75,11 @@ const computePoW = async (seed: string, difficulty: number): Promise<string> => 
 
 const TAB_OPTIONS: readonly SegmentedOptionItem[] = [
   { value: "submit", label: "Submit anonymous report", accentColor: "#FF5400" },
-  { value: "lookup", label: "Check tracking key", accentColor: "#059669" },
+  {
+    value: "lookup",
+    label: "Check tracking key",
+    accentColor: HOUSE_PALETTE.green.color,
+  },
 ];
 
 const STRIPPED_ITEMS = [
@@ -104,14 +110,16 @@ const CATEGORY_OPTIONS: readonly CategoryOption[] = [
     title: "Grading or Points Dispute",
     desc: "Unfair marking, missing house points, or rubric discrepancies",
     icon: GraduationCap,
-    accentClass: "text-[var(--house-blue)] bg-[color-mix(in_srgb,var(--house-blue)_12%,transparent)]",
+    accentClass:
+      "text-[var(--house-blue)] bg-[color-mix(in_srgb,var(--house-blue)_12%,transparent)]",
   },
   {
     id: "HARASSMENT",
     title: "Harassment or Conduct",
     desc: "Bullying, intimidation, or code-of-conduct violations",
     icon: ShieldAlert,
-    accentClass: "text-[var(--house-red)] bg-[color-mix(in_srgb,var(--house-red)_12%,transparent)]",
+    accentClass:
+      "text-[var(--house-red)] bg-[color-mix(in_srgb,var(--house-red)_12%,transparent)]",
   },
   {
     id: "PLATFORM_BUG",
@@ -125,7 +133,8 @@ const CATEGORY_OPTIONS: readonly CategoryOption[] = [
     title: "Other Department Concern",
     desc: "General feedback or confidential escalation for faculty",
     icon: MessageSquare,
-    accentClass: "text-[var(--house-purple)] bg-[color-mix(in_srgb,var(--house-purple)_12%,transparent)]",
+    accentClass:
+      "text-[var(--house-purple)] bg-[color-mix(in_srgb,var(--house-purple)_12%,transparent)]",
   },
 ];
 
@@ -136,7 +145,7 @@ const POW_TERMINAL_LINES: readonly TerminalLogLine[] = [
   },
   {
     type: "info",
-    text: "Computing local anti-spam Proof-of-Work nonce inside your browser...",
+    text: "Computing local anti-spam Proof-of-Work nonce inside your browser…",
   },
   {
     type: "ok",
@@ -144,21 +153,42 @@ const POW_TERMINAL_LINES: readonly TerminalLogLine[] = [
   },
 ];
 
-function getStatusBadgeClass(status: string): string {
+function getStatusBadgeStyle(status: string): {
+  borderColor?: string;
+  backgroundColor?: string;
+  color?: string;
+} {
   const normalized = status.toUpperCase();
   if (normalized.includes("RESOLVED")) {
-    return "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400";
+    return {
+      borderColor: "color-mix(in srgb, var(--house-green) 35%, transparent)",
+      backgroundColor: "color-mix(in srgb, var(--house-green) 12%, transparent)",
+      color: "var(--house-green)",
+    };
   }
   if (normalized.includes("REJECT")) {
-    return "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-400";
+    return {
+      borderColor: "color-mix(in srgb, var(--house-red) 35%, transparent)",
+      backgroundColor: "color-mix(in srgb, var(--house-red) 12%, transparent)",
+      color: "var(--house-red)",
+    };
   }
   if (normalized.includes("PROGRESS")) {
-    return "border-[#FF5400]/35 bg-[#FF5400]/12 text-[#FF5400]";
+    return {
+      borderColor: "rgba(255, 84, 0, 0.35)",
+      backgroundColor: "rgba(255, 84, 0, 0.12)",
+      color: "#FF5400",
+    };
   }
-  return "border-border bg-secondary text-foreground";
+  return {};
 }
 
 export function Complaints() {
+  // Read-only browser session inspection strictly for the Airgap Diode transparency indicator.
+  // User / token / credentials are NEVER transmitted in any /complaints request.
+  const { user } = useAuth();
+  const isLoggedIn = Boolean(user);
+
   const [activeTab, setActiveTab] = useState<"submit" | "lookup">("submit");
 
   // Submit State
@@ -194,19 +224,25 @@ export function Complaints() {
     setErrorMsg("");
 
     try {
-      const { data: challengeData } = await api.get("/complaints/challenge");
+      const { data: challengeData } = await api.get("/complaints/challenge", {
+        withCredentials: false,
+      });
       const nonce = await computePoW(
         challengeData.seed,
         challengeData.difficulty,
       );
 
-      const { data: submitData } = await api.post("/complaints/submit", {
-        seed: challengeData.seed,
-        nonce,
-        category,
-        content,
-        attachments,
-      });
+      const { data: submitData } = await api.post(
+        "/complaints/submit",
+        {
+          seed: challengeData.seed,
+          nonce,
+          category,
+          content,
+          attachments,
+        },
+        { withCredentials: false },
+      );
 
       setTrackingCode(submitData.trackingCode);
       setSubmitStatus("success");
@@ -272,7 +308,9 @@ export function Complaints() {
     setLookupStatus("loading");
 
     try {
-      const { data } = await api.get(`/complaints/status/${cleaned}`);
+      const { data } = await api.get(`/complaints/status/${cleaned}`, {
+        withCredentials: false,
+      });
       setLookupResult(data as LookupComplaintResponse);
       setLookupStatus("found");
     } catch {
@@ -298,15 +336,33 @@ export function Complaints() {
       {/* Header & Segmented Toggle */}
       <header className="flex flex-col items-start justify-between gap-6 border-b border-border pb-8 xl:flex-row xl:items-end">
         <div className="min-w-0 space-y-3">
-          <Two26StickerPill
-            tone="blush"
-            tilt="left"
-            icon={<SecurityLockIcon size={14} className="text-[#FF5400]" />}
-          >
-            Zero-Knowledge Grievance Channel
-          </Two26StickerPill>
-          <h1 className="font-display-condensed text-5xl font-extrabold tracking-tight text-foreground sm:text-6xl md:text-7xl">
-            SPEAK UP ANONYMOUSLY
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Two26StickerPill
+              tone="blush"
+              tilt="left"
+              icon={<SecurityLockIcon size={14} className="text-[#FF5400]" />}
+            >
+              Zero-Knowledge Grievance Channel
+            </Two26StickerPill>
+            {isLoggedIn ? (
+              <span
+                style={{
+                  borderColor:
+                    "color-mix(in srgb, var(--house-green) 32%, transparent)",
+                  backgroundColor:
+                    "color-mix(in srgb, var(--house-green) 10%, transparent)",
+                  color: "var(--house-green)",
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold"
+              >
+                <CheckIcon size={13} />
+                Auth session detected in browser → stripped from outbound request
+              </span>
+            ) : null}
+          </div>
+
+          <h1 className="font-display-condensed text-5xl font-bold tracking-tight text-foreground sm:text-6xl md:text-7xl">
+            Speak up <span className="italic text-[#FF5400]">anonymously</span>.
           </h1>
           <p className="max-w-[60ch] text-sm sm:text-base leading-relaxed text-muted-foreground text-pretty">
             Raise grading disputes, house fairness issues, conduct concerns, or
@@ -327,7 +383,12 @@ export function Complaints() {
       <noscript>
         <div
           role="alert"
-          className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-5 text-sm text-foreground"
+          style={{
+            borderColor: "color-mix(in srgb, var(--house-red) 35%, transparent)",
+            backgroundColor:
+              "color-mix(in srgb, var(--house-red) 10%, var(--card))",
+          }}
+          className="rounded-2xl border p-5 text-sm text-foreground"
         >
           <p className="font-bold">JavaScript is required for local Proof-of-Work</p>
           <p className="mt-1 text-muted-foreground">
@@ -340,10 +401,7 @@ export function Complaints() {
       </noscript>
 
       {/* Interactive Isometric Airgap Diode + Zero-Trace Specification Strip */}
-      <section
-        aria-label="Technical proof of anonymity"
-        className="space-y-4"
-      >
+      <section aria-label="Technical proof of anonymity" className="space-y-4">
         <IsometricAirgapDiode
           state={
             submitStatus === "submitting"
@@ -353,15 +411,42 @@ export function Complaints() {
                 : "idle"
           }
           selectedCategory={category}
+          contentLength={content.length}
+          attachmentCount={attachments.length}
+          isLoggedIn={isLoggedIn}
+          powStatusText={
+            submitStatus === "submitting"
+              ? "HASHING_SHA256_NONCE…"
+              : submitStatus === "success"
+                ? "VERIFIED_LOCAL_POW"
+                : "READY_IN_BROWSER"
+          }
         />
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-rose-500/25 bg-[color-mix(in_srgb,#f43f5e_5%,var(--card))] p-4 sm:p-5">
+          <div
+            style={{
+              borderColor:
+                "color-mix(in srgb, var(--house-red) 28%, transparent)",
+              backgroundColor:
+                "color-mix(in srgb, var(--house-red) 5%, var(--card))",
+            }}
+            className="rounded-2xl border p-4 sm:p-5"
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-xs font-bold tracking-wider text-rose-600 uppercase dark:text-rose-400">
+              <span className="font-mono text-xs font-bold tracking-wider text-[var(--house-red)] uppercase">
                 Stripped / Never Stored
               </span>
-              <span className="rounded-full border border-rose-500/25 bg-rose-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+              <span
+                style={{
+                  borderColor:
+                    "color-mix(in srgb, var(--house-red) 28%, transparent)",
+                  backgroundColor:
+                    "color-mix(in srgb, var(--house-red) 11%, transparent)",
+                  color: "var(--house-red)",
+                }}
+                className="rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold"
+              >
                 Dropped at Airgap
               </span>
             </div>
@@ -377,12 +462,29 @@ export function Complaints() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-emerald-500/25 bg-[color-mix(in_srgb,#10b981_5%,var(--card))] p-4 sm:p-5">
+          <div
+            style={{
+              borderColor:
+                "color-mix(in srgb, var(--house-green) 28%, transparent)",
+              backgroundColor:
+                "color-mix(in srgb, var(--house-green) 5%, var(--card))",
+            }}
+            className="rounded-2xl border p-4 sm:p-5"
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-xs font-bold tracking-wider text-emerald-700 uppercase dark:text-emerald-400">
+              <span className="font-mono text-xs font-bold tracking-wider text-[var(--house-green)] uppercase">
                 Sent to Faculty Queue
               </span>
-              <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+              <span
+                style={{
+                  borderColor:
+                    "color-mix(in srgb, var(--house-green) 28%, transparent)",
+                  backgroundColor:
+                    "color-mix(in srgb, var(--house-green) 11%, transparent)",
+                  color: "var(--house-green)",
+                }}
+                className="rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold"
+              >
                 Zero PII Payload
               </span>
             </div>
@@ -409,11 +511,21 @@ export function Complaints() {
           {submitStatus === "success" ? (
             <div className="mx-auto max-w-2xl space-y-6 py-2">
               <div className="flex flex-col items-center text-center space-y-2">
-                <span className="inline-flex size-12 items-center justify-center rounded-full border border-emerald-500/35 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                <span
+                  style={{
+                    borderColor:
+                      "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                    backgroundColor:
+                      "color-mix(in srgb, var(--house-green) 12%, transparent)",
+                    color: "var(--house-green)",
+                  }}
+                  className="inline-flex size-12 items-center justify-center rounded-full border"
+                >
                   <ShieldCheckIcon size={24} />
                 </span>
-                <h2 className="font-display-condensed text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
-                  REPORT FILED • ZERO IDENTITY STORED
+                <h2 className="font-display-condensed text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+                  Report <span className="italic text-[#FF5400]">filed</span> —
+                  zero identity stored.
                 </h2>
                 <p className="max-w-lg text-sm text-muted-foreground">
                   Because Cryptid stores zero account or session metadata with
@@ -629,7 +741,7 @@ export function Complaints() {
                             prev.filter((_, idx) => idx !== i),
                           )
                         }
-                        className="absolute top-1 right-1 inline-flex size-6 cursor-pointer items-center justify-center rounded-full bg-[#0A0A0A]/80 text-white transition-colors duration-150 hover-fine:hover:bg-rose-600"
+                        className="absolute top-1 right-1 inline-flex size-6 cursor-pointer items-center justify-center rounded-full bg-[#0A0A0A]/80 text-white transition-colors duration-150 hover-fine:hover:bg-[var(--house-red)]"
                       >
                         <X size={13} strokeWidth={2.4} aria-hidden />
                       </button>
@@ -640,11 +752,16 @@ export function Complaints() {
                     <button
                       type="button"
                       disabled={isProcessingImg}
+                      aria-busy={isProcessingImg || undefined}
                       onClick={() => fileInputRef.current?.click()}
                       className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-border bg-background/60 text-muted-foreground transition-[transform,border-color,color,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400] hover-fine:hover:bg-[#FF5400]/[0.05] hover-fine:hover:text-[#FF5400] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
                     >
                       {isProcessingImg ? (
-                        <Loader2 className="size-5 animate-spin" aria-hidden />
+                        <CryptidStrobeSpinner
+                          size={18}
+                          className="text-[#FF5400]"
+                          aria-hidden
+                        />
                       ) : (
                         <UploadCloud className="size-5" aria-hidden />
                       )}
@@ -689,12 +806,16 @@ export function Complaints() {
               {errorMsg ? (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300"
+                  style={{
+                    borderColor:
+                      "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                    backgroundColor:
+                      "color-mix(in srgb, var(--house-red) 10%, var(--card))",
+                    color: "var(--house-red)",
+                  }}
+                  className="flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-sm"
                 >
-                  <Alert02Icon
-                    size={18}
-                    className="mt-0.5 shrink-0 text-rose-500"
-                  />
+                  <Alert02Icon size={18} className="mt-0.5 shrink-0" />
                   <span>{errorMsg}</span>
                 </div>
               ) : null}
@@ -711,12 +832,13 @@ export function Complaints() {
                 <button
                   type="submit"
                   disabled={submitStatus === "submitting"}
+                  aria-busy={submitStatus === "submitting" || undefined}
                   className="inline-flex cursor-pointer items-center justify-center gap-2.5 rounded-full bg-[#0A0A0A] px-6 py-3 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
                 >
                   {submitStatus === "submitting" ? (
                     <>
-                      <Loader2 className="size-4 animate-spin" aria-hidden />
-                      <span>Hashing local PoW & filing…</span>
+                      <CryptidStrobeSpinner size={15} aria-hidden />
+                      <span>Hashing local PoW &amp; filing…</span>
                     </>
                   ) : (
                     <>
@@ -736,8 +858,9 @@ export function Complaints() {
           className="rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-[0_4px_20px_-8px_rgba(13,13,13,0.06)] space-y-6"
         >
           <div className="space-y-1.5">
-            <h2 className="font-display-condensed text-3xl font-extrabold tracking-tight text-foreground">
-              CHECK TRACKING KEY
+            <h2 className="font-display-condensed text-3xl font-bold tracking-tight text-foreground">
+              Check your <span className="italic text-[#FF5400]">tracking</span>{" "}
+              key.
             </h2>
             <p className="text-sm text-muted-foreground">
               Enter your 8-character tracking key to view faculty resolution
@@ -760,10 +883,14 @@ export function Complaints() {
             <button
               type="submit"
               disabled={lookupStatus === "loading" || !lookupCode.trim()}
+              aria-busy={lookupStatus === "loading" || undefined}
               className="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
             >
               {lookupStatus === "loading" ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden />
+                <>
+                  <CryptidStrobeSpinner size={15} aria-hidden />
+                  <span>Checking…</span>
+                </>
               ) : (
                 <>
                   <Search size={15} strokeWidth={2.2} aria-hidden />
@@ -814,7 +941,8 @@ export function Complaints() {
                     Resolution Status
                   </span>
                   <span
-                    className={`inline-flex items-center rounded-full border px-3 py-0.5 font-mono text-xs font-bold uppercase ${getStatusBadgeClass(lookupResult.status)}`}
+                    style={getStatusBadgeStyle(lookupResult.status)}
+                    className="inline-flex items-center rounded-full border border-border bg-secondary px-3 py-0.5 font-mono text-xs font-bold text-foreground uppercase"
                   >
                     {lookupResult.status.replace(/_/g, " ")}
                   </span>

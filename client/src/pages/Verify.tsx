@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ethers } from "ethers";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import {
   CopyButton,
+  CryptidStrobeSpinner,
   SpotlightBar,
   TerminalLogCard,
   ThermalReceipt,
@@ -36,6 +37,8 @@ const ANCHOR_CONTRACT_ADDRESS =
   import.meta.env.VITE_ANCHOR_CONTRACT_ADDRESS ||
   "0x0000000000000000000000000000000000000000";
 
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
 interface VerificationData {
   achievement: {
     title: string;
@@ -47,6 +50,29 @@ interface VerificationData {
   txHash: string | null;
 }
 
+class VerifyLookupError extends Error {
+  readonly kind: "OFFLINE" | "NOT_FOUND";
+  readonly httpStatus?: number;
+
+  constructor(
+    kind: "OFFLINE" | "NOT_FOUND",
+    message: string,
+    httpStatus?: number,
+  ) {
+    super(message);
+    this.name = "VerifyLookupError";
+    this.kind = kind;
+    this.httpStatus = httpStatus;
+  }
+}
+
+function normalizeHexDigest(hash?: string | null): string | null {
+  if (!hash) return null;
+  const trimmed = hash.trim();
+  if (!trimmed) return null;
+  return trimmed.startsWith("0x") ? trimmed : `0x${trimmed}`;
+}
+
 export function Verify() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -54,56 +80,99 @@ export function Verify() {
     forId: string | undefined;
     value: string;
   }>({ forId: id, value: id || "" });
-  const [chainResult, setChainResult] = useState<{
-    forKey: string;
-    status: "VERIFIED" | "FAILED";
-    onChainHash: string | null;
-  } | null>(null);
 
-  const searchId =
-    draftSearch.forId === id ? draftSearch.value : (id || "");
+  const searchId = draftSearch.forId === id ? draftSearch.value : (id || "");
 
   const setSearchId = (nextValue: string) => {
     setDraftSearch({ forId: id, value: nextValue });
   };
 
-  const { data, error, isLoading } = useQuery<VerificationData | null>({
+  const { data, error, isLoading } = useQuery<
+    VerificationData | null,
+    VerifyLookupError
+  >({
     queryKey: ["verify", id],
     queryFn: async () => {
       if (!id) return null;
-      const res = await fetch(`/api/integrations/verify/${id}`);
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || "Failed to fetch verification data");
+
+      let res: Response;
+      try {
+        res = await fetch(
+          `/api/integrations/verify/${encodeURIComponent(id)}`,
+        );
+      } catch {
+        throw new VerifyLookupError(
+          "OFFLINE",
+          "Campus verification API is currently unreachable. Use the live WebCrypto SHA-256 Avalanche Simulator above to test tamper detection directly in your browser.",
+        );
       }
-      return res.json() as Promise<VerificationData>;
+
+      const contentType = res.headers.get("content-type") || "";
+      const body = contentType.includes("application/json")
+        ? ((await res.json().catch(() => ({}))) as { error?: string })
+        : {};
+
+      if (!res.ok) {
+        if (res.status === 404 || res.status === 400) {
+          throw new VerifyLookupError(
+            "NOT_FOUND",
+            body.error ||
+              (res.status === 404
+                ? "No approved credential found for this UUID."
+                : "This credential has not been approved by faculty yet."),
+            res.status,
+          );
+        }
+
+        throw new VerifyLookupError(
+          "OFFLINE",
+          `Campus verification service is temporarily offline (HTTP ${res.status}). Use the live WebCrypto SHA-256 Avalanche Simulator above while the server reconnects.`,
+          res.status,
+        );
+      }
+
+      if (!contentType.includes("application/json")) {
+        throw new VerifyLookupError(
+          "OFFLINE",
+          "Campus verification gateway returned an unexpected response. Use the live WebCrypto SHA-256 Avalanche Simulator above.",
+        );
+      }
+
+      return body as unknown as VerificationData;
     },
-    enabled: !!id,
+    enabled: Boolean(id),
+    retry: false,
   });
 
-  const activeKey =
-    id && data?.expectedHash ? `${id}:${data.expectedHash}` : null;
+  const expectedHex = useMemo(
+    () => normalizeHexDigest(data?.expectedHash),
+    [data?.expectedHash],
+  );
 
-  const onChainHash =
-    activeKey && chainResult?.forKey === activeKey
-      ? chainResult.onChainHash
-      : null;
+  const {
+    data: currentChainResult,
+    isFetching: isChainFetching,
+    refetch: refetchChain,
+  } = useQuery<{
+    status: "VERIFIED" | "FAILED" | "OFFLINE";
+    onChainHash: string | null;
+    rpcNote?: string;
+  }>({
+    queryKey: ["verify-chain", id, expectedHex],
+    queryFn: async () => {
+      if (!id || !expectedHex) {
+        return { status: "OFFLINE", onChainHash: null };
+      }
 
-  const verifyStatus: NotaryPipelineStatus = !id
-    ? "IDLE"
-    : !activeKey
-      ? isLoading
-        ? "LOADING"
-        : error
-          ? "FAILED"
-          : "IDLE"
-      : chainResult?.forKey === activeKey
-        ? chainResult.status
-        : "LOADING";
+      if (ANCHOR_CONTRACT_ADDRESS.toLowerCase() === ZERO_ADDRESS) {
+        return {
+          status: "OFFLINE",
+          onChainHash: null,
+          rpcNote:
+            "Polygon Amoy contract address is not configured in this environment.",
+        };
+      }
 
-  const verifyOnChain = useCallback(
-    async (expectedHash: string, achievementId: string) => {
-      const targetKey = `${achievementId}:${expectedHash}`;
       try {
         const provider = new ethers.JsonRpcProvider(POLYGON_RPC_URL);
         const contract = new ethers.Contract(
@@ -112,34 +181,40 @@ export function Verify() {
           provider,
         );
 
-        const idBytes = "0x" + achievementId.replace(/-/g, "").padEnd(64, "0");
-        const fetchedHash: string = await contract.achievementHashes(idBytes);
+        const idBytes = "0x" + id.replace(/-/g, "").padEnd(64, "0");
+        const fetchedRaw: string = await contract.achievementHashes(idBytes);
+        const fetchedHex = normalizeHexDigest(fetchedRaw);
 
-        const isMatch =
-          fetchedHash.toLowerCase() === ("0x" + expectedHash).toLowerCase();
+        if (!fetchedHex) {
+          return {
+            status: "OFFLINE",
+            onChainHash: null,
+            rpcNote: "Empty response from Polygon Amoy RPC node.",
+          };
+        }
 
-        setChainResult({
-          forKey: targetKey,
-          status: isMatch ? "VERIFIED" : "FAILED",
-          onChainHash: fetchedHash,
-        });
+        const isMismatch =
+          expectedHex.toLowerCase() !== fetchedHex.toLowerCase();
+
+        return {
+          status: isMismatch ? "FAILED" : "VERIFIED",
+          onChainHash: fetchedHex,
+        };
       } catch (err) {
-        console.error("Blockchain verification failed:", err);
-        setChainResult({
-          forKey: targetKey,
-          status: "FAILED",
+        console.error("Blockchain verification RPC unreachable:", err);
+        return {
+          status: "OFFLINE",
           onChainHash: null,
-        });
+          rpcNote:
+            "Polygon Amoy JSON-RPC node is temporarily unreachable from this browser.",
+        };
       }
     },
-    [],
-  );
+    enabled: Boolean(id && expectedHex),
+    retry: false,
+  });
 
-  useEffect(() => {
-    if (data?.expectedHash && id) {
-      void verifyOnChain(data.expectedHash, id);
-    }
-  }, [data, id, verifyOnChain]);
+  const onChainHash = currentChainResult?.onChainHash ?? null;
 
   const triggerVerifyNavigation = (rawValue: string) => {
     const trimmed = rawValue.trim();
@@ -148,12 +223,44 @@ export function Verify() {
     }
   };
 
+  // Strict distinction:
+  // - OFFLINE: network / 5xx / RPC failure
+  // - NOT_FOUND: HTTP 404 / unapproved 400
+  // - FAILED: ONLY genuine cryptographic digest mismatch (expectedHex !== onChainHash)
+  // - VERIFIED: exact cryptographic digest match
   const pipelineStatus: NotaryPipelineStatus = useMemo(() => {
     if (!id) return "IDLE";
     if (isLoading) return "LOADING";
-    if (error) return "FAILED";
-    return verifyStatus;
-  }, [id, isLoading, error, verifyStatus]);
+    if (error) {
+      return error instanceof VerifyLookupError ? error.kind : "OFFLINE";
+    }
+    if (!expectedHex || isChainFetching || !currentChainResult) {
+      return "LOADING";
+    }
+    if (
+      expectedHex &&
+      onChainHash &&
+      expectedHex.toLowerCase() !== onChainHash.toLowerCase()
+    ) {
+      return "FAILED";
+    }
+    if (
+      expectedHex &&
+      onChainHash &&
+      expectedHex.toLowerCase() === onChainHash.toLowerCase()
+    ) {
+      return "VERIFIED";
+    }
+    return currentChainResult.status;
+  }, [
+    id,
+    isLoading,
+    error,
+    expectedHex,
+    isChainFetching,
+    currentChainResult,
+    onChainHash,
+  ]);
 
   const formattedDate = useMemo(() => {
     if (!data?.achievement.date) return "—";
@@ -179,7 +286,7 @@ export function Verify() {
         },
         {
           type: "out",
-          text: "Paste a credential UUID above to run independent off-chain + on-chain verification.",
+          text: "Paste a credential UUID above—or test the live browser SHA-256 simulator.",
         },
       ];
     }
@@ -194,20 +301,23 @@ export function Verify() {
     if (isLoading) {
       lines.push({
         type: "info",
-        text: "Fetching faculty-approved record & canonical SHA-256 digest...",
+        text: "Fetching faculty-approved record & canonical SHA-256 digest…",
       });
       return lines;
     }
 
     if (error) {
       lines.push({
-        type: "err",
-        text: `Lookup failed: ${error instanceof Error ? error.message : "Record not found"}`,
+        type: error.kind === "OFFLINE" ? "info" : "err",
+        text:
+          error.kind === "OFFLINE"
+            ? `Service offline: ${error.message}`
+            : `Not found: ${error.message}`,
       });
       return lines;
     }
 
-    if (data) {
+    if (data && expectedHex) {
       const idBytes = "0x" + id.replace(/-/g, "").padEnd(64, "0");
       lines.push(
         {
@@ -216,7 +326,7 @@ export function Verify() {
         },
         {
           type: "out",
-          text: `Expected SHA-256: 0x${data.expectedHash}`,
+          text: `Expected SHA-256: ${expectedHex}`,
         },
         {
           type: "cmd",
@@ -224,12 +334,12 @@ export function Verify() {
         },
       );
 
-      if (verifyStatus === "LOADING") {
+      if (pipelineStatus === "LOADING") {
         lines.push({
           type: "info",
-          text: `Querying Polygon Amoy JSON-RPC (${POLYGON_RPC_URL})...`,
+          text: `Querying Polygon Amoy JSON-RPC (${POLYGON_RPC_URL})…`,
         });
-      } else if (verifyStatus === "VERIFIED") {
+      } else if (pipelineStatus === "VERIFIED") {
         lines.push(
           {
             type: "out",
@@ -240,22 +350,38 @@ export function Verify() {
             text: "✓ Exact cryptographic match confirmed — Zero PII stored on-chain.",
           },
         );
-      } else if (verifyStatus === "FAILED") {
+      } else if (pipelineStatus === "FAILED") {
         lines.push(
           {
             type: "out",
-            text: `On-chain bytes32:  ${onChainHash || "0x" + "0".repeat(64)}`,
+            text: `On-chain bytes32:  ${onChainHash}`,
           },
           {
             type: "err",
-            text: "✕ Digest mismatch or unanchored record on Polygon Amoy.",
+            text: "✕ Cryptographic digest mismatch against Polygon Amoy contract.",
           },
         );
+      } else if (pipelineStatus === "OFFLINE") {
+        lines.push({
+          type: "info",
+          text:
+            currentChainResult?.rpcNote ||
+            "Polygon Amoy RPC temporarily unreachable — no hash mismatch reported.",
+        });
       }
     }
 
     return lines;
-  }, [id, isLoading, error, data, verifyStatus, onChainHash]);
+  }, [
+    id,
+    isLoading,
+    error,
+    data,
+    expectedHex,
+    pipelineStatus,
+    onChainHash,
+    currentChainResult,
+  ]);
 
   const receiptRows: readonly ThermalReceiptRow[] = useMemo(() => {
     if (!data || !id) return [];
@@ -269,25 +395,29 @@ export function Verify() {
       {
         label: "Contract Match",
         value:
-          verifyStatus === "VERIFIED"
+          pipelineStatus === "VERIFIED"
             ? "VERIFIED MATCH"
-            : verifyStatus === "LOADING"
+            : pipelineStatus === "LOADING"
               ? "CHECKING RPC…"
-              : "MISMATCH / UNANCHORED",
+              : pipelineStatus === "OFFLINE"
+                ? "RPC OFFLINE"
+                : "HASH MISMATCH",
         tone:
-          verifyStatus === "VERIFIED"
+          pipelineStatus === "VERIFIED"
             ? "ok"
-            : verifyStatus === "LOADING"
+            : pipelineStatus === "LOADING" || pipelineStatus === "OFFLINE"
               ? "muted"
               : "accent",
       },
     ];
-  }, [data, id, formattedDate, verifyStatus]);
+  }, [data, id, formattedDate, pipelineStatus]);
 
   const shareUrl =
     typeof window !== "undefined" && id
       ? `${window.location.origin}/verify/${id}`
       : id || "";
+
+  const isBusy = Boolean(id && (isLoading || pipelineStatus === "LOADING"));
 
   return (
     <div className="mx-auto max-w-5xl px-4 sm:px-6 py-6 md:py-10 font-sans space-y-8">
@@ -301,14 +431,23 @@ export function Verify() {
           >
             Immutable Notary • Polygon Amoy
           </Two26StickerPill>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+          <span
+            style={{
+              borderColor:
+                "color-mix(in srgb, var(--house-green) 32%, transparent)",
+              backgroundColor:
+                "color-mix(in srgb, var(--house-green) 11%, transparent)",
+              color: "var(--house-green)",
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold"
+          >
             <CheckIcon size={13} />
             Zero PII On-Chain
           </span>
         </div>
 
-        <h1 className="font-display-condensed text-5xl font-extrabold tracking-tight text-foreground sm:text-6xl md:text-7xl">
-          CREDENTIAL VERIFICATION
+        <h1 className="font-display-condensed text-5xl font-bold tracking-tight text-foreground sm:text-6xl md:text-7xl">
+          Credential <span className="italic text-[#FF5400]">verification</span>.
         </h1>
         <p className="max-w-[62ch] text-sm sm:text-base leading-relaxed text-muted-foreground text-pretty">
           External recruiters and partner institutions can independently confirm
@@ -336,6 +475,7 @@ export function Verify() {
           <Two26ActionPill
             variant="ink"
             size="md"
+            loading={isBusy}
             disabled={!searchId.trim()}
             onClick={() => triggerVerifyNavigation(searchId)}
             className="w-full justify-between sm:w-auto"
@@ -349,29 +489,51 @@ export function Verify() {
       <section aria-label="Vault to Polygon Amoy notary architecture">
         <IsometricNotaryPipeline
           status={pipelineStatus}
-          expectedHash={data?.expectedHash}
+          expectedHash={expectedHex ?? undefined}
           onChainHash={onChainHash ?? undefined}
         />
       </section>
 
-      {/* Error State */}
+      {/* Accurate Lookup Status Banner (OFFLINE vs NOT_FOUND) */}
       {id && error ? (
         <section
           role="alert"
-          className="flex items-start gap-3.5 rounded-3xl border border-rose-500/30 bg-rose-500/10 p-5 sm:p-6 text-rose-700 dark:text-rose-300"
+          style={
+            error.kind === "OFFLINE"
+              ? {
+                  borderColor:
+                    "color-mix(in srgb, var(--accent-amber) 38%, transparent)",
+                  backgroundColor:
+                    "color-mix(in srgb, var(--accent-amber) 9%, var(--card))",
+                }
+              : {
+                  borderColor: "var(--border)",
+                  backgroundColor: "var(--card)",
+                }
+          }
+          className="flex items-start gap-3.5 rounded-3xl border p-5 sm:p-6"
         >
-          <Alert02Icon size={22} className="mt-0.5 shrink-0 text-rose-500" />
+          <Alert02Icon
+            size={22}
+            className="mt-0.5 shrink-0"
+            style={{
+              color:
+                error.kind === "OFFLINE"
+                  ? "var(--accent-amber)"
+                  : "var(--muted-foreground)",
+            }}
+          />
           <div className="space-y-1">
             <h2 className="text-base font-bold text-foreground">
-              Department lookup failed
+              {error.kind === "OFFLINE"
+                ? "Campus verification service temporarily offline"
+                : "No approved credential found for this UUID"}
             </h2>
-            <p className="text-sm leading-relaxed">
-              {error instanceof Error
-                ? error.message
-                : "Unable to locate an approved credential with that UUID."}
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {error.message}
             </p>
             <p className="font-mono text-xs text-muted-foreground tabular-nums">
-              Queried ID: {id}
+              Queried UUID: {id}
             </p>
           </div>
         </section>
@@ -383,24 +545,55 @@ export function Verify() {
         className="space-y-4"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display-condensed text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-            3-STAGE RECRUITER AUDIT CHECKLIST
+          <h2 className="font-display-condensed text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+            Three-stage <span className="italic text-[#FF5400]">recruiter</span>{" "}
+            audit checklist.
           </h2>
-          {id && data ? (
+          {id ? (
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-bold uppercase tabular-nums ${
-                verifyStatus === "VERIFIED"
-                  ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
-                  : verifyStatus === "LOADING"
-                    ? "border-border bg-secondary text-muted-foreground"
-                    : "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-400"
-              }`}
+              style={
+                pipelineStatus === "VERIFIED"
+                  ? {
+                      borderColor:
+                        "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                      backgroundColor:
+                        "color-mix(in srgb, var(--house-green) 12%, transparent)",
+                      color: "var(--house-green)",
+                    }
+                  : pipelineStatus === "FAILED"
+                    ? {
+                        borderColor:
+                          "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                        backgroundColor:
+                          "color-mix(in srgb, var(--house-red) 12%, transparent)",
+                        color: "var(--house-red)",
+                      }
+                    : pipelineStatus === "OFFLINE"
+                      ? {
+                          borderColor:
+                            "color-mix(in srgb, var(--accent-amber) 38%, transparent)",
+                          backgroundColor:
+                            "color-mix(in srgb, var(--accent-amber) 12%, transparent)",
+                          color: "var(--accent-amber)",
+                        }
+                      : undefined
+              }
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-3 py-1 font-mono text-xs font-bold uppercase tabular-nums text-muted-foreground"
             >
-              {verifyStatus === "VERIFIED"
-                ? "✓ All 3 Stages Verified"
-                : verifyStatus === "LOADING"
-                  ? "Querying Polygon Amoy…"
-                  : "✕ Stage 3 Hash Mismatch"}
+              {pipelineStatus === "VERIFIED" ? (
+                "✓ All 3 Stages Verified"
+              ) : pipelineStatus === "LOADING" ? (
+                <>
+                  <CryptidStrobeSpinner size={12} aria-hidden />
+                  <span>Verifying pipeline…</span>
+                </>
+              ) : pipelineStatus === "OFFLINE" ? (
+                "Service Offline • Simulator Ready"
+              ) : pipelineStatus === "NOT_FOUND" ? (
+                "UUID Not Found"
+              ) : (
+                "✕ Stage 3 Hash Mismatch"
+              )}
             </span>
           ) : (
             <span className="font-mono text-xs text-muted-foreground">
@@ -415,11 +608,18 @@ export function Verify() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <span
-                  className={`inline-flex size-9 shrink-0 items-center justify-center rounded-2xl border font-mono text-xs font-bold tabular-nums ${
+                  style={
                     data
-                      ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                      : "border-border bg-secondary text-muted-foreground"
-                  }`}
+                      ? {
+                          borderColor:
+                            "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                          backgroundColor:
+                            "color-mix(in srgb, var(--house-green) 12%, transparent)",
+                          color: "var(--house-green)",
+                        }
+                      : undefined
+                  }
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-2xl border border-border bg-secondary font-mono text-xs font-bold tabular-nums text-muted-foreground"
                 >
                   {data ? <IdVerifiedIcon size={18} /> : "01"}
                 </span>
@@ -434,15 +634,47 @@ export function Verify() {
               </div>
 
               <span
-                className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${
+                style={
                   data
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                    ? {
+                        borderColor:
+                          "color-mix(in srgb, var(--house-green) 30%, transparent)",
+                        backgroundColor:
+                          "color-mix(in srgb, var(--house-green) 10%, transparent)",
+                        color: "var(--house-green)",
+                      }
                     : isLoading
-                      ? "border-[#FF5400]/30 bg-[#FF5400]/10 text-[#FF5400]"
-                      : "border-border bg-secondary text-muted-foreground"
-                }`}
+                      ? {
+                          borderColor: "rgba(255, 84, 0, 0.3)",
+                          backgroundColor: "rgba(255, 84, 0, 0.1)",
+                          color: "#FF5400",
+                        }
+                      : error?.kind === "OFFLINE"
+                        ? {
+                            borderColor:
+                              "color-mix(in srgb, var(--accent-amber) 35%, transparent)",
+                            backgroundColor:
+                              "color-mix(in srgb, var(--accent-amber) 12%, transparent)",
+                            color: "var(--accent-amber)",
+                          }
+                        : undefined
+                }
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-muted-foreground"
               >
-                {data ? "Located" : isLoading ? "Querying…" : "Standby"}
+                {data ? (
+                  "Located"
+                ) : isLoading ? (
+                  <>
+                    <CryptidStrobeSpinner size={11} aria-hidden />
+                    <span>Querying…</span>
+                  </>
+                ) : error?.kind === "OFFLINE" ? (
+                  "Offline"
+                ) : error?.kind === "NOT_FOUND" ? (
+                  "Not found"
+                ) : (
+                  "Standby"
+                )}
               </span>
             </div>
 
@@ -495,13 +727,20 @@ export function Verify() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <span
-                  className={`inline-flex size-9 shrink-0 items-center justify-center rounded-2xl border font-mono text-xs font-bold tabular-nums ${
-                    data?.expectedHash
-                      ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                      : "border-border bg-secondary text-muted-foreground"
-                  }`}
+                  style={
+                    expectedHex
+                      ? {
+                          borderColor:
+                            "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                          backgroundColor:
+                            "color-mix(in srgb, var(--house-green) 12%, transparent)",
+                          color: "var(--house-green)",
+                        }
+                      : undefined
+                  }
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-2xl border border-border bg-secondary font-mono text-xs font-bold tabular-nums text-muted-foreground"
                 >
-                  {data?.expectedHash ? <FileCheckIcon size={18} /> : "02"}
+                  {expectedHex ? <FileCheckIcon size={18} /> : "02"}
                 </span>
                 <div>
                   <p className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
@@ -513,21 +752,21 @@ export function Verify() {
                 </div>
               </div>
 
-              {data?.expectedHash ? (
+              {expectedHex ? (
                 <CopyButton
                   size="sm"
                   variant="default"
-                  value={`0x${data.expectedHash}`}
+                  value={expectedHex}
                   label="Copy digest"
                   copiedLabel="Digest copied"
                 />
               ) : null}
             </div>
 
-            {data?.expectedHash ? (
+            {expectedHex ? (
               <div className="mt-4 space-y-2.5">
                 <div className="rounded-2xl border border-border bg-background/80 px-4 py-3 font-mono text-xs sm:text-sm font-medium break-all text-foreground tabular-nums select-all">
-                  0x{data.expectedHash}
+                  {expectedHex}
                 </div>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   Changing even one character in the database alters this
@@ -544,28 +783,70 @@ export function Verify() {
 
           {/* Stage 3: Polygon Amoy Smart Contract Match */}
           <article
-            className={`rounded-3xl border p-5 sm:p-6 ${
-              id && data && verifyStatus === "VERIFIED"
-                ? "border-emerald-500/35 bg-[color-mix(in_srgb,#10b981_6%,var(--card))]"
-                : id && data && verifyStatus === "FAILED"
-                  ? "border-rose-500/35 bg-[color-mix(in_srgb,#f43f5e_6%,var(--card))]"
-                  : "border-border bg-card"
-            }`}
+            style={
+              id && data && pipelineStatus === "VERIFIED"
+                ? {
+                    borderColor:
+                      "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                    backgroundColor:
+                      "color-mix(in srgb, var(--house-green) 6%, var(--card))",
+                  }
+                : id && data && pipelineStatus === "FAILED"
+                  ? {
+                      borderColor:
+                        "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                      backgroundColor:
+                        "color-mix(in srgb, var(--house-red) 6%, var(--card))",
+                    }
+                  : id && data && pipelineStatus === "OFFLINE"
+                    ? {
+                        borderColor:
+                          "color-mix(in srgb, var(--accent-amber) 35%, transparent)",
+                        backgroundColor:
+                          "color-mix(in srgb, var(--accent-amber) 6%, var(--card))",
+                      }
+                    : undefined
+            }
+            className="rounded-3xl border border-border bg-card p-5 sm:p-6"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <span
-                  className={`inline-flex size-9 shrink-0 items-center justify-center rounded-2xl border font-mono text-xs font-bold tabular-nums ${
-                    id && data && verifyStatus === "VERIFIED"
-                      ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                      : id && data && verifyStatus === "FAILED"
-                        ? "border-rose-500/35 bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                        : "border-border bg-secondary text-muted-foreground"
-                  }`}
+                  style={
+                    id && data && pipelineStatus === "VERIFIED"
+                      ? {
+                          borderColor:
+                            "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                          backgroundColor:
+                            "color-mix(in srgb, var(--house-green) 15%, transparent)",
+                          color: "var(--house-green)",
+                        }
+                      : id && data && pipelineStatus === "FAILED"
+                        ? {
+                            borderColor:
+                              "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                            backgroundColor:
+                              "color-mix(in srgb, var(--house-red) 15%, transparent)",
+                            color: "var(--house-red)",
+                          }
+                        : id && data && pipelineStatus === "OFFLINE"
+                          ? {
+                              borderColor:
+                                "color-mix(in srgb, var(--accent-amber) 35%, transparent)",
+                              backgroundColor:
+                                "color-mix(in srgb, var(--accent-amber) 15%, transparent)",
+                              color: "var(--accent-amber)",
+                            }
+                          : undefined
+                  }
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-2xl border border-border bg-secondary font-mono text-xs font-bold tabular-nums text-muted-foreground"
                 >
-                  {id && data && verifyStatus === "VERIFIED" ? (
+                  {id && data && pipelineStatus === "VERIFIED" ? (
                     <ShieldCheckIcon size={18} />
-                  ) : id && data && verifyStatus === "FAILED" ? (
+                  ) : id &&
+                    data &&
+                    (pipelineStatus === "FAILED" ||
+                      pipelineStatus === "OFFLINE") ? (
                     <Alert02Icon size={18} />
                   ) : (
                     "03"
@@ -588,18 +869,18 @@ export function Verify() {
                 {id && data ? (
                   <button
                     type="button"
-                    disabled={verifyStatus === "LOADING"}
+                    disabled={pipelineStatus === "LOADING"}
+                    aria-busy={pipelineStatus === "LOADING" || undefined}
                     onClick={() => {
-                      setChainResult(null);
-                      void verifyOnChain(data.expectedHash, id);
+                      void refetchChain();
                     }}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-3 py-1 text-xs font-semibold text-foreground transition-[transform,border-color,background-color,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
                   >
-                    <RefreshCw
-                      size={12}
-                      className={verifyStatus === "LOADING" ? "animate-spin" : ""}
-                      aria-hidden
-                    />
+                    {pipelineStatus === "LOADING" ? (
+                      <CryptidStrobeSpinner size={12} aria-hidden />
+                    ) : (
+                      <RefreshCw size={12} aria-hidden />
+                    )}
                     Re-query RPC
                   </button>
                 ) : null}
@@ -624,23 +905,31 @@ export function Verify() {
                     ) : null}
                   </div>
                   <div className="rounded-2xl border border-border bg-background/85 px-4 py-3 font-mono text-xs sm:text-sm font-medium break-all text-foreground tabular-nums select-all">
-                    {verifyStatus === "LOADING"
+                    {pipelineStatus === "LOADING"
                       ? "Querying Polygon Amoy JSON-RPC node…"
-                      : onChainHash || "0x" + "0".repeat(64)}
+                      : pipelineStatus === "OFFLINE"
+                        ? currentChainResult?.rpcNote ||
+                          "Polygon Amoy JSON-RPC node temporarily unreachable"
+                        : onChainHash || "0x" + "0".repeat(64)}
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <div className="space-y-0.5">
-                    {verifyStatus === "VERIFIED" ? (
-                      <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                    {pipelineStatus === "VERIFIED" ? (
+                      <p className="text-sm font-bold text-[var(--house-green)]">
                         Cryptographically Verified — Database digest matches
                         immutable Polygon Amoy contract state.
                       </p>
-                    ) : verifyStatus === "FAILED" ? (
-                      <p className="text-sm font-bold text-rose-700 dark:text-rose-400">
-                        Verification Failed — On-chain digest does not match the
-                        expected SHA-256 record hash.
+                    ) : pipelineStatus === "FAILED" ? (
+                      <p className="text-sm font-bold text-[var(--house-red)]">
+                        Hash Mismatch Detected — On-chain digest does not match
+                        the expected SHA-256 record hash.
+                      </p>
+                    ) : pipelineStatus === "OFFLINE" ? (
+                      <p className="text-sm font-bold text-[var(--accent-amber)]">
+                        Polygon Amoy RPC currently unreachable — off-chain digest
+                        located, awaiting contract read.
                       </p>
                     ) : (
                       <p className="text-sm font-medium text-muted-foreground">
@@ -695,15 +984,19 @@ export function Verify() {
           <TerminalLogCard
             title="cryptid-notary-rpc — polygon-amoy"
             lines={terminalLines}
-            isRunning={Boolean(id && (isLoading || verifyStatus === "LOADING"))}
+            isRunning={isBusy}
             status={
               !id
                 ? "IDLE • READY"
-                : isLoading || verifyStatus === "LOADING"
+                : isBusy
                   ? "QUERYING POLYGON AMOY RPC"
-                  : verifyStatus === "VERIFIED"
+                  : pipelineStatus === "VERIFIED"
                     ? "MATCH CONFIRMED (0 PII)"
-                    : "VERIFICATION HALTED"
+                    : pipelineStatus === "OFFLINE"
+                      ? "SERVICE OFFLINE • SIMULATOR ACTIVE"
+                      : pipelineStatus === "NOT_FOUND"
+                        ? "RECORD NOT FOUND"
+                        : "HASH MISMATCH DETECTED"
             }
             footerSlot={
               <span className="font-mono text-[10px] text-[#A39B94] tabular-nums">
@@ -713,7 +1006,7 @@ export function Verify() {
           />
         </div>
 
-        {id && data ? (
+        {id && data && expectedHex ? (
           <div className="flex justify-center lg:col-span-5">
             <ThermalReceipt
               title="CRYPTID NOTARY RECEIPT"
@@ -721,14 +1014,16 @@ export function Verify() {
               receiptId={`UUID ${id.slice(0, 8).toUpperCase()}`}
               timestamp={formattedDate}
               badgeText={
-                verifyStatus === "VERIFIED"
+                pipelineStatus === "VERIFIED"
                   ? "CRYPTOGRAPHICALLY VERIFIED"
-                  : verifyStatus === "LOADING"
+                  : pipelineStatus === "LOADING"
                     ? "VERIFYING RPC"
-                    : "HASH MISMATCH"
+                    : pipelineStatus === "OFFLINE"
+                      ? "RPC OFFLINE"
+                      : "HASH MISMATCH"
               }
               highlightLabel="EXPECTED SHA-256 DIGEST"
-              highlightValue={`0x${data.expectedHash}`}
+              highlightValue={expectedHex}
               rows={receiptRows}
               copyValue={shareUrl}
               copyLabel="Copy verify link"
