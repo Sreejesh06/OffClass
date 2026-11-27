@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, Info } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
 import { ShieldCheckIcon } from '@/components/icons/huge';
+import { CryptidStrobeSpinner } from '@/components/opensourceui';
+import { HOUSE_PALETTE } from '@/lib/houses';
 import { api } from '../lib/api';
 import { cn } from '@/lib/cn';
 
@@ -12,54 +14,6 @@ export interface HouseTransferModalProps {
   onClose: () => void;
   onSuccess: () => void;
 }
-
-interface HouseStyleSpec {
-  label: string;
-  desc: string;
-  dotColor: string;
-  selectedCard: string;
-  selectedTitle: string;
-  radioActive: string;
-}
-
-const HOUSE_DETAILS: Record<HouseType, HouseStyleSpec> = {
-  RED: {
-    label: 'Red House',
-    desc: 'Penetration Testing & Offensive Security',
-    dotColor: 'var(--house-red)',
-    selectedCard:
-      'border-rose-500/45 bg-rose-500/[0.08] ring-2 ring-rose-500/25',
-    selectedTitle: 'text-rose-600 dark:text-rose-400',
-    radioActive: 'border-rose-600 bg-rose-600 dark:border-rose-400 dark:bg-rose-400',
-  },
-  BLUE: {
-    label: 'Blue House',
-    desc: 'Defensive Security & Incident Response',
-    dotColor: 'var(--house-blue)',
-    selectedCard:
-      'border-blue-500/45 bg-blue-500/[0.08] ring-2 ring-blue-500/25',
-    selectedTitle: 'text-blue-600 dark:text-blue-400',
-    radioActive: 'border-blue-600 bg-blue-600 dark:border-blue-400 dark:bg-blue-400',
-  },
-  GREEN: {
-    label: 'Green House',
-    desc: 'Secure Architecture & DevSecOps',
-    dotColor: 'var(--house-green)',
-    selectedCard:
-      'border-emerald-500/45 bg-emerald-500/[0.08] ring-2 ring-emerald-500/25',
-    selectedTitle: 'text-emerald-600 dark:text-emerald-400',
-    radioActive: 'border-emerald-600 bg-emerald-600 dark:border-emerald-400 dark:bg-emerald-400',
-  },
-  PURPLE: {
-    label: 'Purple House',
-    desc: 'Threat Intelligence, OSINT & Cryptography',
-    dotColor: 'var(--house-purple)',
-    selectedCard:
-      'border-purple-500/45 bg-purple-500/[0.08] ring-2 ring-purple-500/25',
-    selectedTitle: 'text-purple-600 dark:text-purple-400',
-    radioActive: 'border-purple-600 bg-purple-600 dark:border-purple-400 dark:bg-purple-400',
-  },
-};
 
 const ALL_HOUSES: HouseType[] = ['RED', 'BLUE', 'GREEN', 'PURPLE'];
 
@@ -116,11 +70,11 @@ export function HouseTransferModal({
       <DialogContent className="sm:max-w-md p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border max-h-[90vh] flex flex-col">
         {submitted ? (
           <div className="flex flex-col items-center justify-center text-center p-10">
-            <div className="mb-4 flex size-14 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+            <div className="mb-4 flex size-14 items-center justify-center rounded-full border border-house-green/30 bg-house-green/12 text-house-green">
               <CheckCircle2 size={28} />
             </div>
-            <DialogTitle className="font-display-condensed text-2xl font-extrabold text-foreground mb-1.5">
-              Transfer Ticket Logged
+            <DialogTitle className="font-display-condensed text-2xl font-bold text-foreground mb-1.5">
+              Transfer ticket <span className="italic text-house-green">logged</span>.
             </DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground">
               Your house transfer request has been routed to department faculty for review.
@@ -134,8 +88,8 @@ export function HouseTransferModal({
                   <ShieldCheckIcon size={18} />
                 </div>
                 <div>
-                  <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
-                    Request House Transfer
+                  <DialogTitle className="font-display-condensed text-2xl font-bold tracking-tight text-foreground">
+                    Request house <span className="italic text-[#FF5400]">transfer</span>.
                   </DialogTitle>
                   <DialogDescription className="text-xs text-muted-foreground mt-0.5">
                     Submit a specialization transfer ticket for faculty approval.
@@ -161,7 +115,7 @@ export function HouseTransferModal({
                 </label>
                 <div className="flex flex-col gap-2">
                   {availableHouses.map((houseKey) => {
-                    const info = HOUSE_DETAILS[houseKey];
+                    const entry = HOUSE_PALETTE[houseKey];
                     const isSelected = targetHouse === houseKey;
 
                     return (
@@ -169,38 +123,55 @@ export function HouseTransferModal({
                         key={houseKey}
                         type="button"
                         onClick={() => setTargetHouse(houseKey)}
+                        style={
+                          isSelected
+                            ? {
+                                backgroundColor: entry.surface,
+                                borderColor: entry.border,
+                                boxShadow: `0 0 0 2px ${entry.ring}`,
+                              }
+                            : undefined
+                        }
                         className={cn(
                           'flex items-center justify-between rounded-xl border p-3 text-left cursor-pointer transition-[border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)]',
-                          isSelected
-                            ? info.selectedCard
-                            : 'border-border bg-card hover-fine:hover:bg-secondary/50',
+                          !isSelected &&
+                            'border-border bg-card hover-fine:hover:bg-secondary/50',
                         )}
                       >
                         <div className="flex items-start gap-2.5">
                           <span
                             aria-hidden="true"
-                            style={{ backgroundColor: info.dotColor }}
+                            style={{ backgroundColor: entry.color }}
                             className="mt-1.5 size-2 shrink-0 rounded-full"
                           />
                           <div>
                             <div
+                              style={isSelected ? { color: entry.color } : undefined}
                               className={cn(
                                 'text-sm font-semibold',
-                                isSelected ? info.selectedTitle : 'text-foreground',
+                                !isSelected && 'text-foreground',
                               )}
                             >
-                              {info.label}
+                              {entry.name}
                             </div>
                             <div className="text-xs text-muted-foreground mt-0.5">
-                              {info.desc}
+                              {entry.domain}
                             </div>
                           </div>
                         </div>
 
                         <div
+                          style={
+                            isSelected
+                              ? {
+                                  borderColor: entry.color,
+                                  backgroundColor: entry.color,
+                                }
+                              : undefined
+                          }
                           className={cn(
                             'flex size-4 shrink-0 items-center justify-center rounded-full border',
-                            isSelected ? info.radioActive : 'border-border',
+                            !isSelected && 'border-border',
                           )}
                         >
                           {isSelected ? (
@@ -225,7 +196,7 @@ export function HouseTransferModal({
                     className={cn(
                       'font-mono text-[11px] font-semibold tabular-nums',
                       reason.trim().length < 10
-                        ? 'text-rose-500'
+                        ? 'text-house-red'
                         : 'text-muted-foreground',
                     )}
                   >
@@ -244,7 +215,7 @@ export function HouseTransferModal({
               </div>
 
               {error ? (
-                <div className="flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs font-medium text-rose-700 dark:text-rose-300">
+                <div className="flex items-start gap-2 rounded-xl border border-house-red/25 bg-house-red/10 p-3 text-xs font-medium text-house-red">
                   <AlertCircle size={15} className="mt-0.5 shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -264,8 +235,11 @@ export function HouseTransferModal({
                   disabled={loading || reason.trim().length < 10}
                   className="inline-flex h-9 items-center gap-2 rounded-full bg-[#0A0A0A] px-5 text-xs font-semibold text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
+                  {loading ? (
+                    <CryptidStrobeSpinner size={13} aria-hidden />
+                  ) : null}
                   <span>{loading ? 'Submitting…' : 'Submit ticket'}</span>
-                  <ArrowRight size={14} />
+                  {!loading ? <ArrowRight size={14} /> : null}
                 </button>
               </div>
             </form>

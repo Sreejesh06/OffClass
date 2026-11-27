@@ -65,8 +65,8 @@ export function TransactionHistory({
                 className={cn(
                   'inline-flex size-6 shrink-0 items-center justify-center rounded-full border',
                   isPositive
-                    ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                    : 'border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-400',
+                    ? 'border-house-green/25 bg-house-green/10 text-house-green'
+                    : 'border-house-red/25 bg-house-red/10 text-house-red',
                 )}
               >
                 {isPositive ? (
@@ -89,8 +89,8 @@ export function TransactionHistory({
               className={cn(
                 'shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums',
                 isPositive
-                  ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                  : 'border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-400',
+                  ? 'border-house-green/25 bg-house-green/10 text-house-green'
+                  : 'border-house-red/25 bg-house-red/10 text-house-red',
               )}
             >
               {formattedDelta}

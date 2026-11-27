@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Compass01Icon } from '@/components/icons/huge';
+import { Two26ActionPill } from '@/components/opensourceui';
+import { HOUSE_PALETTE } from '@/lib/houses';
 import { api } from '../lib/api';
 import type { House, OpportunityType } from 'shared';
 import { cn } from '../lib/utils';
@@ -25,42 +27,6 @@ const OPPORTUNITY_TYPES: { value: OpportunityType; label: string }[] = [
   { value: 'WORKSHOP', label: 'Workshop / Training' },
   { value: 'CERT_DISCOUNT', label: 'Certification Voucher / Discount' },
   { value: 'OTHER', label: 'Other Dispatch' },
-];
-
-const HOUSE_OPTIONS: {
-  id: House;
-  label: string;
-  dot: string;
-  activeClass: string;
-}[] = [
-  {
-    id: 'RED',
-    label: 'Red House',
-    dot: 'var(--house-red)',
-    activeClass:
-      'border-rose-500/45 bg-rose-500/12 text-rose-700 dark:text-rose-300',
-  },
-  {
-    id: 'BLUE',
-    label: 'Blue House',
-    dot: 'var(--house-blue)',
-    activeClass:
-      'border-blue-500/45 bg-blue-500/12 text-blue-700 dark:text-blue-300',
-  },
-  {
-    id: 'GREEN',
-    label: 'Green House',
-    dot: 'var(--house-green)',
-    activeClass:
-      'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
-  },
-  {
-    id: 'PURPLE',
-    label: 'Purple House',
-    dot: 'var(--house-purple)',
-    activeClass:
-      'border-purple-500/45 bg-purple-500/12 text-purple-700 dark:text-purple-300',
-  },
 ];
 
 const ALL_HOUSES: House[] = ['RED', 'BLUE', 'GREEN', 'PURPLE'];
@@ -194,8 +160,8 @@ export function OpportunityCompose() {
             <Compass01Icon size={22} />
           </div>
           <div>
-            <h1 className="font-display-condensed text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground leading-none">
-              Post an Opportunity
+            <h1 className="font-display-condensed text-3xl sm:text-4xl font-bold tracking-tight text-foreground leading-[1.04]">
+              Dispatch an <span className="italic text-[#FF5400]">opportunity</span>.
             </h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
               Broadcast a CTF, bug bounty, internship, or workshop to department houses.
@@ -204,7 +170,7 @@ export function OpportunityCompose() {
         </div>
 
         {error ? (
-          <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3.5 text-xs font-medium text-rose-700 dark:text-rose-300">
+          <div className="flex items-start gap-2.5 rounded-xl border border-house-red/25 bg-house-red/10 p-3.5 text-xs font-medium text-house-red">
             <AlertCircle size={15} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
@@ -318,27 +284,36 @@ export function OpportunityCompose() {
               ) : null}
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {HOUSE_OPTIONS.map((h) => {
-                const isSelected = targetHouses.has(h.id);
+              {ALL_HOUSES.map((houseId) => {
+                const entry = HOUSE_PALETTE[houseId];
+                const isSelected = targetHouses.has(houseId);
                 return (
                   <button
-                    key={h.id}
+                    key={houseId}
                     type="button"
-                    onClick={() => toggleHouse(h.id)}
+                    onClick={() => toggleHouse(houseId)}
+                    style={
+                      isSelected
+                        ? {
+                            backgroundColor: entry.surfaceStrong,
+                            borderColor: entry.border,
+                            color: entry.color,
+                          }
+                        : undefined
+                    }
                     className={cn(
                       'inline-flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer transition-[transform,background-color,color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.98]',
-                      isSelected
-                        ? h.activeClass
-                        : 'border-border bg-secondary/35 text-muted-foreground hover-fine:hover:bg-secondary hover-fine:hover:text-foreground',
+                      !isSelected &&
+                        'border-border bg-secondary/35 text-muted-foreground hover-fine:hover:bg-secondary hover-fine:hover:text-foreground',
                     )}
                   >
                     <span className="inline-flex items-center gap-2">
                       <span
                         aria-hidden="true"
                         className="size-2 rounded-full"
-                        style={{ backgroundColor: h.dot }}
+                        style={{ backgroundColor: entry.color }}
                       />
-                      <span>{h.label}</span>
+                      <span>{entry.name}</span>
                     </span>
                     {isSelected ? <Check size={13} strokeWidth={2.5} /> : null}
                   </button>
@@ -397,21 +372,21 @@ export function OpportunityCompose() {
           >
             Cancel
           </button>
-          <button
+          <Two26ActionPill
             type="submit"
+            variant="vermilion"
+            size="md"
+            loading={createMutation.isPending}
             disabled={
               createMutation.isPending ||
               !title.trim() ||
               !description.trim() ||
               !externalUrl.trim()
             }
-            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[#FF5400] px-6 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+            icon={<Send size={14} />}
           >
-            <Send size={14} />
-            <span>
-              {createMutation.isPending ? 'Publishing…' : 'Publish opportunity'}
-            </span>
-          </button>
+            {createMutation.isPending ? 'Publishing…' : 'Publish opportunity'}
+          </Two26ActionPill>
         </div>
       </form>
     </div>

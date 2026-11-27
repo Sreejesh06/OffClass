@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Edit3,
   Gift,
-  Loader2,
   Lock,
   Plus,
   Trash2,
@@ -13,8 +12,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { cn } from '../lib/utils';
-import type { House } from '../../../shared/src/schemas/user';
+import { getHousePalette } from '@/lib/houses';
 import {
+  CryptidCipherLoader,
   GraphPaperBackground,
   HoldToConfirmButton,
   ProgressRingCard,
@@ -40,13 +40,6 @@ interface Perk {
   quantityRemaining: number | null;
   isActive: boolean;
 }
-
-const HOUSE_META: Record<House, { label: string; cssVar: string; hex: string }> = {
-  RED: { label: 'Red House', cssVar: 'var(--house-red)', hex: '#E11D48' },
-  BLUE: { label: 'Blue House', cssVar: 'var(--house-blue)', hex: '#2563EB' },
-  GREEN: { label: 'Green House', cssVar: 'var(--house-green)', hex: '#059669' },
-  PURPLE: { label: 'Purple House', cssVar: 'var(--house-purple)', hex: '#7C3AED' },
-};
 
 export function Redeem() {
   const { user } = useAuth();
@@ -81,8 +74,7 @@ export function Redeem() {
     [catalogueData?.items],
   );
   const userPoints = user?.points || 0;
-  const userHouse = user?.house as House | undefined;
-  const houseMeta = userHouse ? HOUSE_META[userHouse] : null;
+  const housePalette = getHousePalette(user?.house);
   const isStaff = user?.role === 'ADMIN' || user?.role === 'TEACHER';
 
   const unlockStats = useMemo(() => {
@@ -179,8 +171,8 @@ export function Redeem() {
 
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
             <div className="space-y-2 max-w-xl">
-              <h1 className="font-display-condensed text-4xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-none">
-                Perks &amp; Bounties Store
+              <h1 className="font-display-condensed text-4xl sm:text-5xl font-bold tracking-tight text-foreground leading-[1.04]">
+                Department <span className="italic text-[#FF5400]">perks</span> &amp; bounties.
               </h1>
               <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
                 Redeem earned term points for CTF priority slots, on-duty academic passes, digital profile badges, and placement referrals. Every redemption is logged on the department ledger.
@@ -193,8 +185,8 @@ export function Redeem() {
               </span>
               <div className="mt-1 flex sm:justify-end items-baseline gap-1.5">
                 <span
-                  className="font-display-condensed text-4xl font-extrabold tabular-nums"
-                  style={{ color: houseMeta?.cssVar ?? '#FF5400' }}
+                  className="font-display-condensed text-4xl font-bold tabular-nums"
+                  style={{ color: housePalette?.color ?? '#FF5400' }}
                 >
                   {userPoints.toLocaleString()}
                 </span>
@@ -222,7 +214,7 @@ export function Redeem() {
             valueText={`${unlockStats.unlockedCount}/${unlockStats.totalCount}`}
             progressLabel="Unlocked"
             ringStartColor="#FF5400"
-            ringEndColor={houseMeta?.hex ?? '#FF7A33'}
+            ringEndColor={housePalette?.color ?? '#FF7A33'}
             stages={
               unlockStats.nextTarget
                 ? [
@@ -253,11 +245,15 @@ export function Redeem() {
 
       {/* ── Catalogue Grid ────────────────────────────────────────────────── */}
       {isLoading ? (
-        <div className="py-16 text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 font-mono text-xs text-muted-foreground">
-            <Loader2 size={14} className="animate-spin text-[#FF5400]" />
-            Loading perks catalogue…
-          </span>
+        <div className="flex justify-center py-16">
+          <CryptidCipherLoader
+            label="Department Perks"
+            phrases={[
+              'Loading perks catalogue…',
+              'Checking seasonal ledger balance…',
+              'Verifying available stock…',
+            ]}
+          />
         </div>
       ) : catalogue.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card py-16 px-6 text-center">
@@ -309,7 +305,7 @@ export function Redeem() {
                     </span>
 
                     {!isAvailable ? (
-                      <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                      <span className="rounded-full border border-house-red/30 bg-house-red/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-house-red">
                         Out of stock
                       </span>
                     ) : perk.quantityRemaining === null ? (
@@ -321,7 +317,7 @@ export function Redeem() {
                         className={cn(
                           'rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums',
                           isLowStock
-                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                            ? 'border-accent-amber/30 bg-accent-amber/10 text-accent-amber'
                             : 'border-border bg-secondary/60 text-muted-foreground',
                         )}
                       >
@@ -331,7 +327,7 @@ export function Redeem() {
                   </div>
 
                   {/* Title & Description */}
-                  <h2 className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
+                  <h2 className="font-display-condensed text-2xl font-bold tracking-tight text-foreground">
                     {perk.name}
                   </h2>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
@@ -347,7 +343,7 @@ export function Redeem() {
                         {!isAvailable ? (
                           'Inventory exhausted'
                         ) : canAfford ? (
-                          <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                          <span className="font-semibold text-house-green">
                             {userPoints.toLocaleString()} / {perk.cost.toLocaleString()} pts · Unlocked
                           </span>
                         ) : (
@@ -374,7 +370,7 @@ export function Redeem() {
                           !isAvailable
                             ? 'bg-muted-foreground/30'
                             : canAfford
-                              ? 'bg-emerald-500'
+                              ? 'bg-house-green'
                               : 'bg-[#FF5400]',
                         )}
                         style={{ transform: `scaleX(${unlockPct / 100})` }}
@@ -383,7 +379,7 @@ export function Redeem() {
                   </div>
 
                   {isConfirmingDelete && isStaff ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/[0.06] p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-house-red/30 bg-house-red/[0.06] p-2.5">
                       <HoldToConfirmButton
                         label="Hold to delete"
                         holdingLabel="Keep holding…"
@@ -449,7 +445,7 @@ export function Redeem() {
                             type="button"
                             onClick={() => setConfirmDeleteId(perk.id)}
                             aria-label={`Delete ${perk.name}`}
-                            className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors duration-150 hover-fine:hover:border-rose-500/35 hover-fine:hover:bg-rose-500/10 hover-fine:hover:text-rose-500"
+                            className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors duration-150 hover-fine:hover:border-house-red/35 hover-fine:hover:bg-house-red/10 hover-fine:hover:text-house-red"
                           >
                             <Trash2 size={15} />
                           </button>
@@ -470,8 +466,8 @@ export function Redeem() {
           {status === 'confirm' && selectedPerk ? (
             <>
               <DialogHeader>
-                <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
-                  Confirm Perk Redemption
+                <DialogTitle className="font-display-condensed text-2xl font-bold tracking-tight text-foreground">
+                  Confirm perk <span className="italic text-[#FF5400]">redemption</span>.
                 </DialogTitle>
                 <DialogDescription className="pt-1 text-sm text-muted-foreground">
                   Spend{' '}
@@ -496,7 +492,7 @@ export function Redeem() {
                   <span className="block text-[10px] uppercase text-muted-foreground">
                     Cost
                   </span>
-                  <span className="font-bold text-rose-600 dark:text-rose-400">
+                  <span className="font-bold text-house-red">
                     -{selectedPerk.cost.toLocaleString()} pts
                   </span>
                 </div>
@@ -504,7 +500,7 @@ export function Redeem() {
                   <span className="block text-[10px] uppercase text-muted-foreground">
                     After
                   </span>
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                  <span className="font-bold text-house-green">
                     {(userPoints - selectedPerk.cost).toLocaleString()} pts
                   </span>
                 </div>
@@ -570,11 +566,18 @@ export function Redeem() {
           ) : null}
 
           {status === 'processing' ? (
-            <div className="flex flex-col items-center justify-center py-10 gap-4 text-center">
-              <Loader2 className="size-10 text-[#FF5400] animate-spin" />
+            <div className="flex flex-col items-center justify-center py-8 gap-4 text-center">
+              <CryptidCipherLoader
+                size="sm"
+                label="Atomic Ledger"
+                phrases={[
+                  'Recording ledger transaction…',
+                  'Verifying idempotency lock…',
+                ]}
+              />
               <div className="space-y-1">
-                <DialogTitle className="font-display-condensed text-2xl font-extrabold text-foreground">
-                  Recording Ledger Transaction…
+                <DialogTitle className="font-display-condensed text-2xl font-bold text-foreground">
+                  Recording ledger <span className="italic text-[#FF5400]">transaction</span>…
                 </DialogTitle>
                 <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
                   Idempotency ID: {idempotencyKey}
@@ -585,12 +588,12 @@ export function Redeem() {
 
           {status === 'success' && selectedPerk ? (
             <div className="flex flex-col items-center text-center py-6 gap-4">
-              <div className="flex size-14 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+              <div className="flex size-14 items-center justify-center rounded-full border border-house-green/30 bg-house-green/12 text-house-green">
                 <CheckCircle2 className="size-8" />
               </div>
               <div className="space-y-1.5">
-                <DialogTitle className="font-display-condensed text-2xl font-extrabold text-foreground">
-                  Redemption Queued
+                <DialogTitle className="font-display-condensed text-2xl font-bold text-foreground">
+                  Redemption <span className="italic text-house-green">queued</span>.
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
                   Your request for{' '}
@@ -606,12 +609,12 @@ export function Redeem() {
 
           {status === 'error' ? (
             <div className="flex flex-col items-center text-center py-6 gap-4">
-              <div className="flex size-14 items-center justify-center rounded-full border border-rose-500/30 bg-rose-500/12 text-rose-600 dark:text-rose-400">
+              <div className="flex size-14 items-center justify-center rounded-full border border-house-red/30 bg-house-red/12 text-house-red">
                 <XCircle className="size-8" />
               </div>
               <div className="space-y-1.5">
-                <DialogTitle className="font-display-condensed text-2xl font-extrabold text-foreground">
-                  Transaction Aborted
+                <DialogTitle className="font-display-condensed text-2xl font-bold text-foreground">
+                  Transaction <span className="italic text-house-red">aborted</span>.
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
                   We could not complete this redemption. Zero points were deducted from your balance.

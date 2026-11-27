@@ -24,10 +24,13 @@ import {
 } from 'react-icons/si';
 import {
   CopyButton,
+  CryptidCipherLoader,
+  CryptidStrobeSpinner,
   GraphPaperBackground,
   ProgressRingCard,
   SegmentedToggleButton,
 } from '@/components/opensourceui';
+import { resolveHousePalette } from '@/lib/houses';
 import {
   Award01Icon,
   CodeIcon,
@@ -111,46 +114,7 @@ interface ProfileData {
   activePlatforms: string[];
 }
 
-// ─── House & Platform Metadata ────────────────────────────────────────────────
-
-const HOUSE_CONFIG = {
-  RED: {
-    label: 'Red House',
-    shortLabel: 'Red',
-    cssVar: 'var(--house-red)',
-    hex: '#E11D48',
-    desc: 'Penetration Testing & Offensive Security',
-    pillClass:
-      'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
-  },
-  BLUE: {
-    label: 'Blue House',
-    shortLabel: 'Blue',
-    cssVar: 'var(--house-blue)',
-    hex: '#2563EB',
-    desc: 'Defensive Security & Incident Response',
-    pillClass:
-      'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300',
-  },
-  GREEN: {
-    label: 'Green House',
-    shortLabel: 'Green',
-    cssVar: 'var(--house-green)',
-    hex: '#059669',
-    desc: 'Secure Architecture & DevSecOps',
-    pillClass:
-      'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-  },
-  PURPLE: {
-    label: 'Purple House',
-    shortLabel: 'Purple',
-    cssVar: 'var(--house-purple)',
-    hex: '#7C3AED',
-    desc: 'Cryptography, OSINT & Threat Research',
-    pillClass:
-      'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300',
-  },
-} as const;
+// ─── Platform Metadata ────────────────────────────────────────────────────────
 
 const PROVIDER_NAMES: Record<string, string> = {
   GITHUB: 'GitHub',
@@ -376,8 +340,8 @@ function ActivityHeatmap({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
-              365-Day Proof-of-Work Matrix
+            <h3 className="font-display-condensed text-2xl font-bold tracking-tight text-foreground">
+              365-day <span className="italic text-[#FF5400]">proof-of-work</span> matrix
             </h3>
             <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-semibold text-foreground tabular-nums">
               {totalContributions.toLocaleString()} events · {activeDaysCount} active days
@@ -596,10 +560,15 @@ export function ProfilePortfolio() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-16 text-center">
-        <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 font-mono text-xs text-muted-foreground">
-          Loading operative dossier…
-        </span>
+      <div className="mx-auto flex max-w-6xl justify-center px-4 py-20">
+        <CryptidCipherLoader
+          label="Operative Dossier"
+          phrases={[
+            'Decrypting student dossier…',
+            'Verifying seasonal house ledger…',
+            'Checking cryptographic seals…',
+          ]}
+        />
       </div>
     );
   }
@@ -607,7 +576,7 @@ export function ProfilePortfolio() {
   if (error || !data) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
-        <div className="rounded-2xl border border-rose-500/25 bg-rose-500/10 p-6 font-mono text-sm text-rose-600 dark:text-rose-400">
+        <div className="rounded-2xl border border-house-red/25 bg-house-red/10 p-6 font-mono text-sm text-house-red">
           Operative dossier not found.
         </div>
       </div>
@@ -616,7 +585,7 @@ export function ProfilePortfolio() {
 
   const profile: ProfileData = data;
   const isOwner = !userId || userId === user?.id;
-  const hConf = HOUSE_CONFIG[profile.house] || HOUSE_CONFIG.RED;
+  const housePalette = resolveHousePalette(profile.house);
   const shareUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}/profile/${profile.id}`
@@ -666,13 +635,13 @@ export function ProfilePortfolio() {
               valueText={`${completedStages}/3`}
               progressLabel="Ready"
               ringStartColor="#FF5400"
-              ringEndColor={hConf.hex}
+              ringEndColor={housePalette.color}
               stages={[
                 {
                   label: '1. Specialization & bio summary',
                   value: hasIdentity ? 100 : 20,
                   displayValue: hasIdentity ? 'Done' : 'Pending',
-                  color: hasIdentity ? 'bg-emerald-500' : 'bg-[#FF5400]',
+                  color: hasIdentity ? 'bg-house-green' : 'bg-[#FF5400]',
                 },
                 {
                   label: '2. Linked telemetry handles (GitHub / HTB / CF)',
@@ -680,13 +649,13 @@ export function ProfilePortfolio() {
                   displayValue: hasLinkedAccounts
                     ? `${profile.profileLinks.length} linked`
                     : '0 linked',
-                  color: hasLinkedAccounts ? 'bg-emerald-500' : 'bg-[#FF5400]',
+                  color: hasLinkedAccounts ? 'bg-house-green' : 'bg-[#FF5400]',
                 },
                 {
                   label: '3. Anchored certificates or CTF wins',
                   value: hasCredentials ? 100 : 0,
                   displayValue: hasCredentials ? 'Verified' : 'Add proof',
-                  color: hasCredentials ? 'bg-emerald-500' : 'bg-[#FF5400]',
+                  color: hasCredentials ? 'bg-house-green' : 'bg-[#FF5400]',
                 },
               ]}
               footerSlot={
@@ -731,13 +700,13 @@ export function ProfilePortfolio() {
         <section
           className="relative overflow-hidden rounded-2xl border border-border bg-card"
           style={{
-            borderTopColor: `color-mix(in srgb, ${hConf.cssVar} 55%, var(--border))`,
+            borderTopColor: `color-mix(in srgb, ${housePalette.color} 55%, var(--border))`,
           }}
         >
           <div
             aria-hidden="true"
             className="h-1 w-full"
-            style={{ backgroundColor: hConf.cssVar }}
+            style={{ backgroundColor: housePalette.color }}
           />
 
           <GraphPaperBackground cellSize={28} className="p-6 sm:p-8">
@@ -771,17 +740,19 @@ export function ProfilePortfolio() {
                 <div className="min-w-0 flex-1 space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={cn(
-                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider',
-                        hConf.pillClass,
-                      )}
+                      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider"
+                      style={{
+                        backgroundColor: housePalette.surface,
+                        borderColor: housePalette.border,
+                        color: housePalette.color,
+                      }}
                     >
                       <span
                         aria-hidden="true"
                         className="size-1.5 rounded-full"
-                        style={{ backgroundColor: hConf.cssVar }}
+                        style={{ backgroundColor: housePalette.color }}
                       />
-                      {hConf.label}
+                      {housePalette.name}
                     </span>
 
                     {anchoredCount > 0 ? (
@@ -793,7 +764,7 @@ export function ProfilePortfolio() {
 
                     {isOwner ? (
                       transferStatus?.hasPending ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-accent-amber/30 bg-accent-amber/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent-amber">
                           <Clock size={11} />
                           Transfer pending
                         </span>
@@ -810,7 +781,7 @@ export function ProfilePortfolio() {
                     ) : null}
                   </div>
 
-                  <h1 className="font-display-condensed text-4xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-none">
+                  <h1 className="font-display-condensed text-4xl sm:text-5xl font-bold tracking-tight text-foreground leading-[1.04]">
                     {profile.name}
                   </h1>
 
@@ -821,7 +792,7 @@ export function ProfilePortfolio() {
                         {profile.workDomain}
                       </span>
                     ) : (
-                      <span>{hConf.desc}</span>
+                      <span>{housePalette.domain}</span>
                     )}
                     <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
                       <Calendar size={13} />
@@ -883,8 +854,8 @@ export function ProfilePortfolio() {
                   </span>
                   <div className="mt-1 flex items-baseline gap-1.5">
                     <span
-                      className="font-display-condensed text-3xl sm:text-4xl font-extrabold tabular-nums"
-                      style={{ color: hConf.cssVar }}
+                      className="font-display-condensed text-3xl sm:text-4xl font-bold tabular-nums"
+                      style={{ color: housePalette.color }}
                     >
                       {profile.points.toLocaleString()}
                     </span>
@@ -899,7 +870,7 @@ export function ProfilePortfolio() {
                     Department Standing
                   </span>
                   <div className="mt-1 flex items-baseline gap-2">
-                    <span className="font-display-condensed text-3xl sm:text-4xl font-extrabold text-foreground tabular-nums">
+                    <span className="font-display-condensed text-3xl sm:text-4xl font-bold text-foreground tabular-nums">
                       Dept #{profile.rankOverall}
                     </span>
                     <Link
@@ -913,16 +884,16 @@ export function ProfilePortfolio() {
 
                 <div className="rounded-xl border border-border bg-secondary/45 px-4 py-3.5">
                   <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                    {hConf.label} Rank
+                    {housePalette.name} Rank
                   </span>
                   <div className="mt-1 flex items-baseline gap-2">
-                    <span className="font-display-condensed text-3xl sm:text-4xl font-extrabold text-foreground tabular-nums">
+                    <span className="font-display-condensed text-3xl sm:text-4xl font-bold text-foreground tabular-nums">
                       {profile.rankInHouse !== null
                         ? `House #${profile.rankInHouse}`
                         : 'House —'}
                     </span>
                     <span className="font-mono text-[11px] text-muted-foreground">
-                      {hConf.shortLabel} roster
+                      {housePalette.shortName} roster
                     </span>
                   </div>
                 </div>
@@ -935,8 +906,8 @@ export function ProfilePortfolio() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pt-2">
           <div className="flex items-center gap-2.5">
             <Layers01Icon size={18} className="text-[#FF5400]" />
-            <h2 className="font-display-condensed text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-              Permanent Proof of Work
+            <h2 className="font-display-condensed text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              Permanent <span className="italic text-[#FF5400]">proof</span> of work.
             </h2>
           </div>
           <span className="font-mono text-xs text-muted-foreground">
@@ -956,8 +927,8 @@ export function ProfilePortfolio() {
                     <CodeIcon size={16} />
                   </div>
                   <div>
-                    <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
-                      Synced Telemetry
+                    <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
+                      Synced telemetry
                     </h3>
                     <p className="text-[11px] text-muted-foreground">
                       Verified external platform output
@@ -1035,10 +1006,10 @@ export function ProfilePortfolio() {
                                   className={cn(
                                     'size-2 shrink-0 rounded-full',
                                     isSyncedOk
-                                      ? 'bg-emerald-500'
+                                      ? 'bg-house-green'
                                       : isFailed
-                                        ? 'bg-rose-500'
-                                        : 'bg-amber-500',
+                                        ? 'bg-house-red'
+                                        : 'bg-accent-amber',
                                   )}
                                 />
                               </div>
@@ -1096,8 +1067,8 @@ export function ProfilePortfolio() {
             {profile.skills.length > 0 || isOwner ? (
               <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
-                    Technical Arsenal
+                  <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
+                    Technical arsenal
                   </h3>
                   {isOwner ? (
                     <button
@@ -1135,9 +1106,9 @@ export function ProfilePortfolio() {
               <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Award01Icon size={17} className="text-amber-500" />
-                    <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
-                      Department Honors &amp; Badges
+                    <Award01Icon size={17} className="text-accent-amber" />
+                    <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
+                      Department honors &amp; badges
                     </h3>
                   </div>
                   <span className="font-mono text-xs text-muted-foreground tabular-nums">
@@ -1162,8 +1133,8 @@ export function ProfilePortfolio() {
                     <TrophyIcon size={16} />
                   </div>
                   <div>
-                    <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
-                      Verified Achievements
+                    <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
+                      Verified achievements
                     </h3>
                     <p className="text-[11px] text-muted-foreground">
                       CTFs, hackathons, publications &amp; Polygon Amoy notary proofs
@@ -1248,7 +1219,7 @@ export function ProfilePortfolio() {
                           <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/70">
                             <Link
                               to={`/verify/${ach.id}`}
-                              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 transition-colors duration-150 hover-fine:hover:bg-emerald-500/20"
+                              className="inline-flex items-center gap-1.5 rounded-full border border-house-green/30 bg-house-green/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-house-green transition-colors duration-150 hover-fine:hover:bg-house-green/20"
                             >
                               <ShieldCheckIcon size={13} />
                               <span>Verify proof</span>
@@ -1283,12 +1254,12 @@ export function ProfilePortfolio() {
               <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex size-8 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/12 text-amber-600 dark:text-amber-400">
+                    <div className="flex size-8 items-center justify-center rounded-xl border border-accent-amber/30 bg-accent-amber/12 text-accent-amber">
                       <FileCheckIcon size={16} />
                     </div>
                     <div>
-                      <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
-                        Certifications &amp; Licenses
+                      <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
+                        Certifications &amp; licenses
                       </h3>
                       <p className="text-[11px] text-muted-foreground">
                         Vault-stored credentials &amp; cryptographic hashes
@@ -1309,7 +1280,7 @@ export function ProfilePortfolio() {
                 </div>
 
                 {certActionError ? (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-300">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-house-red/25 bg-house-red/10 px-3.5 py-2 text-xs text-house-red">
                     <span className="flex items-center gap-2">
                       <AlertCircle size={14} className="shrink-0" />
                       {certActionError}
@@ -1344,7 +1315,7 @@ export function ProfilePortfolio() {
                             >
                               <FileCheckIcon
                                 size={18}
-                                className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400"
+                                className="mt-0.5 shrink-0 text-accent-amber"
                               />
                               <div className="min-w-0">
                                 <span className="block truncate text-sm font-semibold text-foreground hover-fine:group-hover:text-[#FF5400] transition-colors duration-150">
@@ -1372,7 +1343,7 @@ export function ProfilePortfolio() {
                                   setConfirmDeleteCertId(cert.id);
                                 }}
                                 aria-label="Delete certificate"
-                                className="rounded-lg p-1.5 text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-rose-500/10 hover-fine:hover:text-rose-500 cursor-pointer"
+                                className="rounded-lg p-1.5 text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-house-red/10 hover-fine:hover:text-house-red cursor-pointer"
                               >
                                 <Trash2 size={14} />
                               </button>
@@ -1381,8 +1352,8 @@ export function ProfilePortfolio() {
 
                           {/* Inline two-step delete confirmation (replaces window.confirm/alert) */}
                           {isConfirmingDelete ? (
-                            <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5">
-                              <span className="text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                            <div className="flex items-center justify-between gap-2 rounded-lg border border-house-red/30 bg-house-red/10 px-2.5 py-1.5">
+                              <span className="text-[11px] font-medium text-house-red">
                                 Delete credential?
                               </span>
                               <div className="flex items-center gap-1.5">
@@ -1397,9 +1368,12 @@ export function ProfilePortfolio() {
                                   type="button"
                                   disabled={deleteCertMutation.isPending}
                                   onClick={() => deleteCertMutation.mutate(cert.id)}
-                                  className="rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-semibold text-white disabled:opacity-50 cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded-md bg-house-red px-2 py-0.5 text-[11px] font-semibold text-white disabled:opacity-50 cursor-pointer"
                                 >
-                                  {deleteCertMutation.isPending ? '…' : 'Confirm'}
+                                  {deleteCertMutation.isPending ? (
+                                    <CryptidStrobeSpinner size={11} aria-hidden />
+                                  ) : null}
+                                  <span>Confirm</span>
                                 </button>
                               </div>
                             </div>
@@ -1407,7 +1381,7 @@ export function ProfilePortfolio() {
                             <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/70">
                               <Link
                                 to={`/verify/${cert.id}`}
-                                className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 transition-colors duration-150 hover-fine:hover:bg-emerald-500/20"
+                                className="inline-flex items-center gap-1 rounded-full border border-house-green/30 bg-house-green/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-house-green transition-colors duration-150 hover-fine:hover:bg-house-green/20"
                               >
                                 <ShieldCheckIcon size={12} />
                                 <span>Verify proof</span>
@@ -1444,8 +1418,8 @@ export function ProfilePortfolio() {
                     <div className="flex size-8 items-center justify-center rounded-xl border border-border bg-secondary text-foreground">
                       <Layers01Icon size={16} />
                     </div>
-                    <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
-                      Experience &amp; Security Roles
+                    <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
+                      Experience &amp; security roles
                     </h3>
                   </div>
                   {isOwner ? (
@@ -1469,7 +1443,7 @@ export function ProfilePortfolio() {
                       >
                         <span
                           aria-hidden="true"
-                          style={{ backgroundColor: hConf.cssVar }}
+                          style={{ backgroundColor: housePalette.color }}
                           className="absolute top-2 left-[-3.5px] size-2 rounded-full ring-4 ring-card"
                         />
                         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1505,8 +1479,8 @@ export function ProfilePortfolio() {
             <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
-                    Seasonal Point Ledger
+                  <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
+                    Seasonal point ledger
                   </h3>
                   <p className="text-[11px] text-muted-foreground">
                     Audited point awards &amp; perk redemptions for the active term
@@ -1540,7 +1514,7 @@ export function ProfilePortfolio() {
         {/* ── Full-Width 365-Day Activity Matrix ───────────────────────────── */}
         <ActivityHeatmap
           heatmap={profile.heatmap}
-          houseCssVar={hConf.cssVar}
+          houseCssVar={housePalette.color}
           activePlatforms={profile.activePlatforms}
         />
       </div>

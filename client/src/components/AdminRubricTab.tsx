@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Pencil, Search, X } from "lucide-react";
 
 import { SlidersHorizontalIcon } from "@/components/icons/huge";
+import { CryptidCipherLoader } from "@/components/opensourceui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
@@ -170,8 +171,15 @@ export function AdminRubricTab() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center rounded-2xl border border-border bg-card px-6 py-14 text-sm font-medium text-muted-foreground">
-        Loading points rubric…
+      <div className="flex justify-center rounded-2xl border border-border bg-card px-6 py-14">
+        <CryptidCipherLoader
+          size="sm"
+          label="Scoring Matrix"
+          phrases={[
+            "Loading points rubric…",
+            "Reading semester caps…",
+          ]}
+        />
       </div>
     );
   }
@@ -433,11 +441,14 @@ export function AdminRubricTab() {
                                 <Button
                                   type="button"
                                   size="xs"
+                                  loading={updateMutation.isPending}
                                   disabled={updateMutation.isPending}
                                   onClick={() => handleSave(item.id)}
                                   className="bg-house-green text-white hover-fine:hover:opacity-92"
                                 >
-                                  <Check size={13} />
+                                  {!updateMutation.isPending ? (
+                                    <Check size={13} />
+                                  ) : null}
                                   <span>
                                     {updateMutation.isPending ? "Saving…" : "Save"}
                                   </span>

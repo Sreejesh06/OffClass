@@ -19,6 +19,10 @@ import {
 } from 'react-icons/si';
 import { api } from '../lib/api';
 import { cn } from '@/lib/cn';
+import {
+  CryptidCipherLoader,
+  CryptidStrobeSpinner,
+} from '@/components/opensourceui';
 
 type SyncState = 'NOT_LINKED' | 'SYNCING' | 'STALE' | 'FAILED' | 'UP_TO_DATE';
 
@@ -110,7 +114,7 @@ function getPlatformIcon(id: string) {
       );
     case 'HTB':
       return (
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/12 text-emerald-600 dark:text-[#9FEF00]">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-house-green/30 bg-house-green/12 text-house-green">
           <SiHackthebox size={17} />
         </div>
       );
@@ -122,13 +126,13 @@ function getPlatformIcon(id: string) {
       );
     case 'LEETCODE':
       return (
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#FFA116]/30 bg-[#FFA116]/12 text-[#D97706] dark:text-[#FFA116]">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-accent-amber/30 bg-accent-amber/12 text-accent-amber">
           <SiLeetcode size={17} />
         </div>
       );
     case 'GFG':
       return (
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#2F8D46]/30 bg-[#2F8D46]/12 text-[#2F8D46] dark:text-emerald-400">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-house-green/30 bg-house-green/12 text-house-green">
           <SiGeeksforgeeks size={17} />
         </div>
       );
@@ -340,8 +344,15 @@ export function AccountLinker({
 
   if (isLoading) {
     return (
-      <div className="py-8 text-center font-mono text-xs text-muted-foreground">
-        Loading platform telemetry connectors…
+      <div className="flex justify-center py-10">
+        <CryptidCipherLoader
+          size="sm"
+          label="Telemetry"
+          phrases={[
+            'Loading platform telemetry connectors…',
+            'Checking verified sync status…',
+          ]}
+        />
       </div>
     );
   }
@@ -368,7 +379,7 @@ export function AccountLinker({
             className={cn(
               'rounded-2xl border bg-card p-3.5 transition-[border-color,background-color] duration-150 ease-[var(--ease-out)]',
               platform.state === 'FAILED'
-                ? 'border-rose-500/35 bg-rose-500/[0.03]'
+                ? 'border-house-red/35 bg-house-red/[0.03]'
                 : isHighlighted || isExpanded
                   ? 'border-[#FF5400]/55'
                   : 'border-border hover-fine:hover:border-foreground/20',
@@ -395,27 +406,27 @@ export function AccountLinker({
                   <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                     {isSyncingThis ? (
                       <>
-                        <RefreshCw size={12} className="animate-spin text-[#FF5400]" />
+                        <CryptidStrobeSpinner size={13} className="text-[#FF5400]" aria-hidden />
                         <span className="text-[#FF5400] font-medium">Syncing telemetry…</span>
                       </>
                     ) : platform.state === 'UP_TO_DATE' ? (
                       <>
-                        <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+                        <CheckCircle2 size={13} className="text-house-green shrink-0" />
                         <span className="font-mono text-[11px] tabular-nums">
                           Synced {platform.lastSync}
                         </span>
                       </>
                     ) : platform.state === 'STALE' ? (
                       <>
-                        <Clock size={13} className="text-amber-500 shrink-0" />
+                        <Clock size={13} className="text-accent-amber shrink-0" />
                         <span className="font-mono text-[11px] tabular-nums">
                           {platform.lastSync}
                         </span>
                       </>
                     ) : platform.state === 'FAILED' ? (
                       <>
-                        <AlertCircle size={13} className="text-rose-500 shrink-0" />
-                        <span className="text-rose-600 dark:text-rose-400">
+                        <AlertCircle size={13} className="text-house-red shrink-0" />
+                        <span className="text-house-red">
                           Sync attention required
                         </span>
                       </>
@@ -438,10 +449,11 @@ export function AccountLinker({
                     disabled={isSyncingThis || syncMutation.isPending}
                     className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 text-xs font-semibold text-foreground transition-[transform,background-color,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    <RefreshCw
-                      size={12}
-                      className={cn(isSyncingThis && 'animate-spin')}
-                    />
+                    {isSyncingThis ? (
+                      <CryptidStrobeSpinner size={12} className="text-[#FF5400]" aria-hidden />
+                    ) : (
+                      <RefreshCw size={12} />
+                    )}
                     <span>{platform.state === 'FAILED' ? 'Retry' : 'Sync'}</span>
                   </button>
                 )}
@@ -480,7 +492,7 @@ export function AccountLinker({
 
             {/* Inline error banner (no window.alert!) */}
             {errorMessage && !isExpanded ? (
-              <div className="mt-2.5 flex items-start justify-between gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+              <div className="mt-2.5 flex items-start justify-between gap-2 rounded-xl border border-house-red/25 bg-house-red/10 px-3 py-2 text-xs text-house-red">
                 <div className="flex items-start gap-2">
                   <AlertCircle size={14} className="mt-0.5 shrink-0" />
                   <span>{errorMessage}</span>
@@ -544,15 +556,18 @@ export function AccountLinker({
                     <button
                       type="submit"
                       disabled={isSavingThis || !(handleInputs[platform.id] ?? '').trim()}
-                      className="h-9 rounded-xl bg-[#FF5400] px-4 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#FF5400] px-4 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                     >
-                      {isSavingThis ? 'Linking & syncing…' : 'Save & sync'}
+                      {isSavingThis ? (
+                        <CryptidStrobeSpinner size={13} aria-hidden />
+                      ) : null}
+                      <span>{isSavingThis ? 'Linking & syncing…' : 'Save & sync'}</span>
                     </button>
                   </div>
                 </div>
 
                 {inlineErrors[platform.id] ? (
-                  <div className="flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                  <div className="flex items-start gap-2 rounded-xl border border-house-red/25 bg-house-red/10 px-3 py-2 text-xs text-house-red">
                     <AlertCircle size={14} className="mt-0.5 shrink-0" />
                     <span>{inlineErrors[platform.id]}</span>
                   </div>

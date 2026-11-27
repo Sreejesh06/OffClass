@@ -24,9 +24,11 @@ import {
 } from "@/components/icons/huge";
 import {
   CopyButton,
+  CryptidCipherLoader,
   HoldToConfirmButton,
   Two26ActionPill,
 } from "@/components/opensourceui";
+import { getHousePalette } from "@/lib/houses";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -122,40 +124,44 @@ interface AttachmentLightboxState {
   index: number;
 }
 
-function getHousePillClasses(house?: string | null): string {
-  switch ((house ?? "").toUpperCase()) {
-    case "RED":
-      return "border-house-red/25 bg-house-red/10 text-house-red";
-    case "BLUE":
-      return "border-house-blue/25 bg-house-blue/10 text-house-blue";
-    case "GREEN":
-      return "border-house-green/25 bg-house-green/10 text-house-green";
-    case "PURPLE":
-      return "border-house-purple/25 bg-house-purple/10 text-house-purple";
-    default:
-      return "border-border bg-secondary text-muted-foreground";
+function HousePill({
+  house,
+  showDot = false,
+}: {
+  house?: string | null;
+  showDot?: boolean;
+}) {
+  const palette = getHousePalette(house);
+  if (!palette) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        {showDot ? (
+          <span aria-hidden className="size-1.5 rounded-full bg-muted-foreground" />
+        ) : null}
+        <span>Unassigned</span>
+      </span>
+    );
   }
-}
 
-function getHouseDotClasses(house?: string | null): string {
-  switch ((house ?? "").toUpperCase()) {
-    case "RED":
-      return "bg-house-red";
-    case "BLUE":
-      return "bg-house-blue";
-    case "GREEN":
-      return "bg-house-green";
-    case "PURPLE":
-      return "bg-house-purple";
-    default:
-      return "bg-muted-foreground";
-  }
-}
-
-function formatHouseName(house?: string | null): string {
-  if (!house) return "Unassigned";
-  const upper = house.toUpperCase();
-  return upper.charAt(0) + upper.slice(1).toLowerCase();
+  return (
+    <span
+      style={{
+        backgroundColor: palette.surface,
+        borderColor: palette.border,
+        color: palette.color,
+      }}
+      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold"
+    >
+      {showDot ? (
+        <span
+          aria-hidden
+          style={{ backgroundColor: palette.color }}
+          className="size-1.5 rounded-full"
+        />
+      ) : null}
+      <span>{palette.shortName}</span>
+    </span>
+  );
 }
 
 function formatShortDate(iso?: string | null): string {
@@ -435,8 +441,8 @@ export function AdminDashboard() {
           <ShieldCheckIcon size={24} />
         </div>
         <div className="space-y-1">
-          <h1 className="m-0 font-display text-3xl font-extrabold tracking-tight text-foreground uppercase">
-            Access restricted
+          <h1 className="m-0 font-display-condensed text-3xl font-bold tracking-tight text-foreground">
+            Access <span className="italic text-house-red">restricted</span>.
           </h1>
           <p className="m-0 text-sm text-muted-foreground [text-wrap:pretty]">
             Faculty or administrator credentials are required to open Department Command.
@@ -586,7 +592,7 @@ export function AdminDashboard() {
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-[11px] font-semibold tracking-widest text-[#FF5400] uppercase">
-              SECE Cybersecurity · Faculty operations
+              SECE Cybersecurity · Department Command
             </span>
             <span className="inline-flex items-center rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
               {user?.role === "ADMIN" ? "Admin access" : "Faculty access"}
@@ -594,8 +600,8 @@ export function AdminDashboard() {
           </div>
           <div className="flex items-center gap-2.5">
             <ShieldCheckIcon size={26} className="shrink-0 text-[#FF5400]" />
-            <h1 className="m-0 font-display-condensed text-3xl font-extrabold text-foreground sm:text-4xl">
-              Department command
+            <h1 className="m-0 font-display-condensed text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+              Faculty <span className="italic text-[#FF5400]">operations</span>.
             </h1>
           </div>
           <p className="m-0 max-w-[64ch] text-sm text-muted-foreground [text-wrap:pretty]">
@@ -743,8 +749,15 @@ export function AdminDashboard() {
             </div>
 
             {loadingFills ? (
-              <div className="px-6 py-14 text-center text-sm font-medium text-muted-foreground">
-                Loading fulfillment queue…
+              <div className="flex justify-center px-6 py-14">
+                <CryptidCipherLoader
+                  size="sm"
+                  label="Fulfillment Queue"
+                  phrases={[
+                    "Loading fulfillment queue…",
+                    "Checking pending perk claims…",
+                  ]}
+                />
               </div>
             ) : fulfillments.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
@@ -835,21 +848,7 @@ export function AdminDashboard() {
                                   </div>
                                 )}
                                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                                  <span
-                                    className={cn(
-                                      "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
-                                      getHousePillClasses(f.user?.house),
-                                    )}
-                                  >
-                                    <span
-                                      aria-hidden
-                                      className={cn(
-                                        "size-1.5 rounded-full",
-                                        getHouseDotClasses(f.user?.house),
-                                      )}
-                                    />
-                                    <span>{formatHouseName(f.user?.house)}</span>
-                                  </span>
+                                  <HousePill house={f.user?.house} showDot />
                                 </div>
                               </div>
                             </div>
@@ -881,6 +880,7 @@ export function AdminDashboard() {
                             <Button
                               type="button"
                               size="sm"
+                              loading={isRowPending}
                               disabled={fulfillMutation.isPending}
                               onClick={() => fulfillMutation.mutate(f.id)}
                               className="bg-house-green text-white hover-fine:hover:opacity-92"
@@ -918,8 +918,15 @@ export function AdminDashboard() {
             </div>
 
             {loadingApprovals ? (
-              <div className="px-6 py-14 text-center text-sm font-medium text-muted-foreground">
-                Loading point submissions…
+              <div className="flex justify-center px-6 py-14">
+                <CryptidCipherLoader
+                  size="sm"
+                  label="Approvals Queue"
+                  phrases={[
+                    "Loading point submissions…",
+                    "Verifying pending proofs…",
+                  ]}
+                />
               </div>
             ) : approvals.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
@@ -990,34 +997,13 @@ export function AdminDashboard() {
                               )}
 
                               <div className="flex flex-wrap items-center gap-1">
-                                <span
-                                  className={cn(
-                                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
-                                    getHousePillClasses(a.studentHouse),
-                                  )}
-                                >
-                                  <span
-                                    aria-hidden
-                                    className={cn(
-                                      "size-1.5 rounded-full",
-                                      getHouseDotClasses(a.studentHouse),
-                                    )}
-                                  />
-                                  <span>{formatHouseName(a.studentHouse)}</span>
-                                </span>
+                                <HousePill house={a.studentHouse} showDot />
                                 {a.targetHouse ? (
                                   <>
                                     <span className="text-xs text-muted-foreground">
                                       →
                                     </span>
-                                    <span
-                                      className={cn(
-                                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
-                                        getHousePillClasses(a.targetHouse),
-                                      )}
-                                    >
-                                      {formatHouseName(a.targetHouse)}
-                                    </span>
+                                    <HousePill house={a.targetHouse} />
                                   </>
                                 ) : null}
                               </div>
@@ -1049,6 +1035,10 @@ export function AdminDashboard() {
                               <Button
                                 type="button"
                                 size="sm"
+                                loading={
+                                  isRowMutating &&
+                                  Boolean(approveMutation.variables?.approved)
+                                }
                                 disabled={approveMutation.isPending}
                                 onClick={() => handleApprove(a.id, true)}
                                 className="border-house-green/30 bg-house-green/12 text-house-green hover-fine:hover:bg-house-green hover-fine:hover:text-white"
@@ -1062,6 +1052,10 @@ export function AdminDashboard() {
                                 type="button"
                                 variant="destructive"
                                 size="sm"
+                                loading={
+                                  isRowMutating &&
+                                  !approveMutation.variables?.approved
+                                }
                                 disabled={approveMutation.isPending}
                                 onClick={() => handleApprove(a.id, false)}
                               >
@@ -1107,8 +1101,15 @@ export function AdminDashboard() {
             </div>
 
             {loadingComplaints ? (
-              <div className="px-6 py-14 text-center text-sm font-medium text-muted-foreground">
-                Loading anonymous grievances…
+              <div className="flex justify-center px-6 py-14">
+                <CryptidCipherLoader
+                  size="sm"
+                  label="Zero-Knowledge Vault"
+                  phrases={[
+                    "Loading anonymous grievances…",
+                    "Reading day-bucketed queue…",
+                  ]}
+                />
               </div>
             ) : complaints.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
@@ -1291,6 +1292,11 @@ export function AdminDashboard() {
                               type="button"
                               variant="destructive"
                               size="sm"
+                              loading={
+                                complaintMutation.isPending &&
+                                complaintMutation.variables?.id === c.id &&
+                                complaintMutation.variables?.status === "REJECTED"
+                              }
                               disabled={complaintMutation.isPending}
                               onClick={() => handleSaveNotes(c.id, "REJECTED")}
                             >
@@ -1300,6 +1306,11 @@ export function AdminDashboard() {
                               type="button"
                               variant="outline"
                               size="sm"
+                              loading={
+                                complaintMutation.isPending &&
+                                complaintMutation.variables?.id === c.id &&
+                                complaintMutation.variables?.status === "UNDER_REVIEW"
+                              }
                               disabled={complaintMutation.isPending}
                               onClick={() =>
                                 handleSaveNotes(c.id, "UNDER_REVIEW")
@@ -1310,6 +1321,11 @@ export function AdminDashboard() {
                             <Button
                               type="button"
                               size="sm"
+                              loading={
+                                complaintMutation.isPending &&
+                                complaintMutation.variables?.id === c.id &&
+                                complaintMutation.variables?.status === "PUBLISHED"
+                              }
                               disabled={complaintMutation.isPending}
                               onClick={() => handleSaveNotes(c.id, "PUBLISHED")}
                               className="bg-house-green text-white hover-fine:hover:opacity-92"
@@ -1345,8 +1361,15 @@ export function AdminDashboard() {
             </div>
 
             {loadingRisk ? (
-              <div className="px-6 py-14 text-center text-sm font-medium text-muted-foreground">
-                Checking cohort sign-in activity…
+              <div className="flex justify-center px-6 py-14">
+                <CryptidCipherLoader
+                  size="sm"
+                  label="Cohort Telemetry"
+                  phrases={[
+                    "Checking cohort sign-in activity…",
+                    "Flagging 21+ day inactive accounts…",
+                  ]}
+                />
               </div>
             ) : riskStudents.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
@@ -1408,21 +1431,7 @@ export function AdminDashboard() {
                         </td>
 
                         <td className="px-4 py-3.5">
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
-                              getHousePillClasses(student.house),
-                            )}
-                          >
-                            <span
-                              aria-hidden
-                              className={cn(
-                                "size-1.5 rounded-full",
-                                getHouseDotClasses(student.house),
-                              )}
-                            />
-                            <span>{formatHouseName(student.house)}</span>
-                          </span>
+                          <HousePill house={student.house} showDot />
                         </td>
 
                         <td className="px-4 py-3.5 font-mono text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
