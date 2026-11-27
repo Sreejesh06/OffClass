@@ -35,6 +35,12 @@ export function VerifyEmail() {
       : "No verification token provided.",
   );
 
+  const [resendEmail, setResendEmail] = useState("");
+  const [resendState, setResendState] = useState<
+    "idle" | "sending" | "sent" | "error"
+  >("idle");
+  const [resendMsg, setResendMsg] = useState("");
+
   useEffect(() => {
     if (!token) {
       return;
@@ -64,6 +70,33 @@ export function VerifyEmail() {
       cancelled = true;
     };
   }, [token]);
+
+  const handleResend = async () => {
+    const cleaned = resendEmail.trim();
+    if (!cleaned || !cleaned.includes("@")) {
+      setResendState("error");
+      setResendMsg("Enter your @sece.ac.in email address.");
+      return;
+    }
+    setResendState("sending");
+    setResendMsg("");
+    try {
+      const res = await api.post("/auth/resend-verification", {
+        email: cleaned,
+      });
+      setResendState("sent");
+      setResendMsg(
+        res.data?.message ||
+          "Fresh verification link dispatched to your inbox.",
+      );
+    } catch (err: unknown) {
+      const apiErr = err as ApiErrorShape;
+      setResendState("error");
+      setResendMsg(
+        apiErr.response?.data?.error || "Could not resend verification email.",
+      );
+    }
+  };
 
   return (
     <GraphPaperBackground className="min-h-screen bg-background text-foreground font-sans">
@@ -178,6 +211,50 @@ export function VerifyEmail() {
                 <span>{message}</span>
               </div>
             )}
+
+            {status === "error" ? (
+              <div className="space-y-2.5 rounded-2xl border border-border bg-secondary/45 p-4">
+                <p className="text-xs font-semibold text-foreground">
+                  Request a fresh verification link
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="email"
+                    value={resendEmail}
+                    onChange={(e) => setResendEmail(e.target.value)}
+                    placeholder="student@sece.ac.in"
+                    aria-label="College email address"
+                    className="flex-1 rounded-xl border border-border bg-background px-3.5 py-2 font-mono text-xs text-foreground outline-none focus:border-[#FF5400]"
+                  />
+                  <button
+                    type="button"
+                    disabled={resendState === "sending"}
+                    onClick={() => void handleResend()}
+                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#FF5400] px-4 py-2 text-xs font-semibold text-white transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:opacity-60"
+                  >
+                    {resendState === "sending" ? (
+                      <>
+                        <CryptidStrobeSpinner size={12} aria-hidden />
+                        <span>Sending…</span>
+                      </>
+                    ) : (
+                      <span>Send link</span>
+                    )}
+                  </button>
+                </div>
+                {resendMsg ? (
+                  <p
+                    className={`text-xs font-medium ${
+                      resendState === "sent"
+                        ? "text-[var(--house-green)]"
+                        : "text-[var(--house-red)]"
+                    }`}
+                  >
+                    {resendMsg}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             {status !== "loading" ? (
               <div className="pt-1">

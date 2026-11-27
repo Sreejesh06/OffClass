@@ -121,6 +121,7 @@ export function useLandingLenis({
       allowNestedScroll: true,
       stopInertiaOnNavigate: true,
       prevent: (node) =>
+        document.documentElement.dataset.swapyDragging === 'true' ||
         Boolean(
           node.closest?.(
             '[data-lenis-prevent], [data-slot="dialog-content"], [role="dialog"], [data-swapy-dragging]',
@@ -138,6 +139,10 @@ export function useLandingLenis({
     });
 
     const onGsapTick = (timeSeconds: number) => {
+      if (document.documentElement.dataset.swapyDragging === 'true') {
+        velocityRef.current = 0;
+        return;
+      }
       lenis.raf(timeSeconds * 1000);
     };
 

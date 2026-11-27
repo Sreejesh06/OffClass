@@ -42,13 +42,25 @@ export function ProfileEditorModal({
   const [experiences, setExperiences] = useState<WorkExperience[]>(
     initialData.workExperiences || [],
   );
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const mutation = useMutation({
     mutationFn: async () => {
+      const trimmedWallet = walletAddress.trim();
+      if (trimmedWallet && !/^0x[a-fA-F0-9]{40}$/.test(trimmedWallet)) {
+        throw new Error(
+          'Wallet address must be a valid 42-character EVM address starting with 0x (or leave blank).',
+        );
+      }
+
       await api.patch('/users/me/profile', {
         bio: bio.trim() || null,
         workDomain: workDomain.trim() || null,
-        walletAddress: walletAddress.trim() || null,
+        walletAddress: trimmedWallet
+          ? trimmedWallet
+          : initialData.walletAddress
+            ? ''
+            : undefined,
         skills,
         workExperiences: experiences.map((e) => ({
           ...e,
@@ -57,8 +69,20 @@ export function ProfileEditorModal({
       });
     },
     onSuccess: () => {
+      setValidationError(null);
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
       onClose();
+    },
+    onError: (err: unknown) => {
+      const maybeAxios = err as {
+        response?: { data?: { error?: string } };
+        message?: string;
+      };
+      setValidationError(
+        maybeAxios.response?.data?.error ||
+          maybeAxios.message ||
+          'Failed to save profile changes. Please check your inputs and try again.',
+      );
     },
   });
 
@@ -122,10 +146,13 @@ export function ProfileEditorModal({
         </DialogHeader>
 
         <div className="p-6 overflow-y-auto flex-1 space-y-6">
-          {mutation.isError ? (
+          {validationError || mutation.isError ? (
             <div className="flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
               <AlertCircle size={15} className="mt-0.5 shrink-0" />
-              <span>Failed to save profile changes. Please check your inputs and try again.</span>
+              <span>
+                {validationError ||
+                  'Failed to save profile changes. Please check your inputs and try again.'}
+              </span>
             </div>
           ) : null}
 

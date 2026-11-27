@@ -53,7 +53,7 @@ export function InterestedStudentsModal({
   const { data, isLoading } = useQuery({
     queryKey: ['opportunities', opportunityId, 'interested'],
     queryFn: async () => {
-      const res = await api.get(`opportunities/${opportunityId}/interested`);
+      const res = await api.get(`/opportunities/${opportunityId}/interested`);
       return (res.data.interested || []) as InterestedStudent[];
     },
   });

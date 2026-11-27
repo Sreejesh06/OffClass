@@ -971,7 +971,8 @@ export function ProfilePortfolio() {
                     const sync = syncByProvider.get(link.provider);
                     const metrics = extractParsedMetrics(sync?.parsedStats);
                     const statusUpper = (sync?.status || '').toUpperCase();
-                    const isSyncedOk = statusUpper === 'COMPLETED';
+                    const isSyncedOk =
+                      statusUpper === 'SYNCED' || statusUpper === 'COMPLETED';
                     const isFailed = statusUpper === 'FAILED';
                     const lastSyncDate = sync?.lastSyncedAt
                       ? new Date(sync.lastSyncedAt).toLocaleDateString('en-US', {

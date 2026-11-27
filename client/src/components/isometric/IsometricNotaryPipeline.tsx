@@ -67,11 +67,11 @@ const STAGE_SPECS: readonly StageSpec[] = [
     id: 'amoy',
     index: '03',
     shortLabel: 'Polygon Amoy',
-    title: 'Polygon Amoy Notary Contract',
+    title: 'Polygon Amoy CryptidRegistry Contract',
     zoneBadge: 'PUBLIC ZERO-PII RPC',
     boundaryNote:
-      'Recruiter browser calls achievementHashes(bytes32) directly over RPC—verifying faculty approval without trusting our server.',
-    payloadLabel: 'achievementHashes(idBytes32) -> bytes32',
+      'Recruiter browser calls CryptidRegistry.verifyHash(sha256) directly over RPC—verifying faculty approval without trusting our server.',
+    payloadLabel: 'verifyHash(sha256Digest) -> (bool, address)',
   },
 ];
 
