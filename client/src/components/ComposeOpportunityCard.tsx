@@ -3,7 +3,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link2, Calendar, Tag, Shield, Send } from "lucide-react";
 import { api } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
-import { HouseEnum, OpportunityTypeEnum } from "shared";
 import type { House, OpportunityType } from "shared";
 import { cn } from "../lib/utils";
 
@@ -29,7 +28,7 @@ export function ComposeOpportunityCard() {
   const [error, setError] = useState("");
 
   const createMutation = useMutation({
-    mutationFn: async (payload: any) => {
+    mutationFn: async (payload: Record<string, unknown>) => {
       const res = await api.post("/opportunities", payload);
       return res.data;
     },
@@ -44,7 +43,7 @@ export function ComposeOpportunityCard() {
       setDeadline("");
       setIsExpanded(false);
     },
-    onError: (err: any) => {
+    onError: (err: { response?: { data?: { error?: string } } }) => {
       setError(err.response?.data?.error || "Failed to create opportunity");
     }
   });
@@ -85,7 +84,7 @@ export function ComposeOpportunityCard() {
   };
 
   return (
-    <div className="bg-card text-card-foreground border border-border rounded-2xl p-5 mb-6 shadow-sm transition-all focus-within:ring-2 focus-within:ring-gray-900/10 focus-within:border-gray-400">
+    <div className="bg-card text-card-foreground border border-border rounded-2xl p-5 mb-6 shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:ring-2 focus-within:ring-gray-900/10 focus-within:border-gray-400">
       <div className="flex gap-4">
         
         {/* Avatar */}
@@ -129,7 +128,7 @@ export function ComposeOpportunityCard() {
             onChange={(e) => setDescription(e.target.value)}
             onFocus={() => setIsExpanded(true)}
             className={cn(
-              "w-full bg-transparent text-foreground/90 placeholder:text-muted-foreground outline-none resize-none overflow-hidden transition-all",
+              "w-full bg-transparent text-foreground/90 placeholder:text-muted-foreground outline-none resize-none overflow-hidden transition-colors duration-150",
               isExpanded ? "min-h-[80px] text-base" : "min-h-[24px] text-lg leading-tight"
             )}
             rows={isExpanded ? 3 : 1}
@@ -139,7 +138,7 @@ export function ComposeOpportunityCard() {
             <div className="flex flex-col gap-4 mt-2 animate-in fade-in slide-in-from-top-2 duration-200">
               
               {/* Link Input */}
-              <div className="flex items-center gap-2 bg-muted/50 rounded-xl px-3 py-2 border border-border focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400 transition-all">
+              <div className="flex items-center gap-2 bg-muted/50 rounded-xl px-3 py-2 border border-border focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400 transition-[border-color,box-shadow] duration-150">
                 <Link2 size={16} className="text-gray-400 shrink-0" />
                 <input 
                   type="url"
@@ -190,9 +189,9 @@ export function ComposeOpportunityCard() {
                       key={house}
                       onClick={() => toggleHouse(house)}
                       className={cn(
-                        "px-3 py-1 rounded-full text-xs font-bold transition-all border",
+                        "px-3 py-1 rounded-full text-xs font-bold transition-colors duration-150 border",
                         targetHouses.has(house) 
-                          ? `bg-${house.toLowerCase()}-50 text-${house.toLowerCase()}-600 border-${house.toLowerCase()}-200` 
+                          ? "bg-primary/10 text-primary border-primary/30" 
                           : "bg-card text-card-foreground text-gray-400 border-border hover:bg-muted/50"
                       )}
                     >
@@ -207,7 +206,7 @@ export function ComposeOpportunityCard() {
                 <button
                   onClick={handleSubmit}
                   disabled={createMutation.isPending || !title || !description || !externalUrl}
-                  className="bg-gray-900 text-white font-bold px-6 py-2 rounded-full hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2 active:scale-95"
+                  className="bg-gray-900 text-white font-bold px-6 py-2 rounded-full hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-[transform,background-color,opacity] duration-150 flex items-center gap-2 active:scale-[0.97]"
                 >
                   <Send size={16} />
                   Post

@@ -40,7 +40,7 @@ const Navbar = () => {
                 </defs>
               </svg>
             </motion.div>
-            <span className="font-heading font-extrabold text-2xl tracking-tight text-foreground hidden sm:block">Offclass</span>
+            <span className="font-heading font-extrabold text-2xl tracking-tight text-foreground hidden sm:block">Cryptid</span>
           </Link>
         </div>
         

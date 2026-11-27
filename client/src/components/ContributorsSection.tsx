@@ -83,7 +83,7 @@ export const ContributorsSection: React.FC = () => {
         console.warn('Using baseline telemetry fallback', err);
         return {
           contributors: FALLBACK_CONTRIBUTORS,
-          repoUrl: 'https://github.com/Sreejesh06/OffClass',
+          repoUrl: 'https://github.com/Sreejesh06/Cryptid',
           updatedAt: new Date().toISOString(),
         };
       }
@@ -96,7 +96,10 @@ export const ContributorsSection: React.FC = () => {
     data?.contributors && data.contributors.length > 0
       ? data.contributors
       : FALLBACK_CONTRIBUTORS;
-  const repoUrl = data?.repoUrl || 'https://github.com/Sreejesh06/OffClass';
+  const rawRepoUrl = data?.repoUrl || 'https://github.com/Sreejesh06/Cryptid';
+  const repoUrl = rawRepoUrl.includes('Sreejesh06/')
+    ? 'https://github.com/Sreejesh06/Cryptid'
+    : rawRepoUrl;
   const cloneCommand = `git clone ${repoUrl}.git`;
 
   const totalCommits = contributors.reduce((acc, c) => acc + c.commits, 0);

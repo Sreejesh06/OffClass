@@ -4,7 +4,7 @@ test('has title and can toggle theme', async ({ page }) => {
   await page.goto('http://localhost:5173');
   
   // Wait for the app to load
-  await expect(page).toHaveTitle(/OffClass/i);
+  await expect(page).toHaveTitle(/Cryptid/i);
   
   // Interact with theme toggle if present, or just scroll
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
