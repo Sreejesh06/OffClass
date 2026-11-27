@@ -1,101 +1,241 @@
-import { useState, useRef } from "react";
-import { Link } from "react-router-dom";
-import { Shield, AlertTriangle, CheckCircle, Search, Loader2, ArrowRight, Info, GraduationCap, ShieldAlert, Bug, MessageSquare, UploadCloud, Trash, Image as ImageIcon } from "lucide-react";
+import {
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ComponentType,
+  type FormEvent,
+} from "react";
+import {
+  Bug,
+  GraduationCap,
+  Loader2,
+  MessageSquare,
+  Search,
+  ShieldAlert,
+  Trash2,
+  UploadCloud,
+  X,
+} from "lucide-react";
 import { api } from "../lib/api";
+import {
+  CopyButton,
+  SegmentedToggleButton,
+  TerminalLogCard,
+  ThermalReceipt,
+  Two26StickerPill,
+  type SegmentedOptionItem,
+  type TerminalLogLine,
+} from "@/components/opensourceui";
+import { IsometricAirgapDiode } from "@/components/isometric";
+import {
+  Alert02Icon,
+  CheckIcon,
+  LockKeyholeIcon,
+  SecurityLockIcon,
+  ShieldCheckIcon,
+} from "@/components/icons/huge";
 
-// Shadcn UI Components
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
-import { Input } from "../components/ui/input";
-import { Textarea } from "../components/ui/textarea";
-import { Label } from "../components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
-import { Button } from "../components/ui/button";
-import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter } from "../components/ui/card";
+interface LookupComplaintResponse {
+  reportedDay: string;
+  status: string;
+  adminNotes?: string | null;
+}
+
+interface ApiErrorShape {
+  response?: {
+    data?: {
+      error?: string;
+    };
+  };
+}
 
 const computePoW = async (seed: string, difficulty: number): Promise<string> => {
   let nonce = 0;
-  const targetPrefix = '0'.repeat(difficulty);
+  const targetPrefix = "0".repeat(difficulty);
   const encoder = new TextEncoder();
   while (true) {
     const input = seed + nonce.toString();
     const data = encoder.encode(input);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const hashBuffer = await crypto.subtle.digest("SHA-256", data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    const hashHex = hashArray
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
     if (hashHex.startsWith(targetPrefix)) {
       return nonce.toString();
     }
     if (nonce % 500 === 0) {
-      await new Promise(r => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 0));
     }
     nonce++;
   }
 };
 
+const TAB_OPTIONS: readonly SegmentedOptionItem[] = [
+  { value: "submit", label: "Submit anonymous report", accentColor: "#FF5400" },
+  { value: "lookup", label: "Check tracking key", accentColor: "#059669" },
+];
+
+const STRIPPED_ITEMS = [
+  "✗ IP Address",
+  "✗ Session / JWT",
+  "✗ Student ID",
+  "✗ Exact Timestamp",
+] as const;
+
+const SENT_ITEMS = [
+  "✓ Category",
+  "✓ Coarsened Day",
+  "✓ Report Text",
+  "✓ Local Browser SHA-256 PoW",
+] as const;
+
+interface CategoryOption {
+  id: string;
+  title: string;
+  desc: string;
+  icon: ComponentType<{ size?: number; className?: string }>;
+  accentClass: string;
+}
+
+const CATEGORY_OPTIONS: readonly CategoryOption[] = [
+  {
+    id: "GRADING",
+    title: "Grading or Points Dispute",
+    desc: "Unfair marking, missing house points, or rubric discrepancies",
+    icon: GraduationCap,
+    accentClass: "text-[var(--house-blue)] bg-[color-mix(in_srgb,var(--house-blue)_12%,transparent)]",
+  },
+  {
+    id: "HARASSMENT",
+    title: "Harassment or Conduct",
+    desc: "Bullying, intimidation, or code-of-conduct violations",
+    icon: ShieldAlert,
+    accentClass: "text-[var(--house-red)] bg-[color-mix(in_srgb,var(--house-red)_12%,transparent)]",
+  },
+  {
+    id: "PLATFORM_BUG",
+    title: "Platform or Sync Bug",
+    desc: "Broken account syncs, incorrect balances, or UI issues",
+    icon: Bug,
+    accentClass: "text-[#FF5400] bg-[#FF5400]/12",
+  },
+  {
+    id: "OTHER",
+    title: "Other Department Concern",
+    desc: "General feedback or confidential escalation for faculty",
+    icon: MessageSquare,
+    accentClass: "text-[var(--house-purple)] bg-[color-mix(in_srgb,var(--house-purple)_12%,transparent)]",
+  },
+];
+
+const POW_TERMINAL_LINES: readonly TerminalLogLine[] = [
+  {
+    type: "cmd",
+    text: "webcrypto.subtle.digest('SHA-256', challengeSeed + nonce)",
+  },
+  {
+    type: "info",
+    text: "Computing local anti-spam Proof-of-Work nonce inside your browser...",
+  },
+  {
+    type: "ok",
+    text: "Zero third-party CAPTCHAs, cookies, session tokens, or IP logs attached.",
+  },
+];
+
+function getStatusBadgeClass(status: string): string {
+  const normalized = status.toUpperCase();
+  if (normalized.includes("RESOLVED")) {
+    return "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400";
+  }
+  if (normalized.includes("REJECT")) {
+    return "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-400";
+  }
+  if (normalized.includes("PROGRESS")) {
+    return "border-[#FF5400]/35 bg-[#FF5400]/12 text-[#FF5400]";
+  }
+  return "border-border bg-secondary text-foreground";
+}
+
 export function Complaints() {
+  const [activeTab, setActiveTab] = useState<"submit" | "lookup">("submit");
+
   // Submit State
   const [category, setCategory] = useState("GRADING");
   const [content, setContent] = useState("");
   const [attachments, setAttachments] = useState<string[]>([]);
   const [isProcessingImg, setIsProcessingImg] = useState(false);
-  const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+  const [submitStatus, setSubmitStatus] = useState<
+    "idle" | "submitting" | "success" | "error"
+  >("idle");
   const [trackingCode, setTrackingCode] = useState("");
+  const [hasSavedKey, setHasSavedKey] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
   // Lookup State
   const [lookupCode, setLookupCode] = useState("");
-  const [lookupStatus, setLookupStatus] = useState<'idle' | 'loading' | 'found' | 'not_found'>('idle');
-  const [lookupResult, setLookupResult] = useState<any>(null);
+  const [lookupStatus, setLookupStatus] = useState<
+    "idle" | "loading" | "found" | "not_found"
+  >("idle");
+  const [lookupResult, setLookupResult] =
+    useState<LookupComplaintResponse | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (content.length < 10) {
+    if (content.trim().length < 10) {
       setErrorMsg("Please provide more detail (at least 10 characters).");
       return;
     }
 
-    setSubmitStatus('submitting');
+    setSubmitStatus("submitting");
+    setHasSavedKey(false);
     setErrorMsg("");
 
     try {
-      const { data: challengeData } = await api.get('/complaints/challenge');
-      const nonce = await computePoW(challengeData.seed, challengeData.difficulty);
-      
-      const { data: submitData } = await api.post('/complaints/submit', {
+      const { data: challengeData } = await api.get("/complaints/challenge");
+      const nonce = await computePoW(
+        challengeData.seed,
+        challengeData.difficulty,
+      );
+
+      const { data: submitData } = await api.post("/complaints/submit", {
         seed: challengeData.seed,
         nonce,
         category,
         content,
-        attachments
+        attachments,
       });
-      
+
       setTrackingCode(submitData.trackingCode);
-      setSubmitStatus('success');
-    } catch (err: any) {
-      setSubmitStatus('error');
-      setErrorMsg(err?.response?.data?.error || "Failed to submit complaint. Please try again.");
+      setSubmitStatus("success");
+    } catch (err: unknown) {
+      const apiErr = err as ApiErrorShape;
+      setSubmitStatus("error");
+      setErrorMsg(
+        apiErr?.response?.data?.error ||
+          "Failed to submit complaint. Please try again.",
+      );
     }
   };
 
-
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = (e: ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    
+
     if (attachments.length >= 5) {
       setErrorMsg("You can only upload up to 5 attachments.");
       return;
     }
 
     setIsProcessingImg(true);
-    const file = files[0];
+    const file = files[0]!;
     const reader = new FileReader();
     reader.onload = (event) => {
       const img = new Image();
       img.onload = () => {
-        const canvas = document.createElement('canvas');
+        const canvas = document.createElement("canvas");
         const MAX_DIM = 800;
         let w = img.width;
         let h = img.height;
@@ -110,293 +250,593 @@ export function Complaints() {
 
         canvas.width = w;
         canvas.height = h;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext("2d");
         if (ctx) {
           ctx.drawImage(img, 0, 0, w, h);
-          const base64 = canvas.toDataURL('image/jpeg', 0.8);
-          setAttachments(prev => [...prev, base64]);
+          const base64 = canvas.toDataURL("image/jpeg", 0.8);
+          setAttachments((prev) => [...prev, base64]);
         }
         setIsProcessingImg(false);
       };
       img.src = event.target?.result as string;
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
   };
 
-  const handleLookup = async (e: React.FormEvent) => {
+  const handleLookup = async (e: FormEvent) => {
     e.preventDefault();
-    if (!lookupCode) return;
+    const cleaned = lookupCode.trim().toUpperCase();
+    if (!cleaned) return;
 
-    setLookupStatus('loading');
+    setLookupStatus("loading");
 
     try {
-      const { data } = await api.get(`/complaints/status/${lookupCode}`);
-      setLookupResult(data);
-      setLookupStatus('found');
-    } catch (err: any) {
-      setLookupStatus('not_found');
+      const { data } = await api.get(`/complaints/status/${cleaned}`);
+      setLookupResult(data as LookupComplaintResponse);
+      setLookupStatus("found");
+    } catch {
+      setLookupResult(null);
+      setLookupStatus("not_found");
     }
   };
 
+  const handleResetForNewReport = () => {
+    if (!hasSavedKey) return;
+    setSubmitStatus("idle");
+    setContent("");
+    setAttachments([]);
+    setTrackingCode("");
+    setHasSavedKey(false);
+    setErrorMsg("");
+  };
+
+  const coarsenedToday = new Date().toISOString().slice(0, 10);
+
   return (
-    <div className="max-w-3xl w-full mx-auto px-4 py-8 md:py-12 flex flex-col gap-8">
-      <div className="text-center flex flex-col gap-3">
-        <h1 className="text-4xl md:text-5xl font-black tracking-tight">Speak Up</h1>
-        <p className="text-lg text-muted-foreground max-w-xl mx-auto font-medium">
-          Report issues, appeal grades, or flag platform bugs completely anonymously.
-        </p>
-      </div>
+    <div className="mx-auto max-w-5xl px-4 sm:px-6 py-6 md:py-10 font-sans space-y-8">
+      {/* Header & Segmented Toggle */}
+      <header className="flex flex-col items-start justify-between gap-6 border-b border-border pb-8 lg:flex-row lg:items-end">
+        <div className="space-y-3">
+          <Two26StickerPill
+            tone="blush"
+            tilt="left"
+            icon={<SecurityLockIcon size={14} className="text-[#FF5400]" />}
+          >
+            Zero-Knowledge Grievance Channel
+          </Two26StickerPill>
+          <h1 className="font-display-condensed text-5xl font-extrabold tracking-tight text-foreground sm:text-6xl md:text-7xl">
+            SPEAK UP ANONYMOUSLY
+          </h1>
+          <p className="max-w-[60ch] text-sm sm:text-base leading-relaxed text-muted-foreground text-pretty">
+            Raise grading disputes, house fairness issues, conduct concerns, or
+            platform bugs. Built to be mathematically unlinked from your
+            identity—not merely hidden in the UI.
+          </p>
+        </div>
+
+        <SegmentedToggleButton
+          options={TAB_OPTIONS}
+          value={activeTab}
+          onValueChange={(val) => setActiveTab(val as "submit" | "lookup")}
+          aria-label="Switch between filing a report and checking a tracking key"
+        />
+      </header>
 
       <noscript>
-        <Alert variant="destructive" className="mb-8">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>JavaScript is required</AlertTitle>
-          <AlertDescription>
-            We use a browser-based proof-of-work challenge instead of tracking CAPTCHAs to guarantee anonymity. 
-            If you cannot enable JavaScript, please email us directly at <a href="mailto:speakup@offclass.local" className="underline font-semibold hover:text-destructive-foreground/80">speakup@offclass.local</a>.
-          </AlertDescription>
-        </Alert>
+        <div
+          role="alert"
+          className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-5 text-sm text-foreground"
+        >
+          <p className="font-bold">JavaScript is required for local Proof-of-Work</p>
+          <p className="mt-1 text-muted-foreground">
+            Cryptid computes a local SHA-256 anti-spam challenge in your browser
+            instead of third-party tracking CAPTCHAs. If JavaScript is disabled,
+            you may drop a written note with the SECE Cybersecurity Department
+            faculty coordinator office directly.
+          </p>
+        </div>
       </noscript>
 
-      <Card className="shadow-lg border-muted/60 overflow-hidden">
-        <Tabs defaultValue="submit" className="w-full">
-          <div className="border-b bg-muted/30 px-6 py-4">
-            <TabsList className="grid w-full grid-cols-2 max-w-md mx-auto">
-              <TabsTrigger value="submit" className="font-bold">Submit Complaint</TabsTrigger>
-              <TabsTrigger value="lookup" className="font-bold">Check Status</TabsTrigger>
-            </TabsList>
+      {/* Interactive Isometric Airgap Diode + Zero-Trace Specification Strip */}
+      <section
+        aria-label="Technical proof of anonymity"
+        className="space-y-4"
+      >
+        <IsometricAirgapDiode
+          state={
+            submitStatus === "submitting"
+              ? "hashing"
+              : submitStatus === "success"
+                ? "submitted"
+                : "idle"
+          }
+          selectedCategory={category}
+        />
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="rounded-2xl border border-rose-500/25 bg-[color-mix(in_srgb,#f43f5e_5%,var(--card))] p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-xs font-bold tracking-wider text-rose-600 uppercase dark:text-rose-400">
+                Stripped / Never Stored
+              </span>
+              <span className="rounded-full border border-rose-500/25 bg-rose-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                Dropped at Airgap
+              </span>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {STRIPPED_ITEMS.map((item) => (
+                <span
+                  key={item}
+                  className="inline-flex items-center rounded-full border border-border bg-background/85 px-3 py-1 font-mono text-xs font-medium text-foreground"
+                >
+                  {item}
+                </span>
+              ))}
+            </div>
           </div>
 
-          {/* SUBMIT TAB */}
-          <TabsContent value="submit" className="p-6 md:p-10 m-0">
-            {submitStatus === 'success' ? (
-              <div className="text-center py-8 flex flex-col items-center gap-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <div className="w-24 h-24 bg-green-50 rounded-full flex items-center justify-center">
-                  <CheckCircle className="h-12 w-12 text-green-500" />
-                </div>
-                <div>
-                  <h2 className="text-2xl font-black text-foreground">Submission Received</h2>
-                  <p className="text-muted-foreground mt-2">Your complaint has been securely filed.</p>
-                </div>
-                
-                <Alert variant="destructive" className="max-w-md mx-auto border-red-200 bg-red-50 text-red-900">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertTitle className="font-bold">Save this tracking code now</AlertTitle>
-                  <AlertDescription className="mt-4 flex flex-col items-center">
-                    <div className="font-mono text-4xl tracking-[0.2em] font-black py-4 px-6 bg-card text-card-foreground rounded-xl border shadow-inner w-full text-center">
-                      {trackingCode}
-                    </div>
-                    <span className="text-sm mt-4 font-medium opacity-90 text-center">
-                      You cannot recover this code once you close this page. You need it to check for replies or resolution status.
-                    </span>
-                  </AlertDescription>
-                </Alert>
-                
-                <Button 
-                  variant="outline"
-                  onClick={() => { setSubmitStatus('idle'); setContent(''); }}
-                  className="font-bold mt-4"
-                  size="lg"
-                >
-                  File Another Report
-                </Button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="flex flex-col gap-8 animate-in fade-in duration-300">
-                <Alert className="bg-blue-50 text-blue-900 border-blue-200">
-                  <Info className="h-4 w-4 text-blue-600" />
-                  <AlertTitle className="font-bold text-blue-900">Privacy Guarantee</AlertTitle>
-                  <AlertDescription className="text-blue-800">
-                    This form does not track your session, IP address, or identity. We use an in-browser anti-spam check instead of CAPTCHA.
-                  </AlertDescription>
-                </Alert>
-
-                <div className="flex flex-col gap-3">
-                  <Label className="text-base font-bold">What is this regarding?</Label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
-                    {[
-                      { id: 'GRADING', title: 'Grading Dispute', desc: 'Unfair marking or point errors', icon: GraduationCap, color: 'text-blue-500', bg: 'bg-blue-500/10', border: 'border-blue-500/30' },
-                      { id: 'HARASSMENT', title: 'Harassment', desc: 'Bullying or Code of Conduct', icon: ShieldAlert, color: 'text-red-500', bg: 'bg-red-500/10', border: 'border-red-500/30' },
-                      { id: 'PLATFORM_BUG', title: 'Platform Bug', desc: 'Missing points or errors', icon: Bug, color: 'text-orange-500', bg: 'bg-orange-500/10', border: 'border-orange-500/30' },
-                      { id: 'OTHER', title: 'Other Concern', desc: 'Anything else', icon: MessageSquare, color: 'text-gray-500', bg: 'bg-gray-500/10', border: 'border-gray-500/30' }
-                    ].map((opt) => {
-                      const isSelected = category === opt.id;
-                      const Icon = opt.icon;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setCategory(opt.id)}
-                          className={`flex items-start gap-3 p-4 rounded-xl border-2 text-left transition-all duration-200 ${
-                            isSelected 
-                              ? `border-orange-500 bg-orange-500/5 shadow-md scale-[1.02]` 
-                              : `border-border hover:border-foreground/40 hover:bg-muted/70 group`
-                          }`}
-                        >
-                          <div className={`p-2 rounded-lg ${opt.bg} ${opt.color}`}>
-                            <Icon size={24} />
-                          </div>
-                          <div>
-                            <div className={`font-bold transition-colors ${isSelected ? 'text-foreground' : 'text-foreground/80 group-hover:text-foreground'}`}>{opt.title}</div>
-                            <div className="text-xs text-muted-foreground mt-0.5 leading-tight">{opt.desc}</div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="content" className="text-base font-bold">Details</Label>
-                    <p className="text-sm text-muted-foreground font-medium">
-                      Provide enough context for us to investigate. Do not include your name if you wish to remain anonymous.
-                    </p>
-                  </div>
-                  <Textarea 
-                    id="content"
-                    value={content}
-                    onChange={(e) => setContent(e.target.value)}
-                    rows={6}
-                    placeholder="Explain the situation in detail..."
-                    className="resize-y min-h-[150px] p-4 text-base bg-card text-card-foreground"
-                  />
-
-                  <div className="flex flex-col gap-2 mt-4">
-                    <div className="flex justify-between items-center">
-                      <Label className="text-sm font-bold text-muted-foreground">Evidence Attachments (Optional, Max 5)</Label>
-                      <span className="text-xs text-muted-foreground">{attachments.length}/5</span>
-                    </div>
-                    <div className="flex gap-3 flex-wrap">
-                      {attachments.map((img, i) => (
-                        <div key={i} className="relative w-20 h-20 rounded-xl overflow-hidden border border-border group shadow-sm">
-                          <img src={img} alt="Attachment" className="w-full h-full object-cover" />
-                          <button
-                            type="button"
-                            onClick={() => setAttachments(prev => prev.filter((_, idx) => idx !== i))}
-                            className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                          >
-                            <Trash className="w-6 h-6 text-white" />
-                          </button>
-                        </div>
-                      ))}
-                      {attachments.length < 5 && (
-                        <button
-                          type="button"
-                          disabled={isProcessingImg}
-                          onClick={() => fileInputRef.current?.click()}
-                          className="w-20 h-20 rounded-xl border-2 border-dashed border-border hover:border-orange-500 hover:text-orange-500 hover:bg-orange-500/5 transition-colors flex flex-col justify-center items-center gap-1 text-muted-foreground"
-                        >
-                          {isProcessingImg ? <Loader2 className="w-5 h-5 animate-spin" /> : <UploadCloud className="w-5 h-5" />}
-                          <span className="text-[10px] font-bold uppercase tracking-wider">Add</span>
-                        </button>
-                      )}
-                      <input 
-                        type="file" 
-                        accept="image/*" 
-                        ref={fileInputRef} 
-                        onChange={handleImageUpload} 
-                        className="hidden" 
-                      />
-                    </div>
-                  </div>
-
-                </div>
-
-                {errorMsg && (
-                  <Alert variant="destructive">
-                    <AlertTriangle className="h-4 w-4" />
-                    <AlertTitle>Error</AlertTitle>
-                    <AlertDescription>{errorMsg}</AlertDescription>
-                  </Alert>
-                )}
-
-                <Button 
-                  type="submit"
-                  disabled={submitStatus === 'submitting'}
-                  size="lg"
-                  className="w-full h-14 text-lg font-bold"
-                >
-                  {submitStatus === 'submitting' ? (
-                    <>
-                      <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                      Computing Proof of Work & Submitting...
-                    </>
-                  ) : (
-                    "Submit Anonymously"
-                  )}
-                </Button>
-              </form>
-            )}
-          </TabsContent>
-
-          {/* LOOKUP TAB */}
-          <TabsContent value="lookup" className="p-6 md:p-10 m-0 animate-in fade-in duration-300">
-            <div className="flex flex-col gap-8">
-              <form onSubmit={handleLookup} className="flex flex-col sm:flex-row gap-3">
-                <Input 
-                  type="text" 
-                  value={lookupCode}
-                  onChange={(e) => setLookupCode(e.target.value.toUpperCase())}
-                  placeholder="Enter 8-character code"
-                  className="h-14 font-mono font-bold tracking-widest uppercase placeholder:normal-case placeholder:tracking-normal text-base bg-card text-card-foreground"
-                />
-                <Button 
-                  type="submit"
-                  disabled={lookupStatus === 'loading' || !lookupCode}
-                  size="lg"
-                  className="h-14 px-8 font-bold"
-                >
-                  {lookupStatus === 'loading' ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  ) : (
-                    <>
-                      <Search className="mr-2 h-5 w-5" /> 
-                      Check
-                    </>
-                  )}
-                </Button>
-              </form>
-
-              {lookupStatus === 'not_found' && (
-                <div className="text-center p-8 bg-muted/50 border rounded-xl text-muted-foreground font-medium">
-                  No complaint found with that tracking code. Ensure you typed it correctly.
-                </div>
-              )}
-
-              {lookupStatus === 'found' && lookupResult && (
-                <Card className="shadow-sm border-muted">
-                  <CardHeader className="border-b bg-muted/10 pb-6 flex flex-row items-start justify-between">
-                    <div className="flex flex-col gap-1">
-                      <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Filed On</span>
-                      <span className="font-mono text-foreground font-bold">{lookupResult.reportedDay}</span>
-                    </div>
-                    <div className="flex flex-col gap-1 text-right">
-                      <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Status</span>
-                      <span className="text-primary font-black">{lookupResult.status.replace('_', ' ')}</span>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="pt-6">
-                    <div className="flex flex-col gap-3">
-                      <div className="text-sm font-bold text-foreground flex items-center gap-2">
-                        <ArrowRight className="h-4 w-4 text-muted-foreground" />
-                        Response from Faculty
-                      </div>
-                      <div className="p-5 bg-muted/30 rounded-xl border text-foreground leading-relaxed min-h-[100px]">
-                        {lookupResult.adminNotes ? (
-                          lookupResult.adminNotes
-                        ) : (
-                          <span className="text-muted-foreground italic font-medium">No notes added yet.</span>
-                        )}
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
+          <div className="rounded-2xl border border-emerald-500/25 bg-[color-mix(in_srgb,#10b981_5%,var(--card))] p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-xs font-bold tracking-wider text-emerald-700 uppercase dark:text-emerald-400">
+                Sent to Faculty Queue
+              </span>
+              <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                Zero PII Payload
+              </span>
             </div>
-          </TabsContent>
-        </Tabs>
-      </Card>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {SENT_ITEMS.map((item) => (
+                <span
+                  key={item}
+                  className="inline-flex items-center rounded-full border border-border bg-background/85 px-3 py-1 font-mono text-xs font-medium text-foreground"
+                >
+                  {item}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Main Panel: Submit vs Lookup */}
+      {activeTab === "submit" ? (
+        <section
+          aria-label="Submit anonymous report"
+          className="rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-[0_4px_20px_-8px_rgba(13,13,13,0.06)]"
+        >
+          {submitStatus === "success" ? (
+            <div className="mx-auto max-w-2xl space-y-6 py-2">
+              <div className="flex flex-col items-center text-center space-y-2">
+                <span className="inline-flex size-12 items-center justify-center rounded-full border border-emerald-500/35 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                  <ShieldCheckIcon size={24} />
+                </span>
+                <h2 className="font-display-condensed text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
+                  REPORT FILED • ZERO IDENTITY STORED
+                </h2>
+                <p className="max-w-lg text-sm text-muted-foreground">
+                  Because Cryptid stores zero account or session metadata with
+                  this report,{" "}
+                  <strong className="font-semibold text-foreground">
+                    neither faculty nor admins can recover your tracking key
+                  </strong>{" "}
+                  once you leave this screen.
+                </p>
+              </div>
+
+              {/* Large High-Contrast Tracking Key Banner */}
+              <div className="rounded-2xl border border-[#FF5400]/40 bg-[color-mix(in_srgb,#FF5400_6%,var(--background))] p-5 text-center space-y-3">
+                <p className="font-mono text-[11px] font-bold tracking-widest text-[#FF5400] uppercase">
+                  Unrecoverable 8-Character Tracking Key
+                </p>
+                <p className="font-mono text-3xl sm:text-4xl font-extrabold tracking-[0.22em] text-foreground tabular-nums select-all">
+                  {trackingCode}
+                </p>
+                <div className="flex justify-center">
+                  <CopyButton
+                    value={trackingCode}
+                    variant="ink"
+                    size="md"
+                    label="Copy tracking key"
+                    copiedLabel="Tracking key copied"
+                  />
+                </div>
+              </div>
+
+              {/* Perforated Thermal Receipt with Copy + .txt Download */}
+              <div className="flex justify-center">
+                <ThermalReceipt
+                  title="SPEAK UP RECEIPT"
+                  subtitle="Cryptid • SECE Cybersecurity Department"
+                  badgeText="ZERO-TRACE FILED"
+                  timestamp={coarsenedToday}
+                  highlightLabel="8-CHAR TRACKING KEY"
+                  highlightValue={trackingCode}
+                  rows={[
+                    { label: "Category", value: category, tone: "default" },
+                    {
+                      label: "Coarsened Day",
+                      value: coarsenedToday,
+                      tone: "muted",
+                    },
+                    {
+                      label: "Attachments",
+                      value: `${attachments.length} file(s)`,
+                      tone: "muted",
+                    },
+                    {
+                      label: "Identity Linked",
+                      value: "NONE (0 PII)",
+                      tone: "ok",
+                    },
+                  ]}
+                  copyValue={trackingCode}
+                  copyLabel="Copy key"
+                  downloadFileName={`cryptid-tracking-${trackingCode}.txt`}
+                  showActions
+                />
+              </div>
+
+              {/* Explicit Confirmation Gate before allowing reset */}
+              <div className="space-y-4 rounded-2xl border border-border bg-secondary/50 p-4 sm:p-5">
+                <label className="flex cursor-pointer items-start gap-3 select-none">
+                  <input
+                    type="checkbox"
+                    checked={hasSavedKey}
+                    onChange={(e) => setHasSavedKey(e.target.checked)}
+                    className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[#FF5400]"
+                  />
+                  <span className="text-sm font-medium text-foreground leading-snug">
+                    I have copied or downloaded my tracking key{" "}
+                    <span className="block text-xs font-normal text-muted-foreground mt-0.5">
+                      Required before clearing this receipt to submit another
+                      report or check status.
+                    </span>
+                  </span>
+                </label>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={!hasSavedKey}
+                    onClick={handleResetForNewReport}
+                    className="inline-flex cursor-pointer items-center justify-center rounded-full bg-[#0A0A0A] px-5 py-2.5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
+                  >
+                    Submit another report
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLookupCode(trackingCode);
+                      setActiveTab("lookup");
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.97] motion-reduce:transition-none"
+                  >
+                    Verify key in status lookup →
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-7">
+              {/* Category Selection */}
+              <fieldset className="space-y-3">
+                <legend className="text-sm font-bold text-foreground">
+                  1. Route to the right faculty reviewer
+                </legend>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {CATEGORY_OPTIONS.map((opt) => {
+                    const isSelected = category === opt.id;
+                    const Icon = opt.icon;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setCategory(opt.id)}
+                        className={`flex cursor-pointer items-start gap-3.5 rounded-2xl border p-4 text-left transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.99] motion-reduce:transition-none ${
+                          isSelected
+                            ? "border-[#FF5400] bg-[#FF5400]/[0.06]"
+                            : "border-border bg-background/60 hover-fine:hover:border-foreground/25 hover-fine:hover:bg-secondary/50"
+                        }`}
+                      >
+                        <span
+                          className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${opt.accentClass}`}
+                        >
+                          <Icon size={20} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-bold text-foreground">
+                              {opt.title}
+                            </span>
+                            {isSelected ? (
+                              <CheckIcon
+                                size={15}
+                                className="shrink-0 text-[#FF5400]"
+                              />
+                            ) : null}
+                          </span>
+                          <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                            {opt.desc}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              {/* Report Details */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <label
+                    htmlFor="complaint-content"
+                    className="text-sm font-bold text-foreground"
+                  >
+                    2. Describe what happened
+                  </label>
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                    {content.length} chars (min 10)
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Include specific dates, course/event context, or house details
+                  so faculty can act—avoid typing your own name or roll number
+                  if you want to stay anonymous.
+                </p>
+                <textarea
+                  id="complaint-content"
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  rows={6}
+                  placeholder="Write your report clearly here..."
+                  className="w-full resize-y min-h-[150px] rounded-2xl border border-border bg-background px-4 py-3.5 text-sm leading-relaxed text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20 motion-reduce:transition-none"
+                />
+              </div>
+
+              {/* Optional Canvas-Compressed Evidence Attachments */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold text-foreground">
+                    3. Evidence screenshots{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional, re-encoded locally via canvas — strips EXIF)
+                    </span>
+                  </span>
+                  <span className="font-mono text-xs font-semibold text-muted-foreground tabular-nums">
+                    {attachments.length}/5
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-3">
+                  {attachments.map((img, i) => (
+                    <div
+                      key={i}
+                      className="group relative size-20 overflow-hidden rounded-2xl border border-border bg-background"
+                    >
+                      <img
+                        src={img}
+                        alt={`Evidence attachment ${i + 1}`}
+                        className="size-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove attachment ${i + 1}`}
+                        onClick={() =>
+                          setAttachments((prev) =>
+                            prev.filter((_, idx) => idx !== i),
+                          )
+                        }
+                        className="absolute top-1 right-1 inline-flex size-6 cursor-pointer items-center justify-center rounded-full bg-[#0A0A0A]/80 text-white transition-colors duration-150 hover-fine:hover:bg-rose-600"
+                      >
+                        <X size={13} strokeWidth={2.4} aria-hidden />
+                      </button>
+                    </div>
+                  ))}
+
+                  {attachments.length < 5 ? (
+                    <button
+                      type="button"
+                      disabled={isProcessingImg}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-border bg-background/60 text-muted-foreground transition-[transform,border-color,color,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400] hover-fine:hover:bg-[#FF5400]/[0.05] hover-fine:hover:text-[#FF5400] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
+                    >
+                      {isProcessingImg ? (
+                        <Loader2 className="size-5 animate-spin" aria-hidden />
+                      ) : (
+                        <UploadCloud className="size-5" aria-hidden />
+                      )}
+                      <span className="font-mono text-[10px] font-bold uppercase">
+                        Add
+                      </span>
+                    </button>
+                  ) : null}
+
+                  {attachments.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setAttachments([])}
+                      className="inline-flex h-20 cursor-pointer items-center gap-1.5 rounded-2xl border border-border bg-secondary/50 px-3 text-xs font-semibold text-muted-foreground transition-colors duration-150 hover-fine:hover:text-foreground"
+                    >
+                      <Trash2 size={14} aria-hidden />
+                      Clear all
+                    </button>
+                  ) : null}
+
+                  <input
+                    type="file"
+                    accept="image/*"
+                    ref={fileInputRef}
+                    onChange={handleImageUpload}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+
+              {/* Live Local SHA-256 Proof-of-Work Terminal during submission */}
+              {submitStatus === "submitting" ? (
+                <TerminalLogCard
+                  title="cryptid-airgap-pow — webcrypto"
+                  lines={POW_TERMINAL_LINES}
+                  isRunning
+                  status="COMPUTING LOCAL SHA-256 NONCE"
+                />
+              ) : null}
+
+              {/* Error Alert */}
+              {errorMsg ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300"
+                >
+                  <Alert02Icon
+                    size={18}
+                    className="mt-0.5 shrink-0 text-rose-500"
+                  />
+                  <span>{errorMsg}</span>
+                </div>
+              ) : null}
+
+              <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
+                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <LockKeyholeIcon size={15} className="shrink-0 text-[#FF5400]" />
+                  Protected by client-side WebCrypto Proof-of-Work (zero tracking
+                  CAPTCHAs).
+                </p>
+
+                <button
+                  type="submit"
+                  disabled={submitStatus === "submitting"}
+                  className="inline-flex cursor-pointer items-center justify-center gap-2.5 rounded-full bg-[#0A0A0A] px-6 py-3 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
+                >
+                  {submitStatus === "submitting" ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                      <span>Hashing local PoW & filing…</span>
+                    </>
+                  ) : (
+                    <>
+                      <SecurityLockIcon size={16} className="text-[#FF5400]" />
+                      <span>Submit anonymous report</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      ) : (
+        /* LOOKUP TAB */
+        <section
+          aria-label="Check tracking key status"
+          className="rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-[0_4px_20px_-8px_rgba(13,13,13,0.06)] space-y-6"
+        >
+          <div className="space-y-1.5">
+            <h2 className="font-display-condensed text-3xl font-extrabold tracking-tight text-foreground">
+              CHECK TRACKING KEY
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Enter your 8-character tracking key to view faculty resolution
+              status and notes without signing in.
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleLookup}
+            className="flex flex-col gap-3 sm:flex-row"
+          >
+            <input
+              type="text"
+              value={lookupCode}
+              onChange={(e) => setLookupCode(e.target.value.toUpperCase())}
+              placeholder="Enter 8-character tracking key (e.g. A7F92K1C)"
+              aria-label="8-character tracking key"
+              className="h-12 flex-1 rounded-2xl border border-border bg-background px-4 font-mono text-base font-bold tracking-[0.18em] text-foreground uppercase tabular-nums outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-muted-foreground placeholder:normal-case focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20 motion-reduce:transition-none"
+            />
+            <button
+              type="submit"
+              disabled={lookupStatus === "loading" || !lookupCode.trim()}
+              className="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
+            >
+              {lookupStatus === "loading" ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+              ) : (
+                <>
+                  <Search size={15} strokeWidth={2.2} aria-hidden />
+                  <span>Check key</span>
+                </>
+              )}
+            </button>
+          </form>
+
+          {lookupStatus === "not_found" ? (
+            <div
+              role="status"
+              className="flex items-start gap-3 rounded-2xl border border-border bg-secondary/60 p-5 text-sm text-muted-foreground"
+            >
+              <Alert02Icon
+                size={18}
+                className="mt-0.5 shrink-0 text-[#FF5400]"
+              />
+              <div>
+                <p className="font-semibold text-foreground">
+                  No report found for tracking key &ldquo;{lookupCode.trim()}&rdquo;
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Double-check all 8 characters from your saved{" "}
+                  <code className="rounded bg-background px-1.5 py-0.5 font-mono">
+                    .txt
+                  </code>{" "}
+                  receipt.
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {lookupStatus === "found" && lookupResult ? (
+            <div className="overflow-hidden rounded-2xl border border-border bg-background/75">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border bg-secondary/45 px-5 py-4">
+                <div className="space-y-0.5">
+                  <span className="block font-mono text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Coarsened Filing Day
+                  </span>
+                  <span className="font-mono text-sm font-bold text-foreground tabular-nums">
+                    {lookupResult.reportedDay}
+                  </span>
+                </div>
+
+                <div className="space-y-0.5 text-right">
+                  <span className="block font-mono text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Resolution Status
+                  </span>
+                  <span
+                    className={`inline-flex items-center rounded-full border px-3 py-0.5 font-mono text-xs font-bold uppercase ${getStatusBadgeClass(lookupResult.status)}`}
+                  >
+                    {lookupResult.status.replace(/_/g, " ")}
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-5 space-y-2.5">
+                <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                  Faculty Reviewer Notes
+                </p>
+                <div className="min-h-[96px] rounded-xl border border-border bg-card p-4 text-sm leading-relaxed text-foreground whitespace-pre-wrap">
+                  {lookupResult.adminNotes ? (
+                    lookupResult.adminNotes
+                  ) : (
+                    <span className="text-muted-foreground italic">
+                      Your report is in the faculty review queue. Check back
+                      using this tracking key for updates.
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      )}
     </div>
   );
 }
