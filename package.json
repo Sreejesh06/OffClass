@@ -5,7 +5,15 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "pnpm --parallel --filter server --filter client dev",
+    "dev:infra": "docker compose -f docker-compose.dev.yml up -d",
+    "build": "pnpm --filter shared --if-present build && pnpm --filter server exec prisma generate && pnpm --filter server build && pnpm --filter client build",
+    "typecheck": "pnpm --filter server exec prisma generate && pnpm --filter server exec tsc --noEmit && pnpm --filter client exec tsc -b --noEmit",
+    "test": "pnpm --filter server exec vitest run && pnpm --filter client run test:a11y",
+    "test:e2e": "pnpm --filter e2e test",
+    "db:generate": "pnpm --filter server exec prisma generate",
+    "db:migrate": "pnpm --filter server exec prisma migrate deploy",
+    "db:seed": "pnpm --filter server exec prisma db seed"
   },
   "keywords": [],
   "author": "",

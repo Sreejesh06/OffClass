@@ -6,10 +6,17 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: cryptid
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=trust"
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:-app_password}
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cryptid"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     networks:
       - internal
 
@@ -17,21 +24,51 @@ services:
     image: edoburu/pgbouncer:latest
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/cryptid
-      POOL_MODE: session
+      LISTEN_PORT: 6432
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: cryptid
+      DB_USER: cryptid_app
+      DB_PASSWORD: ${APP_DB_PASSWORD:-app_password}
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
       MAX_CLIENT_CONN: 1000
       DEFAULT_POOL_SIZE: 20
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U cryptid_app -d cryptid"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
     networks:
       - internal
 
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: redis-server --save 60 1 --loglevel warning --requirepass ${REDIS_PASSWORD:-redispassword}
+    command:
+      - redis-server
+      - --save
+      - "60"
+      - "1"
+      - --loglevel
+      - warning
+      - --requirepass
+      - ${REDIS_PASSWORD:-redispassword}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redispassword}
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
     networks:
       - internal
 
@@ -42,9 +79,15 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
-      MINIO_API_CORS_ALLOW_ORIGIN: "*"
+      MINIO_API_CORS_ALLOW_ORIGIN: ${MINIO_CORS_ORIGIN:-*}
     volumes:
       - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       - internal
       - proxy
@@ -52,52 +95,75 @@ services:
   minio-setup:
     image: quay.io/minio/mc:latest
     depends_on:
-      - minio
+      minio:
+        condition: service_healthy
     entrypoint: >
       /bin/sh -c "
-      sleep 5;
-      /usr/bin/mc alias set myminio http://minio:9000 $$MINIO_ACCESS_KEY $$MINIO_SECRET_KEY;
-      /usr/bin/mc mb myminio/cryptid-certs || true;
+      until /usr/bin/mc alias set myminio http://minio:9000 \"$$MINIO_ACCESS_KEY\" \"$$MINIO_SECRET_KEY\"; do sleep 2; done;
+      /usr/bin/mc mb --ignore-existing myminio/$${MINIO_BUCKET:-cryptid-certs};
+      exit 0;
       "
     environment:
-      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
-      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_BUCKET: ${MINIO_BUCKET:-cryptid-certs}
     networks:
       - internal
 
   api:
-    build: 
+    image: cryptid-server:latest
+    build:
       context: .
       dockerfile: server/Dockerfile
     restart: unless-stopped
     environment:
-      - NODE_ENV=production
-      - DATABASE_URL=postgresql://cryptid_app:${APP_DB_PASSWORD:-app_password}@pgbouncer:6432/cryptid?pgbouncer=true
-      - DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/cryptid
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-redispassword}@redis:6379
-      - JWT_SECRET=${JWT_SECRET}
-      - MINIO_ENDPOINT=http://minio:9000
-      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
-      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
-      - HTB_APP_TOKEN=${HTB_APP_TOKEN:-}
-      - FRONTEND_URL=${FRONTEND_URL:-https://cryptid.sece.ac.in}
-      - CLIENT_URL=${CLIENT_URL:-https://cryptid.sece.ac.in}
-      - SMTP_HOST=${SMTP_HOST:-}
-      - SMTP_PORT=${SMTP_PORT:-587}
-      - SMTP_USER=${SMTP_USER:-}
-      - SMTP_PASS=${SMTP_PASS:-}
-      - SMTP_FROM=${SMTP_FROM:-noreply@sece.ac.in}
-      - ALLOWED_EMAIL_DOMAIN=${ALLOWED_EMAIL_DOMAIN:-@sece.ac.in}
-      - REQUIRE_EMAIL_VERIFICATION=${REQUIRE_EMAIL_VERIFICATION:-false}
-      - POLYGON_AMOY_RPC_URL=${POLYGON_AMOY_RPC_URL:-https://rpc-amoy.polygon.technology}
-      - BLOCKCHAIN_PRIVATE_KEY=${BLOCKCHAIN_PRIVATE_KEY:-}
-      - CRYPTID_REGISTRY_ADDRESS=${CRYPTID_REGISTRY_ADDRESS:-}
+      NODE_ENV: production
+      PORT: 3000
+      DISABLE_INLINE_WORKER: ${DISABLE_INLINE_WORKER:-true}
+      DATABASE_URL: postgresql://cryptid_app:${APP_DB_PASSWORD:-app_password}@pgbouncer:6432/cryptid?pgbouncer=true
+      DIRECT_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/cryptid
+      REDIS_URL: redis://:${REDIS_PASSWORD:-redispassword}@redis:6379
+      JWT_SECRET: ${JWT_SECRET:-}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL:-${FRONTEND_URL:-https://cryptid.sece.ac.in}}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+      MINIO_BUCKET: ${MINIO_BUCKET:-cryptid-certs}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      HTB_APP_TOKEN: ${HTB_APP_TOKEN:-}
+      GITHUB_REPO: ${GITHUB_REPO:-Sreejesh06/OffClass}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      FRONTEND_URL: ${FRONTEND_URL:-https://cryptid.sece.ac.in}
+      CLIENT_URL: ${CLIENT_URL:-https://cryptid.sece.ac.in}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-noreply@sece.ac.in}
+      ALLOWED_EMAIL_DOMAIN: ${ALLOWED_EMAIL_DOMAIN:-@sece.ac.in}
+      REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-false}
+      POLYGON_AMOY_RPC_URL: ${POLYGON_AMOY_RPC_URL:-https://rpc-amoy.polygon.technology}
+      BLOCKCHAIN_PRIVATE_KEY: ${BLOCKCHAIN_PRIVATE_KEY:-}
+      CRYPTID_REGISTRY_ADDRESS: ${CRYPTID_REGISTRY_ADDRESS:-}
     depends_on:
-      - pgbouncer
-      - redis
-      - minio
+      db:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-setup:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -106,22 +172,63 @@ services:
       - internal
       - proxy
 
+  worker:
+    image: cryptid-server:latest
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    command: ["node", "dist/workers/syncWorker.js"]
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      SKIP_MIGRATIONS: "true"
+      DATABASE_URL: postgresql://cryptid_app:${APP_DB_PASSWORD:-app_password}@pgbouncer:6432/cryptid?pgbouncer=true
+      DIRECT_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/cryptid
+      REDIS_URL: redis://:${REDIS_PASSWORD:-redispassword}@redis:6379
+      HTB_APP_TOKEN: ${HTB_APP_TOKEN:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      POLYGON_AMOY_RPC_URL: ${POLYGON_AMOY_RPC_URL:-https://rpc-amoy.polygon.technology}
+      BLOCKCHAIN_PRIVATE_KEY: ${BLOCKCHAIN_PRIVATE_KEY:-}
+      CRYPTID_REGISTRY_ADDRESS: ${CRYPTID_REGISTRY_ADDRESS:-}
+    depends_on:
+      api:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "ps aux | grep -v grep | grep -q 'syncWorker.js'"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - internal
+      - proxy
+
   caddy:
     build:
       context: .
       dockerfile: client/Dockerfile
+      args:
+        VITE_POLYGON_RPC_URL: ${VITE_POLYGON_RPC_URL:-${POLYGON_AMOY_RPC_URL:-https://rpc-amoy.polygon.technology}}
+        VITE_ANCHOR_CONTRACT_ADDRESS: ${VITE_ANCHOR_CONTRACT_ADDRESS:-${CRYPTID_REGISTRY_ADDRESS:-0x0000000000000000000000000000000000000000}}
+        VITE_CRYPTID_REGISTRY_ADDRESS: ${VITE_CRYPTID_REGISTRY_ADDRESS:-${CRYPTID_REGISTRY_ADDRESS:-0x0000000000000000000000000000000000000000}}
     restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
     environment:
-      - DOMAIN=${DOMAIN:-cryptid.sece.ac.in, localhost}
+      DOMAIN: ${DOMAIN:-cryptid.sece.ac.in, localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-sreejesh.s2024csecs@sece.ac.in}
     volumes:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     networks:
       - proxy
 
@@ -133,7 +240,7 @@ volumes:
   caddy_config:
 
 networks:
-  # Internal network isolates the databases completely from the host/internet
+  # Internal network isolates PostgreSQL, PgBouncer, and Redis from public exposure
   internal:
     internal: true
   proxy:

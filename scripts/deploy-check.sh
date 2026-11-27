@@ -83,6 +83,12 @@ if [ -f ".env" ]; then
     elif grep -q "secure_app_user_password_here" .env 2>/dev/null; then
         echo -e "${RED}FAILED! APP_DB_PASSWORD is still set to default placeholder in .env!${NC}"
         ERRORS=$((ERRORS + 1))
+    elif grep -q "secure_redis_password_here" .env 2>/dev/null; then
+        echo -e "${RED}FAILED! REDIS_PASSWORD is still set to default placeholder in .env!${NC}"
+        ERRORS=$((ERRORS + 1))
+    elif grep -q "secure_minio_password_here" .env 2>/dev/null; then
+        echo -e "${RED}FAILED! MINIO_SECRET_KEY is still set to default placeholder in .env!${NC}"
+        ERRORS=$((ERRORS + 1))
     else
         echo -e "${GREEN}OK (.env exists and critical defaults replaced)${NC}"
     fi
