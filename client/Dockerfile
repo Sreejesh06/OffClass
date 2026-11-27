@@ -18,6 +18,7 @@ COPY e2e/package.json ./e2e/
 RUN pnpm install --filter client... --frozen-lockfile
 
 # Copy source explicitly so host node_modules/.env never pollute container layers
+COPY shared/tsconfig.json ./shared/
 COPY shared/src ./shared/src
 COPY client/index.html client/vite.config.ts client/tsconfig.json client/tsconfig.app.json client/tsconfig.node.json client/components.json ./client/
 COPY client/public ./client/public

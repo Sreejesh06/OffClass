@@ -19,6 +19,7 @@ COPY e2e/package.json ./e2e/
 RUN pnpm install --filter server... --frozen-lockfile
 
 # Copy workspace source explicitly (avoids copying host node_modules or local .env)
+COPY shared/tsconfig.json ./shared/
 COPY shared/src ./shared/src
 COPY server/prisma ./server/prisma
 COPY server/tsconfig.json server/tsup.config.ts ./server/
