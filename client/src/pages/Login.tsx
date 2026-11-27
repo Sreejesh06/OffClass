@@ -1,83 +1,48 @@
-import { useState } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
-import { Eye, EyeSlash } from '@phosphor-icons/react';
+import { useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ArrowLeft, Loader2 } from "lucide-react";
+import { useAuth } from "../contexts/AuthContext";
+import {
+  GraphPaperBackground,
+  Two26StickerPill,
+} from "@/components/opensourceui";
+import {
+  Alert02Icon,
+  CheckIcon,
+  EyeIcon,
+  EyeOffIcon,
+  LockKeyholeIcon,
+  SecurityLockIcon,
+} from "@/components/icons/huge";
 
-const ASCII_ART = `:-:.:.:.......:............................................................:-=-==+=*%#%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-:::........................................... ..... ........ ..............:--==+**#%%%@%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-:::............................................. ....................:.....:-====++##%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-..........................................................................:-=-===+##%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-......................................... ........   .. ..................::--==+####%%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-..:....................................... ....... .   ...  ..............::-=++=+**##%%%%%%%@@@@%@@@@@@@@@@@@@@@@@@@@@@
-...........................................  .. .... . ..................::--=++**####%%%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@@
-..................................... ............................:.....::--==+=+#####%%%%%%%@%@@@@@@@@@@@@@@@@@@@@@@@@@
-.........................:=++***#%%@@@@@@@@@@@@@%%%%%##**++++++=+++++++***+++****+*+***###%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@
-....:...............:#@#**#*******++++++=---::::.................................. .    ........-#@@@@@@@@@@@@@@@@@@@@@@
-...................#@@%*+*##########**+==-:::::.:................................. ...  ..... .  ..%@@@@@@@@@@@@@@@@@@@@
-............. ....%@%=#%#+-:::...................................................... ......   . .-..%@@@@@@@@@@@@@@@@@@@
-......... .......:%@=*@+:.-*###%%%%%%%%%%%%%%%%%%%@%%%@#-:::-*%%%%%%%%%%%%%%@%%%%%%%%%%#####-  ..:-.*@@@@@@@@@@@@@@@@@@@
-.................-@@-%-=:%%%%%@%%%%%%%%%%%%%%%%%%%%%#:.........:#%%%%%%%%%%%@%%%%%%%%%%%%%%%%#..=.= +@@@@@@@@@@@@@@@@@@@
-............:....-@@:%=+-%%%%%%%%%%%%%%%%%%%%%%###@-.......:.:..::%#%%%%%##%%#%%%%#%%%%%#%%%%%  :.= +@@@@@@@@@@@@@@@@@@@
-.................=@@-%=++%%%@%@@%%@@%%%@%%%%@%%%##:::..........:.::#%%%@%%%%@%%%%%%%#%%%%%%%%%. ..- +@@@@@@@@@@@@@@@@@@@
-.....  .. .......-@%-%-=#%%%%%%%%%%%%%%%%%%%%%###-................::##%%%%%%%##%%%%%#%%%%%%%#%: . :.=%@@@@@@@@@@@@@@@@@@
- ......... ..:::-=%%-%==%%%@%%%@%%%@%%%%%%%%%%%#@:.................:*#%%%%%%@%%%%%%%#%%%%%%%%%=.  :.:@@%@@@@@@@@@@@@@@@@
-.......  ...:.:.:::---:-%%%%%%%%%%%%%%%%%%%%%%%##-..................+*#%%%%%%%%%%#%%#%%%#%%%%%+   :..%@@@@@@@@@@@@@@@@@@
-........  ......:.:::----+#%%%%@%%%@%%%%%%%%%%%##+::...............:=*##%%%%%%%%%%%%#%%%#%%%#%+.  :..%%@@@@@%@@@@@@@@@@@
-..............::::::::::---+%%%%%%%@%%%%%%%%%%%##+-:................:-%#%%%%%%%%%%%%%%%%%#####+.  : .@@@%%%@@@@@@@@@@@@@
-............. ...::::::::::--=#%%%%%%%%%%%%%%%%##+:::...............:+###%#%%%%%%%%%#%%%##%###=   :..@%%@@%@%@@@@@@@@@@@
-.  .. .. .......:=@+:.....:::----==**#%%%%%%%%%%##+:::.............:+**####%%#####%%%%###%%###=   ...%%%%%@%@@@@@@@@@@@@
-.  .. ...........=@#:*-::.:::::::::-----=*#%%%%%%#%##-.............=#**##**#%*####%%%%%%*#%%##+    ..%%%@@@@@@@@@@@@@@@@
-..... ...........=@#:*+:#-...:.....:.::-----=+#%%#%###:...........:%#**##**##**###%%#%%%**##**=.     %%%%%%@%@@@@@@@@@@%
- .  ....... ....:-+=-*+:%%%+........:-::-----:-==*%###=...........-@#**##**##*****###%%#++****=     .%%%@@@@@@%@%@@@@@@@
-. ... ........:::::----=%%%%*---=-==-----------:---=+##:.........:=@#*###**##**#**##*##*+***+*=.    .%@%@@@@@@@@@@@@@@@@
- ..... ............::----=+--=------------------:---:----.........-****##**##+******+***=+++++=     .%%%%%%%%%@@@@@@@@@@
- ............:......::=-=---==-----:------------=-----:--===+-...:-#######*#%####*##**##++****=.  . .%%@@@%%@@@@%@@@@@@@
-  ...... .. ...:::..:.::----------:.:--+++==+++-:-=------::::::--::--*#**++*#++****++***==++=+-.  . .%%@%%%%%%@@%@@@@@@@
-..  ..   ... ....::......::::-::...=---:::--++=+++*+--=::.:::.:::=:..::::.:=*#########%#######=   . .%%%%%@%%@%@%%@%%@@@
-   ..        ....-@+:::..........::.::::::::--=-----=-.:-::::.:::--.......:+-::=#***+***++++++-   . .%%%%%%%@%@%@@%%%%@@
-..        .    ..:%%.+.:.:::=+**-:...::::.::::=-:::-::.:--:::::-:-++:...=-:......-**********++-   . .%%%%%%%%%%%%%%%%%@%
-          .     ..%%:+.=-%%%%%%%#:..::::::::::=:.:-::::.:-:::::::++++---:.........****#*+***+*-.  . .%%%%@%@%%%%%%%%%%@@
-.                .%%:=.-:%%%%#%%%*...:---:::::-.:::......:.::::--====-::.........-**+***+++*++:   :  %%%%%%@%@%@@%%@@@@@
-                ..%%==.::%%%%#%%###:....::::::....:..:.::.::-:--+---:..:........=*#*****+***+*: . . .%%%%%%%%%%%%%%%%%%@
-                 .%%+=:::######%##%%=.....::......::.::::::-::--:::::...........-+**+***++**++. :.. .%#%%%%%%%%%%%%%%%%@
-                 .*%*-*..+#####%##%%*:::--::..:.:..:::::::::...:::::............:+**+***++**+-  = . .###%%%###%#%%%#%%%%
-     .            -%*.*-....:--=-=+**+==+=-----::.::...::..:::.:......:::---::...::-::..   .  .:. : =##%####%###%##%%%%%
-                   +#*:+#+=--::::........................... .......:......        .       .    .. .##%######%%#######%%
-.                  .#+*####%%%%####***+++====--:.:.............   ...........     ....   .  .      .###################%
-                   .%%%*+==---:::::::::---:::::::...................                               :####%#########%#%#%%
-                   .%@@#******+*+++-+=====-+-=--=-=:=:::::::.:.:::.:....:....... . .......  .      .######*########*###%
-                    %@@#******++=-+:=-==-*-+:+-===*-*:=--=:=:=:-::-.-.-.:.::.:.: : :.::.-.. ....   .########*####*######
-                    %@@**++*++-=-:=.+--=-*-*-+=++=*:#:*-+=-+:+:=:--.=.+.=:-::=.-.-.-:-=:+::.... .  .**#*#**+****#**#*###
-                    %@@*=----=:--.+.=+=+-*-*-*+++-*-#-#-==-*:#:+-==.+.*.=::-:=.*.=.---=.+::.. ...: .**#*++=********+**##
-                   .%@*-:......    ..                   .                                          .+*#**+************##
-       .    .......:%%#***+=--:::::::.............................. ...   ..                    .  :+****+=++***#+*++*##
- ............:--=-=%%%%#*:   ...:...........:.:.....::..............................  .....:=++.   .+################%##
-::--=**##%#%%%%%%%@@@@@#:..:=+#%+:::--*%+:-:=%*:-.:+-:=:-:::--.-::... .+.:-.=:.=. . ...-.:.....:..  .##%%##%%%%%#%%%%%@@
-@@@@@@@@@@@@@@@@@@@@@@@%%######%##%%%*#*****####***+++++++==+=--:--::.::............ ........       .-=+*+*####%%%%%%@@@
-@@@@@@@@@@@@@@@@@@@@@@%#######*+***#*###************+++=+=+=-=::::::::..............   :              ........::++##%%%%
-@@@@@@@@@@@@@@@@@@@@%%##%##%####################*#********++++===---:-:.:............... . .         ...........:-+*#%%%
-@@@@@@@@@@@@@@@@@@@@%*#*#*+*******#***##***#****+++==++==+======-=====-===============+===++++++++++*##%%#%%%%%%%%%%%%%%
-@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-====------==-=====+++++++**++******##*#**######################%#*######%###*############%%%%%%%%%%%%%%%%%@%@@@@@@@@@@@@
-............................................................... ................ .......................................
-+++****+************++++***++**+++*+++++=+=====--------------::::::::::::::::................. ........................::
-++++++=+#***###***+*++**++*+**#*****+*=++*#*+*#*+****++++*+*+*********+*********#***+*+*****#***#+****+*++***#+#####***++
-+-==+++******=**##**+++**#++*+*+**+#*+=**#++++******#**++#**=*+++***#*++#*+*+**++**#**+*+#**++#+*+******++*#**+++**#*#*#*#
-`;
+interface ApiErrorShape {
+  response?: {
+    data?: {
+      error?: string;
+    };
+  };
+}
+
+interface LocationStateShape {
+  from?: {
+    pathname?: string;
+  };
+}
 
 export function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const { login, isLoading } = useAuth();
 
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const from = location.state?.from?.pathname || "/profile";
+  const state = location.state as LocationStateShape | null;
+  const from = state?.from?.pathname || "/profile";
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -95,109 +60,228 @@ export function Login() {
     try {
       await login(trimmed, password);
       navigate(from, { replace: true });
-    } catch (err: any) {
-      setError(err?.response?.data?.error || "Invalid credentials.");
+    } catch (err: unknown) {
+      const apiErr = err as ApiErrorShape;
+      setError(apiErr?.response?.data?.error || "Invalid credentials.");
     }
   };
 
   return (
-    <div className="min-h-screen bg-crypto-bg flex items-center justify-center p-6 font-sans">
-      <div className="w-full max-w-5xl bg-card text-card-foreground rounded-[2rem] border-2 border-border shadow-2xl overflow-hidden flex flex-col md:flex-row min-h-[600px]">
-        
-        {/* Left: Branding & ASCII Showcase */}
-        <div className="hidden md:flex flex-1 bg-crypto-purple relative overflow-hidden flex-col justify-between p-12 text-white border-r border-gray-100">
-          <div className="relative z-10">
-            <h2 className="font-heading font-extrabold text-4xl mb-2 text-white">Cryptid</h2>
-            <p className="font-display font-bold text-purple-200 text-lg max-w-sm leading-tight">
-              The central hub for the cybersecurity department.
-            </p>
-          </div>
-          
-          {/* ASCII Art as a subtle cyberpunk background element */}
-          <div className="absolute inset-0 z-0 flex items-center justify-center opacity-25 pointer-events-none overflow-hidden select-none transform scale-125 translate-x-12">
-            <pre className="font-mono text-[5px] leading-[5px] font-bold text-white whitespace-pre text-center">
-              {ASCII_ART}
-            </pre>
-          </div>
-        </div>
+    <GraphPaperBackground className="min-h-screen bg-background text-foreground font-sans">
+      <div className="flex min-h-screen flex-col">
+        {/* Studio Auth Top Bar */}
+        <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 sm:px-6 pt-6 pb-4">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-2xs transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:bg-secondary/60 active:scale-[0.97] motion-reduce:transition-none"
+          >
+            <ArrowLeft size={14} strokeWidth={2.2} aria-hidden />
+            <span>Back to Cryptid</span>
+          </Link>
 
-        {/* Right: Login Form */}
-        <div className="flex-1 flex flex-col justify-center p-8 md:p-16 relative bg-card text-card-foreground">
-          <div className="max-w-sm w-full mx-auto">
-            <Link to="/" className="inline-flex items-center text-sm font-bold text-muted-foreground hover:text-foreground transition-colors mb-8 group">
-              <svg className="w-4 h-4 mr-2 transform group-hover:-translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
-              Back to Home
-            </Link>
-            
-            <div className="mb-10 text-center md:text-left">
-              <h1 className="font-heading font-extrabold text-3xl text-foreground mb-2">Sign In</h1>
-              <p className="text-muted-foreground font-medium text-sm">Enter your Roll Number or college email to continue.</p>
-            </div>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-3.5 py-1.5 shadow-2xs transition-[border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50"
+          >
+            <span
+              aria-hidden
+              className="size-2.5 rounded-full bg-[#FF5400]"
+            />
+            <span className="font-display-condensed text-xl font-extrabold tracking-tight text-[#FF5400]">
+              CRYPTID
+            </span>
+            <span className="hidden font-mono text-[10px] font-semibold tracking-widest text-muted-foreground uppercase sm:inline">
+              SECE CYBER
+            </span>
+          </Link>
+        </header>
 
-            <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-              
-              <div className="space-y-2">
-                <label htmlFor="identifier" className="block text-sm font-bold text-foreground">Roll Number / College Email</label>
-                <input 
-                  id="identifier"
-                  type="text" 
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="e.g. 24SY052 or sreejesh.s2024csecs@sece.ac.in"
-                  className={`w-full px-4 py-3 rounded-xl border-2 font-mono text-sm outline-none transition-all ${
-                    error ? 'border-red-500 bg-red-50 text-red-900' : 'border-border focus:border-foreground bg-muted/50 text-foreground'
-                  }`}
-                />
+        {/* Main Centered Split Studio Card */}
+        <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-4 sm:px-6 py-6 md:py-10">
+          <div className="grid w-full overflow-hidden rounded-3xl border border-border bg-card shadow-[0_18px_44px_-16px_rgba(13,13,13,0.14)] md:grid-cols-12">
+            {/* Left Studio Editorial Panel */}
+            <div className="hidden flex-col justify-between border-r border-border bg-[color-mix(in_srgb,var(--canvas-blush)_55%,var(--card))] p-8 lg:p-10 md:col-span-5 md:flex">
+              <div className="space-y-4">
+                <Two26StickerPill
+                  tone="vermilion"
+                  tilt="left"
+                  icon={<SecurityLockIcon size={13} />}
+                >
+                  Department Dossier Access
+                </Two26StickerPill>
+
+                <h2 className="font-display-condensed text-4xl lg:text-5xl font-extrabold tracking-tight text-foreground">
+                  EFFORT IS VISIBLE.
+                  <span className="block text-[#FF5400]">SKILL IS VERIFIED.</span>
+                </h2>
+
+                <p className="text-sm leading-relaxed text-muted-foreground text-pretty">
+                  Sign in with your SECE roll number or{" "}
+                  <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-xs text-foreground">
+                    @sece.ac.in
+                  </code>{" "}
+                  address to sync platforms, log CTF wins, and track your house
+                  standing.
+                </p>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <label htmlFor="password" className="block text-sm font-bold text-foreground">Password</label>
-                  <Link to="/forgot-password" className="text-xs font-bold text-crypto-purple hover:text-purple-600 dark:hover:text-purple-300 transition-colors">Forgot?</Link>
+              <div className="space-y-3 border-t border-border/80 pt-6">
+                <p className="font-mono text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
+                  4 Specialization Houses
+                </p>
+                <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+                  <span className="inline-flex items-center gap-2 rounded-xl border border-border bg-background/80 px-3 py-2 text-foreground">
+                    <span className="size-2 rounded-full bg-[var(--house-red)]" />
+                    Red · Offense
+                  </span>
+                  <span className="inline-flex items-center gap-2 rounded-xl border border-border bg-background/80 px-3 py-2 text-foreground">
+                    <span className="size-2 rounded-full bg-[var(--house-blue)]" />
+                    Blue · Defense
+                  </span>
+                  <span className="inline-flex items-center gap-2 rounded-xl border border-border bg-background/80 px-3 py-2 text-foreground">
+                    <span className="size-2 rounded-full bg-[var(--house-green)]" />
+                    Green · Build
+                  </span>
+                  <span className="inline-flex items-center gap-2 rounded-xl border border-border bg-background/80 px-3 py-2 text-foreground">
+                    <span className="size-2 rounded-full bg-[var(--house-purple)]" />
+                    Purple · Strategy
+                  </span>
                 </div>
-                <div className="relative">
-                  <input 
-                    id="password"
-                    type={showPassword ? "text" : "password"} 
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className={`w-full pl-4 pr-12 py-3 rounded-xl border-2 font-mono text-sm outline-none transition-all ${
-                      error ? 'border-red-500 bg-red-50 text-red-900' : 'border-border focus:border-orange-500 bg-muted/50 text-foreground'
-                    }`}
-                  />
-                  <button 
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground pt-1">
+                  <CheckIcon size={14} className="shrink-0 text-[#FF5400]" />
+                  Closed to SECE Cybersecurity students &amp; faculty
+                </p>
+              </div>
+            </div>
+
+            {/* Right Sign-In Form */}
+            <div className="flex flex-col justify-center p-6 sm:p-10 lg:p-12 md:col-span-7">
+              <div className="mx-auto w-full max-w-sm space-y-7">
+                <div className="space-y-2">
+                  <div className="inline-flex size-10 items-center justify-center rounded-2xl border border-border bg-secondary text-[#FF5400]">
+                    <LockKeyholeIcon size={20} />
+                  </div>
+                  <h1 className="font-display-condensed text-4xl font-extrabold tracking-tight text-foreground">
+                    SIGN IN TO CRYPTID
+                  </h1>
+                  <p className="text-sm text-muted-foreground">
+                    Enter your roll number or college email to open your dossier.
+                  </p>
+                </div>
+
+                <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="identifier"
+                      className="block text-xs font-bold tracking-wide text-foreground uppercase"
+                    >
+                      Roll number or college email
+                    </label>
+                    <input
+                      id="identifier"
+                      type="text"
+                      autoComplete="username"
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder="24SY052 or student@sece.ac.in"
+                      className={`w-full rounded-2xl border bg-background px-4 py-3 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
+                        error
+                          ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
+                          : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
+                      }`}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="password"
+                        className="block text-xs font-bold tracking-wide text-foreground uppercase"
+                      >
+                        Password
+                      </label>
+                      <Link
+                        to="/forgot-password"
+                        className="text-xs font-semibold text-[#FF5400] transition-opacity duration-150 hover-fine:hover:opacity-80"
+                      >
+                        Forgot password?
+                      </Link>
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        id="password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className={`w-full rounded-2xl border bg-background py-3 pr-11 pl-4 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
+                          error
+                            ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
+                            : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        aria-label={
+                          showPassword ? "Hide password" : "Show password"
+                        }
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute top-1/2 right-3 -translate-y-1/2 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
+                      >
+                        {showPassword ? (
+                          <EyeOffIcon size={18} />
+                        ) : (
+                          <EyeIcon size={18} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {error ? (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-3 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                    >
+                      <Alert02Icon
+                        size={16}
+                        className="mt-0.5 shrink-0 text-rose-500"
+                      />
+                      <span>{error}</span>
+                    </div>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
                   >
-                    {showPassword ? <EyeSlash size={20} /> : <Eye size={20} />}
+                    {isLoading ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" aria-hidden />
+                        <span>Authenticating…</span>
+                      </>
+                    ) : (
+                      <span>Sign in</span>
+                    )}
                   </button>
-                </div>
+                </form>
+
+                <p className="border-t border-border pt-5 text-center text-sm text-muted-foreground">
+                  New to the department?{" "}
+                  <Link
+                    to="/signup"
+                    className="font-semibold text-foreground underline decoration-[#FF5400] decoration-2 underline-offset-4 transition-colors duration-150 hover-fine:hover:text-[#FF5400]"
+                  >
+                    Create your dossier
+                  </Link>
+                </p>
               </div>
-
-              {error && (
-                <div className="text-red-600 text-sm font-bold bg-red-50 p-3 rounded-lg border border-red-200 flex items-center">
-                  <svg className="w-4 h-4 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" /></svg>
-                  {error}
-                </div>
-              )}
-
-              <button 
-                type="submit" 
-                disabled={isLoading}
-                className="w-full py-4 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-bold rounded-xl hover:bg-zinc-800 dark:hover:bg-white transition-all shadow-md dark:shadow-matte-sm disabled:opacity-70 flex items-center justify-center border-2 border-zinc-900 dark:border-zinc-200 cursor-pointer"
-              >
-                {isLoading ? 'Authenticating...' : 'Sign In'}
-              </button>
-            </form>
-            
-            <div className="mt-8 text-center text-sm font-medium text-muted-foreground">
-              Don't have an account? <Link to="/signup" className="text-foreground font-bold hover:underline underline-offset-4">Sign Up</Link>
             </div>
           </div>
-        </div>
+        </main>
       </div>
-    </div>
+    </GraphPaperBackground>
   );
 }
