@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@fontsource-variable/geist";
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant hover-fine (@media (hover: hover) and (pointer: fine));
@@ -76,9 +75,9 @@
 }
 
 @theme inline {
-  --font-display: 'Barlow Condensed', sans-serif;
-  --font-heading: 'Barlow Condensed', sans-serif;
-  --font-sans: 'Plus Jakarta Sans', 'Geist Variable', sans-serif;
+  --font-display: 'Crimson Pro', Georgia, serif;
+  --font-heading: 'Crimson Pro', Georgia, serif;
+  --font-sans: 'Crimson Pro', Georgia, serif;
   --font-mono: 'JetBrains Mono', monospace;
 
   --color-canvas-blush: var(--canvas-blush);
@@ -145,9 +144,9 @@
 }
 
 :root {
-  --font-display: 'Barlow Condensed', sans-serif;
-  --font-heading: 'Barlow Condensed', sans-serif;
-  --font-sans: 'Plus Jakarta Sans', 'Geist Variable', sans-serif;
+  --font-display: 'Crimson Pro', Georgia, serif;
+  --font-heading: 'Crimson Pro', Georgia, serif;
+  --font-sans: 'Crimson Pro', Georgia, serif;
   --font-mono: 'JetBrains Mono', monospace;
 
   /* Light Studio Palette (two26.studio) */
@@ -170,18 +169,18 @@
   --muted-foreground: #5C5550;
   --accent: #F9E2E1;
   --accent-foreground: #0D0D0D;
-  --destructive: #DC2626;
+  --destructive: #A82E26;
   --border: rgba(13, 13, 13, 0.10);
   --input: rgba(13, 13, 13, 0.14);
   --ring: #FF5400;
   --radius: 1rem;
 
-  /* Charts & Sidebar */
+  /* Charts & Sidebar (Archival Mineral Pigments) */
   --chart-1: #FF5400;
-  --chart-2: #E11D48;
-  --chart-3: #2563EB;
-  --chart-4: #059669;
-  --chart-5: #7C3AED;
+  --chart-2: #A82E26;
+  --chart-3: #224E72;
+  --chart-4: #265C47;
+  --chart-5: #5D376E;
   --sidebar: #FFFFFF;
   --sidebar-foreground: #0D0D0D;
   --sidebar-primary: #FF5400;
@@ -191,12 +190,12 @@
   --sidebar-border: rgba(13, 13, 13, 0.10);
   --sidebar-ring: #FF5400;
 
-  /* 4-House & Semantic Accents (Light) */
-  --house-red: #E11D48;
-  --house-blue: #2563EB;
-  --house-green: #059669;
-  --house-purple: #7C3AED;
-  --accent-amber: #D97706;
+  /* 4-House & Semantic Accents (Light — Archival Mineral Pigments) */
+  --house-red: #A82E26;
+  --house-blue: #224E72;
+  --house-green: #265C47;
+  --house-purple: #5D376E;
+  --accent-amber: #B86B19;
   --accent-house: #FF5400;
 
   /* Legacy Dossier Token Compatibility */
@@ -234,11 +233,17 @@
   --muted-foreground: #A39B94;
   --accent: #261C19;
   --accent-foreground: #F4EFEA;
-  --destructive: #EF4444;
+  --destructive: #E06B60;
   --border: rgba(244, 239, 234, 0.10);
   --input: rgba(244, 239, 234, 0.14);
   --ring: #FF5400;
 
+  /* Charts & Sidebar (Dark Luminous Minerals) */
+  --chart-1: #FF5400;
+  --chart-2: #E06B60;
+  --chart-3: #74A3C8;
+  --chart-4: #6DB898;
+  --chart-5: #B58CCB;
   --sidebar: #181615;
   --sidebar-foreground: #F4EFEA;
   --sidebar-primary: #FF5400;
@@ -248,12 +253,12 @@
   --sidebar-border: rgba(244, 239, 234, 0.10);
   --sidebar-ring: #FF5400;
 
-  /* 4-House & Semantic Accents (Dark — High Legibility) */
-  --house-red: #FB7185;
-  --house-blue: #60A5FA;
-  --house-green: #34D399;
-  --house-purple: #A78BFA;
-  --accent-amber: #FBBF24;
+  /* 4-House & Semantic Accents (Dark — High Legibility Luminous Minerals) */
+  --house-red: #E06B60;
+  --house-blue: #74A3C8;
+  --house-green: #6DB898;
+  --house-purple: #B58CCB;
+  --accent-amber: #E5A44E;
 
   /* Legacy Dossier Token Compatibility */
   --bg-base: var(--background);
@@ -304,9 +309,18 @@
 
   html {
     font-family: var(--font-sans);
+    font-size: 16px;
+    font-optical-sizing: auto;
+    font-feature-settings: "kern" 1, "liga" 1;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+  }
+
+  @media (min-width: 768px) {
+    html {
+      font-size: 16.5px;
+    }
   }
 
   body {
@@ -322,16 +336,42 @@
   min-height: 100vh;
 }
 
-/* Two26 Studio Typography & Chrome Utilities */
+/* Two26 Studio × Crimson Pro Optical Display & Numeric Utilities */
 .font-display-condensed {
   font-family: var(--font-display);
-  letter-spacing: -0.025em;
-  line-height: 0.94;
-  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: -0.024em;
+  line-height: 1.02;
+  text-transform: none;
 }
 
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Non-Circular Cryptid Cipher Loader Keyframes */
+@keyframes cryptid-cipher-bar {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+    opacity: 0.62;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes cryptid-cipher-scan {
+  0%,
+  100% {
+    transform: translate3d(0, -10px, 0);
+    opacity: 0.22;
+  }
+  50% {
+    transform: translate3d(0, 10px, 0);
+    opacity: 0.78;
+  }
 }
 
 .two26-pill-cta {
@@ -353,12 +393,13 @@
 }
 
 .two26-pill-cta:active {
-  transform: scale(0.97);
+  transform: translateY(0.5px) scale(0.975);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .two26-pill-cta:hover {
-    opacity: 0.92;
+    transform: translateY(-1px);
+    opacity: 0.94;
   }
 }
 
@@ -387,7 +428,7 @@
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 500;
-  border: 1px solid color-mix(in srgb, var(--accent-house) 25%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-house) 26%, transparent);
   color: var(--accent-house);
   background: color-mix(in srgb, var(--accent-house) 10%, transparent);
 }

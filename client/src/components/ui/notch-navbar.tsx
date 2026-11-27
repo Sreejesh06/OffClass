@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/components/ThemeProvider";
 import { NotificationBell } from "@/components/NotificationBell";
+import { CryptidLogo } from "@/components/CryptidLogo";
 
 interface NavItem {
   label: string;
@@ -176,23 +177,18 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
             ))}
           </nav>
 
-          {/* Center Brand Lockup: Geometric CRYPTID Wordmark + House Dot */}
+          {/* Center Brand Lockup: The Cipher Seal + Crimson Pro Wordmark */}
           <div className="flex items-center justify-center shrink-0 pointer-events-auto">
             <Link
               to="/"
               aria-label="Cryptid Home"
-              className="group inline-flex items-center gap-2 rounded-full border border-border bg-card/95 backdrop-blur-md px-3.5 py-1.5 shadow-2xs transition-[transform,scale,border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/45 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              title={hasHouse ? `Active house: ${house.toUpperCase()}` : "Cryptid — SECE Cybersecurity"}
+              className="group inline-flex items-center rounded-full border border-border bg-card/95 backdrop-blur-md px-3.5 py-1.5 shadow-2xs transition-[transform,border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-[1px] hover-fine:hover:border-[#FF5400]/45 active:translate-y-[0.5px] active:scale-[0.975] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
-              <span className="font-display-condensed text-2xl xl:text-[1.65rem] font-extrabold tracking-[-0.03em] text-[#FF5400] leading-none">
-                CRYPTID
-              </span>
-              <span
-                className="size-2 rounded-full transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:scale-125"
-                style={{
-                  backgroundColor: hasHouse ? "var(--accent-house)" : "#FF5400",
-                }}
-                title={hasHouse ? `Active house: ${house.toUpperCase()}` : "SECE Cybersecurity"}
-                aria-hidden="true"
+              <CryptidLogo
+                variant="full"
+                size="md"
+                houseDot={hasHouse ? "var(--accent-house)" : null}
               />
             </Link>
           </div>

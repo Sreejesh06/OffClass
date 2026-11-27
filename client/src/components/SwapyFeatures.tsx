@@ -1,9 +1,20 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  SiCodeforces,
+  SiGeeksforgeeks,
+  SiGithub,
+  SiHackthebox,
+  SiLeetcode,
+  SiTryhackme,
+} from 'react-icons/si';
 import { type SlotItemMapArray, utils } from 'swapy';
 import { SwapyItem, SwapyLayout, SwapySlot } from './ui/swapy-draggable-card';
-import { IsometricSyncEngine, type SyncPlatformId } from '@/components/isometric';
-import { AnnotatedText, Two26ActionPill, Two26StickerPill } from '@/components/opensourceui';
+import {
+  AnnotatedText,
+  Two26ActionPill,
+  Two26StickerPill,
+} from '@/components/opensourceui';
 import {
   Award01Icon,
   BadgeCheckIcon,
@@ -19,12 +30,22 @@ import {
   TrophyIcon,
 } from '@/components/icons/huge';
 
+type SyncPlatformId =
+  | 'GITHUB'
+  | 'HTB'
+  | 'CODEFORCES'
+  | 'THM'
+  | 'LEETCODE'
+  | 'GFG';
+
 interface PlatformTelemetrySpec {
   id: SyncPlatformId;
   label: string;
   domain: string;
+  handleFormat: string;
   ingestedFields: string;
   dossierEffect: string;
+  renderBrandIcon: () => ReactNode;
 }
 
 const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
@@ -32,47 +53,69 @@ const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
     id: 'GITHUB',
     label: 'GitHub',
     domain: 'Open Source & Tooling',
-    ingestedFields: 'Public repositories, commit velocity, and 365-day contribution heatmap',
-    dossierEffect: 'Populates your engineering matrix and consistent activity rubric entries.',
+    handleFormat: '@username',
+    ingestedFields:
+      'Public repositories, commit velocity, and 365-day contribution heatmap',
+    dossierEffect:
+      'Populates your engineering matrix and consistent activity rubric entries.',
+    renderBrandIcon: () => <SiGithub size={17} />,
   },
   {
     id: 'HTB',
     label: 'HackTheBox',
     domain: 'Offensive Labs & Boxes',
-    ingestedFields: 'User/System machine roots, seasonal rank tier, and challenge solves',
-    dossierEffect: 'Feeds adversary simulation proof directly onto Red & Blue House dossiers.',
+    handleFormat: 'Numeric User ID',
+    ingestedFields:
+      'User/System machine roots, seasonal rank tier, and challenge solves',
+    dossierEffect:
+      'Feeds adversary simulation proof directly onto Red & Blue House dossiers.',
+    renderBrandIcon: () => <SiHackthebox size={17} />,
   },
   {
     id: 'CODEFORCES',
     label: 'Codeforces',
     domain: 'Algorithmic Problem Solving',
-    ingestedFields: 'Contest rating, peak rank title, and verified problem count',
-    dossierEffect: 'Tracks algorithmic sharpness under timed competitive pressure.',
+    handleFormat: '@handle',
+    ingestedFields:
+      'Contest rating, peak rank title, and verified problem count',
+    dossierEffect:
+      'Tracks algorithmic sharpness under timed competitive pressure.',
+    renderBrandIcon: () => <SiCodeforces size={17} />,
   },
   {
     id: 'THM',
     label: 'TryHackMe',
     domain: 'Guided Cyber Rooms',
-    ingestedFields: 'Completed defensive/offensive rooms, badges, and learning streaks',
-    dossierEffect: 'Surfaces foundational SOC and pentesting room completions for underclassmen.',
+    handleFormat: '@username',
+    ingestedFields:
+      'Completed defensive/offensive rooms, badges, and learning streaks',
+    dossierEffect:
+      'Surfaces foundational SOC and pentesting room completions for underclassmen.',
+    renderBrandIcon: () => <SiTryhackme size={17} />,
   },
   {
     id: 'LEETCODE',
     label: 'LeetCode',
     domain: 'Data Structures & Systems',
-    ingestedFields: 'Easy / Medium / Hard problem breakdowns and contest standing',
-    dossierEffect: 'Supports placement readiness alongside core security specializations.',
+    handleFormat: '@username',
+    ingestedFields:
+      'Easy / Medium / Hard problem breakdowns and contest standing',
+    dossierEffect:
+      'Supports placement readiness alongside core security specializations.',
+    renderBrandIcon: () => <SiLeetcode size={17} />,
   },
   {
     id: 'GFG',
     label: 'GeeksforGeeks',
     domain: 'CS Fundamentals',
-    ingestedFields: 'Coding score, institutional rank, and solved problem archive',
-    dossierEffect: 'Completes the 6-platform technical footprint on student profiles.',
+    handleFormat: '@handle',
+    ingestedFields:
+      'Coding score, institutional rank, and solved problem archive',
+    dossierEffect:
+      'Completes the 6-platform technical footprint on student profiles.',
+    renderBrandIcon: () => <SiGeeksforgeeks size={17} />,
   },
 ];
-
-const ALL_SYNCED_IDS: string[] = ['GITHUB', 'HTB', 'CODEFORCES', 'THM', 'LEETCODE', 'GFG'];
 
 const CARD_SHELL =
   'h-full rounded-3xl border border-border bg-card text-card-foreground p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing shadow-[0_6px_20px_-10px_rgba(13,13,13,0.10)] transition-[transform,border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-foreground/20';
@@ -95,10 +138,10 @@ export function RubricTransparencyCard() {
       </div>
 
       <div className="my-1">
-        <h3 className="font-display-condensed text-3xl font-extrabold text-foreground">
-          FIXED, PUBLISHED VALUES.
+        <h3 className="font-display-condensed text-3xl font-bold text-foreground">
+          Fixed, published values.
         </h3>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
           Every CTF placement, certificate, and workshop carries a public point weight and per-term cap.
         </p>
       </div>
@@ -132,21 +175,21 @@ export function SeasonalHouseCupCard() {
 
       <div className="my-1">
         <div className="flex items-baseline gap-2">
-          <span className="font-display-condensed text-4xl font-extrabold text-white tabular-nums">
-            4 HOUSES
+          <span className="font-display-condensed text-4xl font-bold text-white tabular-nums">
+            4 Houses
           </span>
           <span className="font-mono text-xs text-white/70">fresh slate each semester</span>
         </div>
-        <p className="mt-1 text-xs leading-relaxed text-white/75">
+        <p className="mt-1 text-sm leading-relaxed text-white/75">
           Term points reset every semester so first-year students compete fairly alongside graduating seniors.
         </p>
       </div>
 
       <div className="flex h-2 w-full overflow-hidden rounded-full bg-white/10">
-        <div className="h-full w-1/4 bg-[#E11D48]" />
-        <div className="h-full w-1/4 bg-[#2563EB]" />
-        <div className="h-full w-1/4 bg-[#059669]" />
-        <div className="h-full w-1/4 bg-[#7C3AED]" />
+        <div className="h-full w-1/4 bg-[var(--house-red)]" />
+        <div className="h-full w-1/4 bg-[var(--house-blue)]" />
+        <div className="h-full w-1/4 bg-[var(--house-green)]" />
+        <div className="h-full w-1/4 bg-[var(--house-purple)]" />
       </div>
     </div>
   );
@@ -170,7 +213,7 @@ export function SyncWorkerTerminalCard() {
           <span className="text-[#FF5400]">$</span> cryptid sync --providers 6
         </p>
         <p className="text-[#A39B94]">[ok] GitHub, HTB, CF, THM, LC, GFG normalized</p>
-        <p className="text-emerald-400">✓ Cached via Redis 7 • Stored in PostgreSQL 16</p>
+        <p className="text-[#6DB898]">✓ Cached via Redis 7 • Stored in PostgreSQL 16</p>
       </div>
 
       <div className="flex items-center justify-between border-t border-[#262220] pt-1.5 text-[10px] text-[#8C837C]">
@@ -195,10 +238,10 @@ export function SixPlatformsCard() {
       </div>
 
       <div className="my-1">
-        <h3 className="font-display-condensed text-2xl sm:text-3xl font-extrabold text-foreground">
-          REAL HANDLES. AUTOMATIC STATS.
+        <h3 className="font-display-condensed text-2xl sm:text-3xl font-bold text-foreground">
+          Real handles. Automatic stats.
         </h3>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           Link your public profiles once—commits, machine roots, and contest ratings stay current.
         </p>
       </div>
@@ -235,8 +278,8 @@ export function PolygonNotaryCard() {
           <BadgeCheckIcon size={22} />
         </div>
         <div className="min-w-0">
-          <h3 className="font-display-condensed text-2xl font-extrabold text-foreground">
-            SHA-256 CREDENTIAL HASH
+          <h3 className="font-display-condensed text-2xl font-bold text-foreground">
+            SHA-256 Credential Hash
           </h3>
           <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
             0 bytes of student PII on-chain
@@ -245,7 +288,7 @@ export function PolygonNotaryCard() {
       </div>
 
       <div className="flex items-center justify-between rounded-2xl border border-border bg-card px-3 py-2 font-mono text-[10px] font-semibold">
-        <span className="text-emerald-700 dark:text-emerald-400">✓ Recruiter Verifiable</span>
+        <span className="text-[var(--house-green)]">✓ Recruiter Verifiable</span>
         <span className="text-muted-foreground">Async Anchor</span>
       </div>
     </div>
@@ -263,8 +306,8 @@ export function CanonicalHousesCard() {
   return (
     <div className={CARD_SHELL}>
       <div className="flex items-center justify-between">
-        <h3 className="font-display-condensed text-2xl font-extrabold text-foreground">
-          SPECIALIZATIONS
+        <h3 className="font-display-condensed text-2xl font-bold text-foreground">
+          Specializations
         </h3>
         <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-bold text-foreground tabular-nums">
           43 Tracks
@@ -278,7 +321,7 @@ export function CanonicalHousesCard() {
             className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary/45 px-2.5 py-2"
           >
             <span
-              className="size-2 shrink-0 rounded-full"
+              className="size-2 shrink-0 rounded-xs rotate-45"
               style={{ backgroundColor: h.color }}
               aria-hidden="true"
             />
@@ -341,14 +384,14 @@ export function ZeroTraceSpeakUpCard() {
           <LockKeyholeIcon size={14} className="text-[#FF5400]" />
           <span>Zero-Trace Speak Up</span>
         </span>
-        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-400">
+        <span className="rounded-full border border-[#6DB898]/35 bg-[#6DB898]/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#6DB898]">
           0 Identity Stored
         </span>
       </div>
 
       <div className="my-1 space-y-1.5">
-        <h3 className="font-display-condensed text-2xl font-extrabold text-white">
-          BUILT NOT TO KNOW WHO SENT IT.
+        <h3 className="font-display-condensed text-2xl font-bold text-white">
+          Built not to know who sent it.
         </h3>
         <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-black/30 p-2 font-mono text-[10px] text-[#A39B94]">
           <span>✗ Auth Cookie / JWT</span>
@@ -359,7 +402,7 @@ export function ZeroTraceSpeakUpCard() {
       </div>
 
       <div className="flex items-center justify-between border-t border-white/10 pt-1.5 font-mono text-[10px] text-[#A39B94]">
-        <span className="text-emerald-400">✓ Local Browser SHA-256 PoW</span>
+        <span className="text-[#6DB898]">✓ Local Browser SHA-256 PoW</span>
         <span>Tracking Key Receipt</span>
       </div>
     </div>
@@ -374,16 +417,16 @@ export function FacultyOperationsCard() {
           <SlidersHorizontalIcon size={14} className="text-[#FF5400]" />
           <span>Faculty Triage</span>
         </span>
-        <span className="font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+        <span className="font-mono text-[10px] font-semibold text-[var(--house-green)]">
           RBAC Enforced
         </span>
       </div>
 
       <div className="my-1">
-        <h3 className="font-display-condensed text-3xl font-extrabold text-foreground">
-          APPROVALS WITHOUT EMAIL CHAINS.
+        <h3 className="font-display-condensed text-3xl font-bold text-foreground">
+          Approvals without email chains.
         </h3>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
           Review certificate proofs, sign off academic perks, spot inactive students early, and export accreditation CSVs.
         </p>
       </div>
@@ -428,12 +471,12 @@ const initialItems: BentoItem[] = [
 export function SwapyFeatures() {
   const [activePlatform, setActivePlatform] = useState<SyncPlatformId>('GITHUB');
   const [slotItemMap, setSlotItemMap] = useState<SlotItemMapArray>(
-    utils.initSlotItemMap(initialItems, 'id')
+    utils.initSlotItemMap(initialItems, 'id'),
   );
 
   const slottedItems = useMemo(
     () => utils.toSlottedItems(initialItems, 'id', slotItemMap),
-    [slotItemMap]
+    [slotItemMap],
   );
 
   const swapyConfig = useMemo(() => ({ swapMode: 'hover' as const }), []);
@@ -442,11 +485,11 @@ export function SwapyFeatures() {
     (event: { newSlotItemMap: { asArray: SlotItemMapArray } }) => {
       setSlotItemMap(event.newSlotItemMap.asArray);
     },
-    []
+    [],
   );
 
   const selectedSpec =
-    PLATFORM_SPECS.find((p) => p.id === activePlatform) ?? PLATFORM_SPECS[0];
+    PLATFORM_SPECS.find((p) => p.id === activePlatform) ?? PLATFORM_SPECS[0]!;
 
   return (
     <section
@@ -454,49 +497,28 @@ export function SwapyFeatures() {
       className="relative overflow-hidden border-y border-border bg-card px-4 py-20 text-card-foreground sm:px-6 md:py-28"
     >
       <div className="mx-auto max-w-7xl">
-        {/* Part A: 6-Platform Live Telemetry Hub + Isometric Sync Engine */}
-        <div className="grid grid-cols-1 items-center gap-10 pb-20 lg:grid-cols-12">
+        {/* Part A: 6-Platform Live Telemetry Hub & Connector Matrix */}
+        <div className="grid grid-cols-1 items-start gap-10 pb-20 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-5">
             <Two26StickerPill tone="blush" tilt="left" dotColor="#FF5400">
               6-Platform Telemetry Hub
             </Two26StickerPill>
 
-            <h2 className="font-display-condensed text-4xl sm:text-5xl md:text-6xl font-extrabold text-foreground">
-              SYNC REAL WORK ACROSS{' '}
+            <h2 className="font-display-condensed text-4xl sm:text-5xl md:text-6xl font-bold text-foreground">
+              Sync real work across{' '}
               <AnnotatedText variant="underline" color="#FF5400">
-                SIX PLATFORMS.
+                six platforms.
               </AnnotatedText>
             </h2>
 
-            <p className="max-w-[56ch] text-base leading-relaxed text-muted-foreground [text-wrap:pretty]">
-              Connect your handles once. Background workers pull public commits, machine roots, room completions, and contest ratings directly into your department dossier.
+            <p className="max-w-[56ch] text-base sm:text-lg leading-relaxed text-muted-foreground [text-wrap:pretty]">
+              Connect your public handles once. Background BullMQ workers pull commits, machine roots, room completions, and contest ratings directly into your department dossier.
             </p>
 
-            {/* Interactive Platform Selector Pills */}
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Select telemetry platform">
-              {PLATFORM_SPECS.map((spec) => {
-                const isSelected = spec.id === activePlatform;
-                return (
-                  <button
-                    key={spec.id}
-                    type="button"
-                    onClick={() => setActivePlatform(spec.id)}
-                    className={`cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold transition-[background-color,color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${
-                      isSelected
-                        ? 'border-[#FF5400] bg-[#FF5400] text-white'
-                        : 'border-border bg-background text-foreground hover-fine:hover:border-[#FF5400]/50'
-                    }`}
-                  >
-                    {spec.label}
-                  </button>
-                );
-              })}
-            </div>
-
             {/* Active Platform Readout Card */}
-            <div className="rounded-2xl border border-border bg-background p-5">
+            <div className="rounded-2xl border border-border bg-background p-5 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 font-sans text-base font-bold text-foreground">
+                <span className="inline-flex items-center gap-2 font-sans text-lg font-bold text-foreground">
                   <CodeIcon size={17} className="text-[#FF5400]" />
                   {selectedSpec.label}
                 </span>
@@ -504,10 +526,10 @@ export function SwapyFeatures() {
                   {selectedSpec.domain}
                 </span>
               </div>
-              <p className="mt-2 font-mono text-xs text-foreground">
+              <p className="font-mono text-xs text-foreground">
                 {selectedSpec.ingestedFields}
               </p>
-              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              <p className="text-sm leading-relaxed text-muted-foreground">
                 {selectedSpec.dossierEffect}
               </p>
             </div>
@@ -525,12 +547,72 @@ export function SwapyFeatures() {
             </div>
           </div>
 
+          {/* Right: Crisp 6-Connector Interactive Specification Grid */}
           <div className="lg:col-span-7">
-            <IsometricSyncEngine
-              activePlatform={activePlatform}
-              onSelectPlatform={(platform) => setActivePlatform(platform as SyncPlatformId)}
-              syncedPlatforms={ALL_SYNCED_IDS}
-            />
+            <div className="rounded-[28px] border border-border bg-background/65 p-5 sm:p-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Public Connector Specification • Select Any Provider
+                </span>
+                <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--house-green)]">
+                  BullMQ + Redis 7 Normalized
+                </span>
+              </div>
+
+              <div
+                role="tablist"
+                aria-label="Telemetry connectors"
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+              >
+                {PLATFORM_SPECS.map((spec) => {
+                  const isSelected = spec.id === activePlatform;
+                  return (
+                    <button
+                      key={spec.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      onClick={() => setActivePlatform(spec.id)}
+                      className={`group flex cursor-pointer flex-col justify-between rounded-2xl border p-4 text-left transition-[transform,border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.985] ${
+                        isSelected
+                          ? 'border-[#FF5400] bg-card shadow-[0_8px_22px_-12px_rgba(255,84,0,0.22)]'
+                          : 'border-border bg-card/75 hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-foreground/25'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className={`flex size-9 shrink-0 items-center justify-center rounded-xl border transition-colors duration-150 ${
+                              isSelected
+                                ? 'border-[#FF5400]/35 bg-[#FF5400]/12 text-[#FF5400]'
+                                : 'border-border bg-secondary text-foreground'
+                            }`}
+                          >
+                            {spec.renderBrandIcon()}
+                          </span>
+                          <div>
+                            <p className="text-base font-bold leading-tight text-foreground">
+                              {spec.label}
+                            </p>
+                            <p className="font-mono text-[10px] text-muted-foreground">
+                              {spec.domain}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span className="rounded-md border border-border bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                          {spec.handleFormat}
+                        </span>
+                      </div>
+
+                      <p className="mt-3 border-t border-border/70 pt-2.5 text-xs leading-relaxed text-muted-foreground">
+                        {spec.ingestedFields}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -540,10 +622,10 @@ export function SwapyFeatures() {
             <span className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[#FF5400]">
               Interactive Capability Grid • Drag Any Tile to Rearrange
             </span>
-            <h3 className="mt-2 font-display-condensed text-4xl sm:text-5xl font-extrabold text-foreground">
-              BUILT FOR CAMPUS SCALE. ZERO BLOAT.
+            <h3 className="mt-2 font-display-condensed text-4xl sm:text-5xl font-bold text-foreground">
+              Built for campus scale. Zero bloat.
             </h3>
-            <p className="mx-auto mt-3 max-w-[58ch] text-sm sm:text-base text-muted-foreground [text-wrap:pretty]">
+            <p className="mx-auto mt-3 max-w-[58ch] text-base sm:text-lg text-muted-foreground [text-wrap:pretty]">
               Every subsystem serves a real student or faculty workflow—transparent points, seasonal fairness, untraceable grievances, and one-click teacher approvals.
             </p>
           </div>

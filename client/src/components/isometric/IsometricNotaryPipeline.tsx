@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import {
   ISO_STUDIO_STYLES,
@@ -13,12 +13,19 @@ import {
   isoPyramidFaces,
 } from './iso-math';
 
-export type NotaryPipelineStatus = 'IDLE' | 'LOADING' | 'VERIFIED' | 'FAILED';
+export type NotaryPipelineStatus =
+  | 'IDLE'
+  | 'LOADING'
+  | 'VERIFIED'
+  | 'FAILED'
+  | 'OFFLINE'
+  | 'NOT_FOUND';
 
 export interface IsometricNotaryPipelineProps {
   status?: NotaryPipelineStatus;
   expectedHash?: string;
   onChainHash?: string;
+  defaultSimulatorOpen?: boolean;
   className?: string;
   compact?: boolean;
 }
@@ -42,7 +49,8 @@ const STAGE_SPECS: readonly StageSpec[] = [
     shortLabel: 'Campus Vault',
     title: 'Campus PostgreSQL + MinIO Vault',
     zoneBadge: 'PRIVATE OFF-CHAIN',
-    boundaryNote: 'Full student dossier, certificate PDFs, roll number & faculty approval logs stay strictly inside campus storage.',
+    boundaryNote:
+      'Full student dossier, certificate PDFs, roll number & faculty approval logs stay strictly inside campus storage.',
     payloadLabel: 'record { student, rollNo, certFile, approvedBy }',
   },
   {
@@ -51,7 +59,8 @@ const STAGE_SPECS: readonly StageSpec[] = [
     shortLabel: 'SHA-256 Diode',
     title: 'Deterministic SHA-256 One-Way Conduit',
     zoneBadge: 'PII DEFLECTED',
-    boundaryNote: 'Name, Roll No & Email stay inside the campus boundary; only a deterministic 32-byte digest crosses out.',
+    boundaryNote:
+      'Name, Roll No & Email stay inside the campus boundary; only a deterministic 32-byte digest crosses out.',
     payloadLabel: 'sha256(canonicalRecord) -> bytes32[32]',
   },
   {
@@ -60,15 +69,64 @@ const STAGE_SPECS: readonly StageSpec[] = [
     shortLabel: 'Polygon Amoy',
     title: 'Polygon Amoy Notary Contract',
     zoneBadge: 'PUBLIC ZERO-PII RPC',
-    boundaryNote: 'Recruiter browser calls achievementHashes(bytes32) directly over RPC—verifying faculty approval without trusting our server.',
+    boundaryNote:
+      'Recruiter browser calls achievementHashes(bytes32) directly over RPC—verifying faculty approval without trusting our server.',
     payloadLabel: 'achievementHashes(idBytes32) -> bytes32',
   },
 ];
+
+interface SampleNotaryRecord {
+  readonly student: string;
+  readonly title: string;
+  readonly points: number;
+  readonly approvedBy: string;
+}
+
+const CANONICAL_SAMPLE_RECORD: SampleNotaryRecord = {
+  student: '722823CYS042',
+  title: '1st Place — National CTF',
+  points: 250,
+  approvedBy: 'Faculty Senate',
+};
+
+async function computeWebCryptoSha256(
+  record: SampleNotaryRecord,
+): Promise<string> {
+  const canonical = JSON.stringify({
+    student: record.student,
+    title: record.title,
+    points: record.points,
+    approvedBy: record.approvedBy,
+  });
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(canonical);
+    const buffer = await crypto.subtle.digest('SHA-256', encoded);
+    const hex = Array.from(new Uint8Array(buffer))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    return `0x${hex}`;
+  }
+  return '0x9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
+}
+
+function countDiffHexChars(a: string, b: string): number {
+  const cleanA = a.replace(/^0x/i, '');
+  const cleanB = b.replace(/^0x/i, '');
+  const len = Math.min(cleanA.length, cleanB.length);
+  let diff = Math.abs(cleanA.length - cleanB.length);
+  for (let i = 0; i < len; i++) {
+    if (cleanA[i] !== cleanB[i]) diff++;
+  }
+  return diff;
+}
+
+type SimulatorPreset = 'authentic' | 'tamper-points' | 'tamper-title' | 'custom';
 
 export function IsometricNotaryPipeline({
   status = 'IDLE',
   expectedHash,
   onChainHash,
+  defaultSimulatorOpen,
   className,
   compact = false,
 }: IsometricNotaryPipelineProps) {
@@ -79,8 +137,104 @@ export function IsometricNotaryPipeline({
   } | null>(null);
   const [hoveredStage, setHoveredStage] = useState<StageId | null>(null);
 
+  // Interactive WebCrypto SHA-256 Avalanche Simulator State
+  const [simToggleOverride, setSimToggleOverride] = useState<boolean | null>(
+    defaultSimulatorOpen ?? null,
+  );
+  const [simPreset, setSimPreset] = useState<SimulatorPreset>('authentic');
+  const [simTitle, setSimTitle] = useState<string>(
+    CANONICAL_SAMPLE_RECORD.title,
+  );
+  const [simPoints, setSimPoints] = useState<number>(
+    CANONICAL_SAMPLE_RECORD.points,
+  );
+  const [onChainSampleHash, setOnChainSampleHash] = useState<string>('');
+  const [liveSampleHash, setLiveSampleHash] = useState<string>('');
+
+  // Simulator is automatically visible when IDLE or OFFLINE (unless compact or explicitly closed)
+  const isSimulatorOpen =
+    simToggleOverride !== null
+      ? simToggleOverride
+      : !compact && (status === 'IDLE' || status === 'OFFLINE');
+
+  // Compute canonical anchored sample digest once on mount
+  useEffect(() => {
+    let cancelled = false;
+    void computeWebCryptoSha256(CANONICAL_SAMPLE_RECORD).then((digest) => {
+      if (!cancelled) {
+        setOnChainSampleHash(digest);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Recompute live SHA-256 digest instantaneously whenever sample record fields mutate
+  useEffect(() => {
+    let cancelled = false;
+    void computeWebCryptoSha256({
+      student: CANONICAL_SAMPLE_RECORD.student,
+      title: simTitle,
+      points: simPoints,
+      approvedBy: CANONICAL_SAMPLE_RECORD.approvedBy,
+    }).then((digest) => {
+      if (!cancelled) {
+        setLiveSampleHash(digest);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [simTitle, simPoints]);
+
+  const applyPreset = (preset: Exclude<SimulatorPreset, 'custom'>) => {
+    setSimPreset(preset);
+    if (preset === 'authentic') {
+      setSimTitle(CANONICAL_SAMPLE_RECORD.title);
+      setSimPoints(CANONICAL_SAMPLE_RECORD.points);
+    } else if (preset === 'tamper-points') {
+      setSimTitle(CANONICAL_SAMPLE_RECORD.title);
+      setSimPoints(CANONICAL_SAMPLE_RECORD.points + 1000);
+    } else if (preset === 'tamper-title') {
+      setSimTitle('1st Place — National CTf');
+      setSimPoints(CANONICAL_SAMPLE_RECORD.points);
+    }
+  };
+
+  const hasLiveExternalHashes = Boolean(expectedHash || onChainHash);
+  const simActiveOnConduit = isSimulatorOpen && !hasLiveExternalHashes;
+  const isSimMatch = Boolean(
+    onChainSampleHash &&
+      liveSampleHash &&
+      onChainSampleHash.toLowerCase() === liveSampleHash.toLowerCase(),
+  );
+  const mutatedHexCount = useMemo(
+    () =>
+      onChainSampleHash && liveSampleHash
+        ? countDiffHexChars(onChainSampleHash, liveSampleHash)
+        : 0,
+    [onChainSampleHash, liveSampleHash],
+  );
+
+  // Effective visual outcome driving Stage 02 -> 03 conduit & Polygon Amoy beacon
+  const effectiveMatchState: 'match' | 'mismatch' | 'neutral' =
+    status === 'VERIFIED'
+      ? 'match'
+      : status === 'FAILED'
+        ? 'mismatch'
+        : simActiveOnConduit && onChainSampleHash && liveSampleHash
+          ? isSimMatch
+            ? 'match'
+            : 'mismatch'
+          : 'neutral';
+
   const defaultStageForStatus: StageId =
-    status === 'VERIFIED' || status === 'FAILED' ? 'amoy' : 'diode';
+    status === 'VERIFIED' || status === 'FAILED'
+      ? 'amoy'
+      : status === 'NOT_FOUND' || status === 'OFFLINE'
+        ? 'vault'
+        : 'diode';
 
   const selectedStage: StageId =
     userSelection && userSelection.forStatus === status
@@ -92,19 +246,41 @@ export function IsometricNotaryPipeline({
   };
 
   const activeStage = hoveredStage ?? selectedStage;
-  const activeSpec = STAGE_SPECS.find((s) => s.id === activeStage) ?? STAGE_SPECS[1]!;
+  const activeSpec =
+    STAGE_SPECS.find((s) => s.id === activeStage) ?? STAGE_SPECS[1]!;
 
-  // Accent resolution based on verification status
+  // Accent resolution across all 6 NotaryPipelineStatus states + simulator override
   const statusAccent =
     status === 'VERIFIED'
       ? 'var(--iso-emerald)'
       : status === 'FAILED'
         ? 'var(--iso-rose)'
+        : status === 'OFFLINE'
+          ? 'var(--iso-amber)'
+          : status === 'NOT_FOUND'
+            ? 'var(--iso-label-muted)'
+            : effectiveMatchState === 'mismatch'
+              ? 'var(--iso-rose)'
+              : effectiveMatchState === 'match' && simPreset !== 'authentic'
+                ? 'var(--iso-emerald)'
+                : 'var(--iso-vermilion)';
+
+  const conduit2Accent =
+    effectiveMatchState === 'match'
+      ? 'var(--iso-emerald)'
+      : effectiveMatchState === 'mismatch'
+        ? 'var(--iso-rose)'
         : 'var(--iso-vermilion)';
 
   const stageAccent = (stage: StageId): string => {
-    if (stage === 'amoy' && (status === 'VERIFIED' || status === 'FAILED')) {
-      return statusAccent;
+    if (stage === 'amoy' && effectiveMatchState !== 'neutral') {
+      return conduit2Accent;
+    }
+    if (stage === 'vault' && status === 'OFFLINE') {
+      return 'var(--iso-amber)';
+    }
+    if (stage === 'vault' && status === 'NOT_FOUND') {
+      return 'var(--iso-label-muted)';
     }
     if (status === 'VERIFIED' && activeStage === stage) {
       return 'var(--iso-emerald)';
@@ -112,15 +288,11 @@ export function IsometricNotaryPipeline({
     return 'var(--iso-vermilion)';
   };
 
-  // Isometric coordinate system:
-  // Pipeline progresses from upper-left (-x/+y) -> center (0,0) -> lower-right (+x/-y)
-  // so all 3 plinths sit side-by-side horizontally at true 30° isometric angles!
   const ox = 440;
   const oy = 188;
 
   const floorGrid = isoGridPaths(-230, 230, -230, 230, 38, 0, ox, oy);
 
-  // Campus Privacy Boundary line cleanly centered in the Stage 02 -> Stage 03 gap (x - y = 120 => sx = 543.9)
   const boundaryLine = isoPath(
     [
       [-24, -144, 0],
@@ -131,7 +303,7 @@ export function IsometricNotaryPipeline({
   );
   const boundaryLabelAnchor = isoPoint(-24, -144, 34, ox, oy);
 
-  // --- STAGE 1: CAMPUS VAULT (-135, 95) -> screen left (~241, 168) ---
+  // --- STAGE 1: CAMPUS VAULT ---
   const vPlinth = isoBoxFaces(-182, 52, 0, 88, 88, 14, ox, oy);
   const vFocusRing = isoPoly(
     [
@@ -143,11 +315,9 @@ export function IsometricNotaryPipeline({
     ox,
     oy,
   );
-  // 3 stacked PostgreSQL + MinIO server rack blades
   const vRack1 = isoBoxFaces(-164, 68, 14, 52, 46, 14, ox, oy);
   const vRack2 = isoBoxFaces(-164, 68, 30, 52, 46, 14, ox, oy);
   const vRack3 = isoBoxFaces(-164, 68, 46, 52, 46, 14, ox, oy);
-  // Isometric Vault Shield plate mounted on front-left face
   const vShieldPlate = isoBoxFaces(-154, 115, 18, 30, 6, 36, ox, oy);
   const vShieldCrest = isoPoly(
     [
@@ -162,7 +332,7 @@ export function IsometricNotaryPipeline({
   );
   const vBadgePos = isoPoint(-138, 138, 0, ox, oy);
 
-  // --- CONDUIT 1 -> 2 (Vault -> SHA-256 Diode) ---
+  // --- CONDUIT 1 -> 2 ---
   const conduit1Main = isoPath(
     [
       [-94, 88, 8],
@@ -182,7 +352,7 @@ export function IsometricNotaryPipeline({
     oy,
   );
 
-  // --- STAGE 2: DETERMINISTIC SHA-256 DIODE (-44..44, -44..44) -> screen center (440, 188) ---
+  // --- STAGE 2: DETERMINISTIC SHA-256 DIODE ---
   const dPlinth = isoBoxFaces(-46, -46, 0, 92, 92, 14, ox, oy);
   const dFocusRing = isoPoly(
     [
@@ -194,13 +364,11 @@ export function IsometricNotaryPipeline({
     ox,
     oy,
   );
-  // Left intake chamber + central laser aperture + right digest emitter
   const dIntake = isoBoxFaces(-30, -18, 14, 24, 44, 38, ox, oy);
   const dCore = isoBoxFaces(-4, -24, 14, 14, 52, 48, ox, oy);
   const dEmitter = isoBoxFaces(12, -14, 14, 20, 34, 28, ox, oy);
   const dPrismCap = isoPyramidFaces(3, 2, 62, 12, 78, ox, oy);
 
-  // PII Deflection Spur (stays strictly left of Campus Boundary, routing forward-left to local tray)
   const piiDeflectPath = isoPath(
     [
       [-6, 28, 18],
@@ -214,7 +382,7 @@ export function IsometricNotaryPipeline({
   const piiTrayPos = isoPoint(18, 95, 8, ox, oy);
   const dBadgePos = isoPoint(3, 2, 96, ox, oy);
 
-  // --- CONDUIT 2 -> 3 (SHA-256 bytes32 Digest crossing Campus Boundary -> Polygon Amoy) ---
+  // --- CONDUIT 2 -> 3 ---
   const conduit2Digest = isoPath(
     [
       [46, -10, 10],
@@ -226,8 +394,7 @@ export function IsometricNotaryPipeline({
   );
   const digestTagPos = isoPoint(84, -46, 36, ox, oy);
 
-  // --- STAGE 3: POLYGON AMOY NOTARY CONTRACT (94..184, -140..-50) -> screen right (~640, 168) ---
-  // Ghosted parent block behind main notary block to express immutable chain
+  // --- STAGE 3: POLYGON AMOY NOTARY CONTRACT ---
   const aPrevBlock = isoBoxFaces(102, -162, 8, 42, 42, 28, ox, oy);
   const aChainLink = isoPath(
     [
@@ -248,7 +415,6 @@ export function IsometricNotaryPipeline({
     ox,
     oy,
   );
-  // Immutable Notary Ledger Cube + Beacon Spire
   const aBlockBase = isoBoxFaces(114, -120, 14, 54, 54, 14, ox, oy);
   const aBlockCore = isoBoxFaces(120, -114, 28, 42, 42, 30, ox, oy);
   const aBeaconCap = isoPyramidFaces(141, -93, 58, 18, 76, ox, oy);
@@ -256,22 +422,34 @@ export function IsometricNotaryPipeline({
   const aBadgePos = isoPoint(141, -46, 0, ox, oy);
 
   const animateConduits = !prefersReducedMotion;
-  const conduit1Highlighted = activeStage === 'vault' || activeStage === 'diode' || status === 'LOADING';
+  const conduit1Highlighted =
+    (status !== 'OFFLINE' && status !== 'NOT_FOUND') &&
+    (activeStage === 'vault' || activeStage === 'diode' || status === 'LOADING' || simActiveOnConduit);
   const conduit2Highlighted =
     activeStage === 'diode' ||
     activeStage === 'amoy' ||
     status === 'LOADING' ||
-    status === 'VERIFIED' ||
-    status === 'FAILED';
+    effectiveMatchState !== 'neutral';
 
   const statusPillText =
     status === 'VERIFIED'
       ? 'ON-CHAIN MATCH VERIFIED'
       : status === 'FAILED'
-        ? 'HASH MISMATCH DETECTED'
-        : status === 'LOADING'
-          ? 'QUERYING POLYGON AMOY RPC…'
-          : 'IMMUTABLE NOTARY ARCHITECTURE';
+        ? 'TAMPER / HASH MISMATCH DETECTED'
+        : status === 'OFFLINE'
+          ? 'CAMPUS API OFFLINE'
+          : status === 'NOT_FOUND'
+            ? 'UUID NOT IN VAULT'
+            : status === 'LOADING'
+              ? 'QUERYING POLYGON AMOY RPC…'
+              : 'IMMUTABLE NOTARY ARCHITECTURE';
+
+  const conduit2CalloutLabel =
+    effectiveMatchState === 'mismatch'
+      ? '✗ HASH MISMATCH'
+      : effectiveMatchState === 'match' && (status === 'VERIFIED' || simActiveOnConduit)
+        ? '✓ bytes32 MATCH'
+        : 'bytes32 ONLY';
 
   return (
     <div
@@ -291,7 +469,7 @@ export function IsometricNotaryPipeline({
       >
         <div className="flex items-center gap-2.5">
           <span
-            className="inline-block size-2 rounded-full"
+            className="inline-block size-2 rounded-xs rotate-45"
             style={{ backgroundColor: statusAccent }}
             aria-hidden="true"
           />
@@ -300,23 +478,46 @@ export function IsometricNotaryPipeline({
           </span>
         </div>
 
-        <span
-          className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wide tabular-nums"
-          style={{
-            borderColor: `color-mix(in srgb, ${statusAccent} 35%, transparent)`,
-            backgroundColor: `color-mix(in srgb, ${statusAccent} 10%, transparent)`,
-            color: statusAccent,
-          }}
-        >
-          {statusPillText}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={isSimulatorOpen}
+            onClick={() => setSimToggleOverride(!isSimulatorOpen)}
+            className={cx(
+              'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold transition-[transform,background-color,color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]',
+              isSimulatorOpen
+                ? 'border-[#FF5400] bg-[#FF5400] text-white'
+                : 'border-border bg-secondary/70 text-foreground hover-fine:hover:border-[#FF5400]/50',
+            )}
+          >
+            <span>
+              {isSimulatorOpen
+                ? 'Hide SHA-256 Simulator'
+                : 'Test Live SHA-256 Tamper'}
+            </span>
+          </button>
+
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wide tabular-nums"
+            style={{
+              borderColor: `color-mix(in srgb, ${statusAccent} 35%, transparent)`,
+              backgroundColor: `color-mix(in srgb, ${statusAccent} 10%, transparent)`,
+              color: statusAccent,
+            }}
+          >
+            {statusPillText}
+          </span>
+        </div>
       </div>
 
       {/* Interactive 2.5D Isometric Schematic Stage */}
       <div className="relative w-full bg-[var(--iso-stage-well)]">
         <svg
           viewBox={compact ? '110 38 660 285' : '85 26 710 312'}
-          className={cx('w-full h-auto block', compact ? 'max-h-[250px]' : 'max-h-[340px]')}
+          className={cx(
+            'w-full h-auto block',
+            compact ? 'max-h-[250px]' : 'max-h-[340px]',
+          )}
           role="group"
           aria-label="Interactive 3-stage isometric diagram of Cryptid's Immutable Notary architecture"
         >
@@ -328,7 +529,7 @@ export function IsometricNotaryPipeline({
             strokeWidth="1"
           />
 
-          {/* Campus Privacy Perimeter Line (Separating Stage 1/2 from Public Blockchain) */}
+          {/* Campus Privacy Perimeter Line */}
           <g aria-hidden="true">
             <path
               d={boundaryLine}
@@ -342,11 +543,14 @@ export function IsometricNotaryPipeline({
 
           {/* Ground Conduits */}
           <g aria-hidden="true">
-            {/* Conduit 1 -> 2 */}
             <path
               d={conduit1Main}
               fill="none"
-              stroke={conduit1Highlighted ? 'var(--iso-vermilion)' : 'var(--iso-conduit-idle)'}
+              stroke={
+                conduit1Highlighted
+                  ? 'var(--iso-vermilion)'
+                  : 'var(--iso-conduit-idle)'
+              }
               strokeWidth="2.2"
               strokeLinecap="round"
             />
@@ -368,18 +572,11 @@ export function IsometricNotaryPipeline({
               />
             )}
 
-            {/* Conduit 2 -> 3 (32-byte SHA-256 Digest only) */}
             <path
               d={conduit2Digest}
               fill="none"
               stroke={
-                conduit2Highlighted
-                  ? status === 'VERIFIED'
-                    ? 'var(--iso-emerald)'
-                    : status === 'FAILED'
-                      ? 'var(--iso-rose)'
-                      : 'var(--iso-vermilion)'
-                  : 'var(--iso-conduit-idle)'
+                conduit2Highlighted ? conduit2Accent : 'var(--iso-conduit-idle)'
               }
               strokeWidth="2.6"
               strokeLinecap="round"
@@ -397,7 +594,7 @@ export function IsometricNotaryPipeline({
           </g>
 
           {/* ============================================================== */}
-          {/* STAGE 3 (Back-Right in depth): POLYGON AMOY NOTARY CONTRACT     */}
+          {/* STAGE 3 (Back-Right): POLYGON AMOY NOTARY CONTRACT             */}
           {/* ============================================================== */}
           <g
             role="button"
@@ -412,15 +609,33 @@ export function IsometricNotaryPipeline({
             onFocus={() => selectStage('amoy')}
             onKeyDown={(e) => handleNodeKeyDown(e, () => selectStage('amoy'))}
           >
-            {/* Ghosted previous chain block */}
             <g opacity="0.45">
-              <polygon points={aPrevBlock.top} fill="var(--iso-obj-top)" stroke="var(--iso-stroke-soft)" strokeWidth="1.1" />
-              <polygon points={aPrevBlock.left} fill="var(--iso-obj-left)" stroke="var(--iso-stroke-soft)" strokeWidth="1.1" />
-              <polygon points={aPrevBlock.right} fill="var(--iso-obj-right)" stroke="var(--iso-stroke-soft)" strokeWidth="1.1" />
-              <path d={aChainLink} stroke="var(--iso-stroke-soft)" strokeWidth="1.5" strokeDasharray="2 2" />
+              <polygon
+                points={aPrevBlock.top}
+                fill="var(--iso-obj-top)"
+                stroke="var(--iso-stroke-soft)"
+                strokeWidth="1.1"
+              />
+              <polygon
+                points={aPrevBlock.left}
+                fill="var(--iso-obj-left)"
+                stroke="var(--iso-stroke-soft)"
+                strokeWidth="1.1"
+              />
+              <polygon
+                points={aPrevBlock.right}
+                fill="var(--iso-obj-right)"
+                stroke="var(--iso-stroke-soft)"
+                strokeWidth="1.1"
+              />
+              <path
+                d={aChainLink}
+                stroke="var(--iso-stroke-soft)"
+                strokeWidth="1.5"
+                strokeDasharray="2 2"
+              />
             </g>
 
-            {/* Shadow & Focus Ring */}
             <polygon points={aPlinth.shadow} fill="var(--iso-shadow)" />
             <polygon
               points={aFocusRing}
@@ -431,46 +646,109 @@ export function IsometricNotaryPipeline({
               className="iso-focus-ring"
             />
 
-            {/* Plinth */}
             <polygon
               points={aPlinth.top}
               fill="var(--iso-plinth-top)"
-              stroke={activeStage === 'amoy' || status === 'VERIFIED' || status === 'FAILED' ? stageAccent('amoy') : 'var(--iso-stroke)'}
+              stroke={
+                activeStage === 'amoy' || effectiveMatchState !== 'neutral'
+                  ? stageAccent('amoy')
+                  : 'var(--iso-stroke)'
+              }
               strokeWidth={activeStage === 'amoy' ? '1.8' : '1.35'}
               strokeLinejoin="round"
             />
-            <polygon points={aPlinth.left} fill="var(--iso-plinth-left)" stroke="var(--iso-stroke)" strokeWidth="1.35" strokeLinejoin="round" />
-            <polygon points={aPlinth.right} fill="var(--iso-plinth-right)" stroke="var(--iso-stroke)" strokeWidth="1.35" strokeLinejoin="round" />
+            <polygon
+              points={aPlinth.left}
+              fill="var(--iso-plinth-left)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={aPlinth.right}
+              fill="var(--iso-plinth-right)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+            />
 
-            {/* Ledger Base Pedestal */}
-            <polygon points={aBlockBase.top} fill="var(--iso-obj-top)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
-            <polygon points={aBlockBase.left} fill="var(--iso-obj-left)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
-            <polygon points={aBlockBase.right} fill="var(--iso-obj-right)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
+            <polygon
+              points={aBlockBase.top}
+              fill="var(--iso-obj-top)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={aBlockBase.left}
+              fill="var(--iso-obj-left)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={aBlockBase.right}
+              fill="var(--iso-obj-right)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
 
-            {/* Immutable Notary Contract Cube */}
-            <polygon points={aBlockCore.top} fill="var(--iso-ink-top)" stroke="var(--iso-stroke)" strokeWidth="1.35" strokeLinejoin="round" />
-            <polygon points={aBlockCore.left} fill="var(--iso-ink-left)" stroke="var(--iso-stroke)" strokeWidth="1.35" strokeLinejoin="round" />
-            <polygon points={aBlockCore.right} fill="var(--iso-ink-right)" stroke="var(--iso-stroke)" strokeWidth="1.35" strokeLinejoin="round" />
+            <polygon
+              points={aBlockCore.top}
+              fill="var(--iso-ink-top)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={aBlockCore.left}
+              fill="var(--iso-ink-left)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={aBlockCore.right}
+              fill="var(--iso-ink-right)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+            />
 
-            {/* Beacon Pyramid Cap */}
             <polygon
               points={aBeaconCap.leftFace}
-              fill={activeStage === 'amoy' || status === 'VERIFIED' || status === 'FAILED' ? stageAccent('amoy') : 'var(--iso-obj-left)'}
-              fillOpacity={activeStage === 'amoy' || status !== 'IDLE' ? '0.88' : '1'}
+              fill={
+                activeStage === 'amoy' || effectiveMatchState !== 'neutral'
+                  ? stageAccent('amoy')
+                  : 'var(--iso-obj-left)'
+              }
+              fillOpacity={
+                activeStage === 'amoy' || effectiveMatchState !== 'neutral'
+                  ? '0.88'
+                  : '1'
+              }
               stroke="var(--iso-stroke)"
               strokeWidth="1.3"
               strokeLinejoin="round"
             />
             <polygon
               points={aBeaconCap.rightFace}
-              fill={activeStage === 'amoy' || status === 'VERIFIED' || status === 'FAILED' ? stageAccent('amoy') : 'var(--iso-obj-right)'}
-              fillOpacity={activeStage === 'amoy' || status !== 'IDLE' ? '0.72' : '1'}
+              fill={
+                activeStage === 'amoy' || effectiveMatchState !== 'neutral'
+                  ? stageAccent('amoy')
+                  : 'var(--iso-obj-right)'
+              }
+              fillOpacity={
+                activeStage === 'amoy' || effectiveMatchState !== 'neutral'
+                  ? '0.72'
+                  : '1'
+              }
               stroke="var(--iso-stroke)"
               strokeWidth="1.3"
               strokeLinejoin="round"
             />
 
-            {/* Verification Beacon Halo */}
             <circle
               cx={aBeaconTip.x}
               cy={aBeaconTip.y - 4}
@@ -479,7 +757,7 @@ export function IsometricNotaryPipeline({
               stroke={stageAccent('amoy')}
               strokeWidth="1.6"
             />
-            {status === 'FAILED' ? (
+            {effectiveMatchState === 'mismatch' ? (
               <path
                 d={`M ${aBeaconTip.x - 3} ${aBeaconTip.y - 7} L ${aBeaconTip.x + 3} ${aBeaconTip.y - 1} M ${aBeaconTip.x + 3} ${aBeaconTip.y - 7} L ${aBeaconTip.x - 3} ${aBeaconTip.y - 1}`}
                 stroke="var(--iso-rose)"
@@ -490,14 +768,17 @@ export function IsometricNotaryPipeline({
               <path
                 d={`M ${aBeaconTip.x - 3.5} ${aBeaconTip.y - 4} L ${aBeaconTip.x - 1} ${aBeaconTip.y - 1.5} L ${aBeaconTip.x + 4} ${aBeaconTip.y - 6.5}`}
                 fill="none"
-                stroke={status === 'VERIFIED' ? 'var(--iso-emerald)' : 'var(--iso-vermilion)'}
+                stroke={
+                  effectiveMatchState === 'match'
+                    ? 'var(--iso-emerald)'
+                    : 'var(--iso-vermilion)'
+                }
                 strokeWidth="1.7"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
             )}
 
-            {/* Plinth Caption Tag */}
             <g transform={`translate(${aBadgePos.x + 12}, ${aBadgePos.y + 18})`}>
               <rect
                 x="-62"
@@ -506,7 +787,11 @@ export function IsometricNotaryPipeline({
                 height="20"
                 rx="6"
                 fill="var(--iso-label-bg)"
-                stroke={activeStage === 'amoy' ? stageAccent('amoy') : 'var(--iso-stroke-soft)'}
+                stroke={
+                  activeStage === 'amoy'
+                    ? stageAccent('amoy')
+                    : 'var(--iso-stroke-soft)'
+                }
                 strokeWidth="1.2"
               />
               <text
@@ -549,58 +834,149 @@ export function IsometricNotaryPipeline({
               className="iso-focus-ring"
             />
 
-            {/* Base Plinth */}
             <polygon
               points={dPlinth.top}
               fill="var(--iso-plinth-top)"
-              stroke={activeStage === 'diode' ? stageAccent('diode') : 'var(--iso-stroke)'}
+              stroke={
+                activeStage === 'diode'
+                  ? stageAccent('diode')
+                  : 'var(--iso-stroke)'
+              }
               strokeWidth={activeStage === 'diode' ? '1.8' : '1.35'}
               strokeLinejoin="round"
             />
-            <polygon points={dPlinth.left} fill="var(--iso-plinth-left)" stroke="var(--iso-stroke)" strokeWidth="1.35" strokeLinejoin="round" />
-            <polygon points={dPlinth.right} fill="var(--iso-plinth-right)" stroke="var(--iso-stroke)" strokeWidth="1.35" strokeLinejoin="round" />
+            <polygon
+              points={dPlinth.left}
+              fill="var(--iso-plinth-left)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={dPlinth.right}
+              fill="var(--iso-plinth-right)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+            />
 
-            {/* Intake Chamber */}
-            <polygon points={dIntake.top} fill="var(--iso-obj-top)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
-            <polygon points={dIntake.left} fill="var(--iso-obj-left)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
-            <polygon points={dIntake.right} fill="var(--iso-obj-right)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
+            <polygon
+              points={dIntake.top}
+              fill="var(--iso-obj-top)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={dIntake.left}
+              fill="var(--iso-obj-left)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={dIntake.right}
+              fill="var(--iso-obj-right)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
 
-            {/* Central Cryptographic Hash Gate */}
             <polygon
               points={dCore.top}
-              fill={activeStage === 'diode' || status === 'LOADING' ? 'var(--iso-vermilion)' : 'var(--iso-ink-top)'}
+              fill={
+                activeStage === 'diode' || status === 'LOADING'
+                  ? 'var(--iso-vermilion)'
+                  : 'var(--iso-ink-top)'
+              }
               stroke="var(--iso-stroke)"
               strokeWidth="1.35"
               strokeLinejoin="round"
             />
             <polygon
               points={dCore.left}
-              fill={activeStage === 'diode' || status === 'LOADING' ? '#E04800' : 'var(--iso-ink-left)'}
+              fill={
+                activeStage === 'diode' || status === 'LOADING'
+                  ? '#E04800'
+                  : 'var(--iso-ink-left)'
+              }
               stroke="var(--iso-stroke)"
               strokeWidth="1.35"
               strokeLinejoin="round"
             />
             <polygon
               points={dCore.right}
-              fill={activeStage === 'diode' || status === 'LOADING' ? '#BA3B00' : 'var(--iso-ink-right)'}
+              fill={
+                activeStage === 'diode' || status === 'LOADING'
+                  ? '#BA3B00'
+                  : 'var(--iso-ink-right)'
+              }
               stroke="var(--iso-stroke)"
               strokeWidth="1.35"
               strokeLinejoin="round"
             />
 
-            {/* Prism Cap */}
-            <polygon points={dPrismCap.leftFace} fill="var(--iso-vermilion)" fillOpacity="0.9" stroke="var(--iso-stroke)" strokeWidth="1.25" strokeLinejoin="round" />
-            <polygon points={dPrismCap.rightFace} fill="#CC4300" fillOpacity="0.9" stroke="var(--iso-stroke)" strokeWidth="1.25" strokeLinejoin="round" />
+            <polygon
+              points={dPrismCap.leftFace}
+              fill="var(--iso-vermilion)"
+              fillOpacity="0.9"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.25"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={dPrismCap.rightFace}
+              fill="#CC4300"
+              fillOpacity="0.9"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.25"
+              strokeLinejoin="round"
+            />
 
-            {/* Digest Emitter */}
-            <polygon points={dEmitter.top} fill="var(--iso-obj-top)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
-            <polygon points={dEmitter.left} fill="var(--iso-obj-left)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
-            <polygon points={dEmitter.right} fill="var(--iso-obj-right)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
+            <polygon
+              points={dEmitter.top}
+              fill="var(--iso-obj-top)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={dEmitter.left}
+              fill="var(--iso-obj-left)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={dEmitter.right}
+              fill="var(--iso-obj-right)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
 
-            {/* Deflected PII Spur & Local Retention Tray (Inside Campus Boundary!) */}
-            <polygon points={piiTray.top} fill="var(--iso-sunken-top)" stroke="var(--iso-stroke-soft)" strokeWidth="1.15" strokeLinejoin="round" />
-            <polygon points={piiTray.left} fill="var(--iso-sunken-wall)" stroke="var(--iso-stroke-soft)" strokeWidth="1.15" strokeLinejoin="round" />
-            <polygon points={piiTray.right} fill="var(--iso-sunken-wall)" stroke="var(--iso-stroke-soft)" strokeWidth="1.15" strokeLinejoin="round" />
+            {/* Deflected PII Spur & Local Retention Tray */}
+            <polygon
+              points={piiTray.top}
+              fill="var(--iso-sunken-top)"
+              stroke="var(--iso-stroke-soft)"
+              strokeWidth="1.15"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={piiTray.left}
+              fill="var(--iso-sunken-wall)"
+              stroke="var(--iso-stroke-soft)"
+              strokeWidth="1.15"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={piiTray.right}
+              fill="var(--iso-sunken-wall)"
+              stroke="var(--iso-stroke-soft)"
+              strokeWidth="1.15"
+              strokeLinejoin="round"
+            />
             <path
               d={piiDeflectPath}
               fill="none"
@@ -632,7 +1008,6 @@ export function IsometricNotaryPipeline({
               </text>
             </g>
 
-            {/* Plinth Caption Tag */}
             <g transform={`translate(${dBadgePos.x}, ${dBadgePos.y})`}>
               <rect
                 x="-58"
@@ -641,7 +1016,11 @@ export function IsometricNotaryPipeline({
                 height="20"
                 rx="6"
                 fill="var(--iso-label-bg)"
-                stroke={activeStage === 'diode' ? stageAccent('diode') : 'var(--iso-stroke-soft)'}
+                stroke={
+                  activeStage === 'diode'
+                    ? stageAccent('diode')
+                    : 'var(--iso-stroke-soft)'
+                }
                 strokeWidth="1.2"
               />
               <text
@@ -684,33 +1063,62 @@ export function IsometricNotaryPipeline({
               className="iso-focus-ring"
             />
 
-            {/* Plinth */}
             <polygon
               points={vPlinth.top}
               fill="var(--iso-plinth-top)"
-              stroke={activeStage === 'vault' ? stageAccent('vault') : 'var(--iso-stroke)'}
+              stroke={
+                activeStage === 'vault' || status === 'OFFLINE' || status === 'NOT_FOUND'
+                  ? stageAccent('vault')
+                  : 'var(--iso-stroke)'
+              }
               strokeWidth={activeStage === 'vault' ? '1.8' : '1.35'}
               strokeLinejoin="round"
             />
-            <polygon points={vPlinth.left} fill="var(--iso-plinth-left)" stroke="var(--iso-stroke)" strokeWidth="1.35" strokeLinejoin="round" />
-            <polygon points={vPlinth.right} fill="var(--iso-plinth-right)" stroke="var(--iso-stroke)" strokeWidth="1.35" strokeLinejoin="round" />
+            <polygon
+              points={vPlinth.left}
+              fill="var(--iso-plinth-left)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={vPlinth.right}
+              fill="var(--iso-plinth-right)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+            />
 
-            {/* 3 Stacked Server Rack Blades */}
             {[vRack1, vRack2, vRack3].map((rack, idx) => (
               <g key={idx}>
                 <polygon
                   points={rack.top}
-                  fill={idx === 2 && activeStage === 'vault' ? 'var(--iso-obj-top)' : 'var(--iso-ink-top)'}
+                  fill={
+                    idx === 2 && activeStage === 'vault'
+                      ? 'var(--iso-obj-top)'
+                      : 'var(--iso-ink-top)'
+                  }
                   stroke="var(--iso-stroke)"
                   strokeWidth="1.3"
                   strokeLinejoin="round"
                 />
-                <polygon points={rack.left} fill="var(--iso-ink-left)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
-                <polygon points={rack.right} fill="var(--iso-ink-right)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
+                <polygon
+                  points={rack.left}
+                  fill="var(--iso-ink-left)"
+                  stroke="var(--iso-stroke)"
+                  strokeWidth="1.3"
+                  strokeLinejoin="round"
+                />
+                <polygon
+                  points={rack.right}
+                  fill="var(--iso-ink-right)"
+                  stroke="var(--iso-stroke)"
+                  strokeWidth="1.3"
+                  strokeLinejoin="round"
+                />
               </g>
             ))}
 
-            {/* Rack Status LEDs on right blade face */}
             {[21, 37, 53].map((zLed, idx) => {
               const led = isoPoint(-112, 92, zLed, ox, oy);
               return (
@@ -719,25 +1127,53 @@ export function IsometricNotaryPipeline({
                   cx={led.x}
                   cy={led.y}
                   r="2.1"
-                  fill={idx === 2 ? 'var(--iso-vermilion)' : 'var(--iso-emerald)'}
+                  fill={
+                    status === 'OFFLINE'
+                      ? 'var(--iso-amber)'
+                      : idx === 2
+                        ? 'var(--iso-vermilion)'
+                        : 'var(--iso-emerald)'
+                  }
                 />
               );
             })}
 
-            {/* Isometric Vault Shield Plate */}
-            <polygon points={vShieldPlate.top} fill="var(--iso-obj-top)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
-            <polygon points={vShieldPlate.left} fill="var(--iso-obj-left)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
-            <polygon points={vShieldPlate.right} fill="var(--iso-obj-right)" stroke="var(--iso-stroke)" strokeWidth="1.3" strokeLinejoin="round" />
+            <polygon
+              points={vShieldPlate.top}
+              fill="var(--iso-obj-top)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={vShieldPlate.left}
+              fill="var(--iso-obj-left)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={vShieldPlate.right}
+              fill="var(--iso-obj-right)"
+              stroke="var(--iso-stroke)"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
             <polygon
               points={vShieldCrest}
-              fill={activeStage === 'vault' ? 'var(--iso-vermilion)' : 'var(--iso-emerald)'}
+              fill={
+                status === 'OFFLINE'
+                  ? 'var(--iso-amber)'
+                  : activeStage === 'vault'
+                    ? 'var(--iso-vermilion)'
+                    : 'var(--iso-emerald)'
+              }
               fillOpacity="0.85"
               stroke="var(--iso-stroke)"
               strokeWidth="1.15"
               strokeLinejoin="round"
             />
 
-            {/* Plinth Caption Tag */}
             <g transform={`translate(${vBadgePos.x - 14}, ${vBadgePos.y + 18})`}>
               <rect
                 x="-60"
@@ -746,7 +1182,11 @@ export function IsometricNotaryPipeline({
                 height="20"
                 rx="6"
                 fill="var(--iso-label-bg)"
-                stroke={activeStage === 'vault' ? stageAccent('vault') : 'var(--iso-stroke-soft)'}
+                stroke={
+                  activeStage === 'vault'
+                    ? stageAccent('vault')
+                    : 'var(--iso-stroke-soft)'
+                }
                 strokeWidth="1.2"
               />
               <text
@@ -763,10 +1203,11 @@ export function IsometricNotaryPipeline({
             </g>
           </g>
 
-          {/* Top Callout Layer (Rendered after all 3 stages so cubes never occlude badges) */}
+          {/* Top Callout Layer */}
           <g aria-hidden="true">
-            {/* Campus Privacy Boundary Callout */}
-            <g transform={`translate(${boundaryLabelAnchor.x}, ${boundaryLabelAnchor.y})`}>
+            <g
+              transform={`translate(${boundaryLabelAnchor.x}, ${boundaryLabelAnchor.y})`}
+            >
               <line
                 x1="0"
                 y1="0"
@@ -808,30 +1249,38 @@ export function IsometricNotaryPipeline({
                 y1="7"
                 x2="0"
                 y2="24"
-                stroke={conduit2Highlighted ? statusAccent : 'var(--iso-stroke-soft)'}
+                stroke={
+                  conduit2Highlighted ? conduit2Accent : 'var(--iso-stroke-soft)'
+                }
                 strokeWidth="1.1"
                 strokeDasharray="2 2"
               />
               <rect
-                x="-44"
+                x="-54"
                 y="-10"
-                width="88"
-                height="17"
+                width="108"
+                height="18"
                 rx="5"
                 fill="var(--iso-label-bg)"
-                stroke={conduit2Highlighted ? statusAccent : 'var(--iso-stroke-soft)'}
-                strokeWidth="1.1"
+                stroke={
+                  conduit2Highlighted ? conduit2Accent : 'var(--iso-stroke-soft)'
+                }
+                strokeWidth="1.15"
               />
               <text
                 x="0"
-                y="1.5"
+                y="2"
                 textAnchor="middle"
-                fontSize="8.5"
+                fontSize="8.2"
                 fontFamily="var(--font-mono, monospace)"
-                fontWeight="600"
-                fill="var(--iso-label-ink)"
+                fontWeight="700"
+                fill={
+                  effectiveMatchState !== 'neutral'
+                    ? conduit2Accent
+                    : 'var(--iso-label-ink)'
+                }
               >
-                bytes32 ONLY
+                {conduit2CalloutLabel}
               </text>
             </g>
           </g>
@@ -839,10 +1288,18 @@ export function IsometricNotaryPipeline({
       </div>
 
       {/* Bottom Interactive Layer Selector + Tabular Specification Strip */}
-      <div className={cx('border-t border-border bg-[var(--iso-canvas-bg)]', compact ? 'p-3.5' : 'p-4 sm:p-5')}>
-        {/* Accessible Stage Buttons */}
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Notary Pipeline Stages">
+      <div
+        className={cx(
+          'border-t border-border bg-[var(--iso-canvas-bg)] space-y-4',
+          compact ? 'p-3.5' : 'p-4 sm:p-5',
+        )}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="tablist"
+            aria-label="Notary Pipeline Stages"
+          >
             {STAGE_SPECS.map((stage) => {
               const isSelected = activeStage === stage.id;
               const accent = stageAccent(stage.id);
@@ -854,11 +1311,11 @@ export function IsometricNotaryPipeline({
                   aria-selected={isSelected}
                   onClick={() => selectStage(stage.id)}
                   className={cx(
-                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums',
+                    'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums',
                     'transition-[transform,background-color,color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]',
                     isSelected
                       ? 'text-white shadow-xs'
-                      : 'border-border bg-secondary/60 text-muted-foreground hover:text-foreground',
+                      : 'border-border bg-secondary/60 text-muted-foreground hover-fine:hover:text-foreground',
                   )}
                   style={
                     isSelected
@@ -880,9 +1337,13 @@ export function IsometricNotaryPipeline({
 
         {/* Active Layer Specification & Live Hash Readout */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          <div className={cx(compact ? 'md:col-span-7' : 'md:col-span-7')}>
-            <div className="text-sm font-bold text-foreground mb-0.5">{activeSpec.title}</div>
-            <p className="text-xs text-muted-foreground leading-relaxed">{activeSpec.boundaryNote}</p>
+          <div className="md:col-span-7">
+            <div className="text-base font-bold text-foreground mb-0.5">
+              {activeSpec.title}
+            </div>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {activeSpec.boundaryNote}
+            </p>
           </div>
 
           <div className="md:col-span-5 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 font-mono text-xs tabular-nums">
@@ -892,24 +1353,189 @@ export function IsometricNotaryPipeline({
                 {status}
               </span>
             </div>
-            {expectedHash || onChainHash ? (
+            {hasLiveExternalHashes ? (
               <div className="space-y-1 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">DB SHA-256:</span>
-                  <span className="font-semibold text-foreground">{formatShortDigest(expectedHash, '—')}</span>
+                  <span className="font-semibold text-foreground">
+                    {formatShortDigest(expectedHash, '—')}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">Amoy RPC:</span>
                   <span className="font-semibold text-foreground">
-                    {status === 'LOADING' ? 'fetching…' : formatShortDigest(onChainHash, '0x00000000…0000')}
+                    {status === 'LOADING'
+                      ? 'fetching…'
+                      : formatShortDigest(
+                          onChainHash,
+                          '0x00000000…0000',
+                        )}
                   </span>
                 </div>
               </div>
             ) : (
-              <div className="text-[11px] font-semibold text-foreground truncate">{activeSpec.payloadLabel}</div>
+              <div className="text-[11px] font-semibold text-foreground truncate">
+                {activeSpec.payloadLabel}
+              </div>
             )}
           </div>
         </div>
+
+        {/* Built-In Interactive WebCrypto SHA-256 Avalanche Simulator */}
+        {isSimulatorOpen && (
+          <div className="rounded-2xl border border-border bg-background/75 p-4 space-y-3.5 select-text">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FF5400]">
+                  Interactive WebCrypto SHA-256 Avalanche Simulator
+                </span>
+                <p className="text-sm text-muted-foreground">
+                  Mutate a single character or point value in the sample off-chain database record to watch the browser recompute a real SHA-256 digest against the locked Polygon Amoy anchor.
+                </p>
+              </div>
+
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-bold tabular-nums"
+                style={{
+                  borderColor: isSimMatch
+                    ? 'color-mix(in srgb, var(--iso-emerald) 35%, transparent)'
+                    : 'color-mix(in srgb, var(--iso-rose) 35%, transparent)',
+                  backgroundColor: isSimMatch
+                    ? 'color-mix(in srgb, var(--iso-emerald) 12%, transparent)'
+                    : 'color-mix(in srgb, var(--iso-rose) 12%, transparent)',
+                  color: isSimMatch ? 'var(--iso-emerald)' : 'var(--iso-rose)',
+                }}
+              >
+                {isSimMatch
+                  ? '✓ MATCH — ACCEPTED BY AMOY CONTRACT'
+                  : `✗ HASH MISMATCH (${mutatedHexCount}/64 HEX CHARS ALTERED)`}
+              </span>
+            </div>
+
+            {/* Preset Mutation Pills + Editable Inputs */}
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  {
+                    id: 'authentic',
+                    label: 'Authentic Record (250 pts)',
+                  },
+                  {
+                    id: 'tamper-points',
+                    label: 'Tamper DB Points (+1000 pts)',
+                  },
+                  {
+                    id: 'tamper-title',
+                    label: 'Tamper Title (1 char)',
+                  },
+                ] as const
+              ).map((btn) => {
+                const active = simPreset === btn.id;
+                const isTamperBtn = btn.id !== 'authentic';
+                return (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    onClick={() => applyPreset(btn.id)}
+                    className={cx(
+                      'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[11px] font-semibold transition-[transform,background-color,color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]',
+                      active
+                        ? isTamperBtn
+                          ? 'border-[var(--house-red)] bg-[var(--house-red)] text-white'
+                          : 'border-[var(--house-green)] bg-[var(--house-green)] text-white'
+                        : 'border-border bg-card text-foreground hover-fine:hover:border-foreground/25',
+                    )}
+                  >
+                    {btn.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Live Editable Record Fields */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+              <label className="sm:col-span-5 block space-y-1">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Off-Chain DB Title (Editable)
+                </span>
+                <input
+                  type="text"
+                  value={simTitle}
+                  onChange={(e) => {
+                    setSimPreset('custom');
+                    setSimTitle(e.target.value);
+                  }}
+                  className="h-9 w-full rounded-xl border border-border bg-card px-3 font-mono text-xs text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20"
+                />
+              </label>
+
+              <label className="sm:col-span-3 block space-y-1">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  DB Points
+                </span>
+                <input
+                  type="number"
+                  value={simPoints}
+                  onChange={(e) => {
+                    setSimPreset('custom');
+                    setSimPoints(Number(e.target.value) || 0);
+                  }}
+                  className="h-9 w-full rounded-xl border border-border bg-card px-3 font-mono text-xs text-foreground tabular-nums outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20"
+                />
+              </label>
+
+              <div className="sm:col-span-4 flex flex-col justify-end">
+                <div className="h-9 flex items-center justify-between rounded-xl border border-border bg-secondary/50 px-3 font-mono text-[11px] text-muted-foreground tabular-nums">
+                  <span>Roll: {CANONICAL_SAMPLE_RECORD.student}</span>
+                  <span className="text-[var(--house-red)] font-semibold">
+                    Off-Chain
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Side-by-Side Live Computed Digest vs Locked Polygon Amoy Digest */}
+            <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 font-mono text-[11px] tabular-nums">
+              <div
+                className="rounded-xl border p-3 space-y-1"
+                style={{
+                  borderColor: isSimMatch
+                    ? 'color-mix(in srgb, var(--iso-emerald) 32%, transparent)'
+                    : 'color-mix(in srgb, var(--iso-rose) 38%, transparent)',
+                  backgroundColor: isSimMatch
+                    ? 'color-mix(in srgb, var(--iso-emerald) 6%, var(--card))'
+                    : 'color-mix(in srgb, var(--iso-rose) 6%, var(--card))',
+                }}
+              >
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                  <span
+                    style={{
+                      color: isSimMatch ? 'var(--iso-emerald)' : 'var(--iso-rose)',
+                    }}
+                  >
+                    Stage 02 • Recomputed DB SHA-256
+                  </span>
+                  <span className="text-muted-foreground">WebCrypto Live</span>
+                </div>
+                <p className="break-all text-foreground font-medium">
+                  {liveSampleHash || 'computing…'}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-border bg-card p-3 space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                  <span className="text-foreground">
+                    Stage 03 • Immutable Polygon Amoy Anchor
+                  </span>
+                  <span className="text-[var(--iso-emerald)]">Locked</span>
+                </div>
+                <p className="break-all text-foreground font-medium">
+                  {onChainSampleHash || 'computing…'}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

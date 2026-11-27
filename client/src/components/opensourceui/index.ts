@@ -68,3 +68,10 @@ export {
   type Two26RibbonMarqueeProps,
   type Two26StickerPillProps,
 } from "./studio-chrome";
+
+export {
+  CryptidCipherLoader,
+  CryptidStrobeSpinner,
+  type CryptidCipherLoaderProps,
+  type CryptidStrobeSpinnerProps,
+} from "./cryptid-loader";

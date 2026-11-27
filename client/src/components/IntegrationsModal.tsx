@@ -1,7 +1,12 @@
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
 import { AccountLinker } from './AccountLinker';
-import { IsometricSyncEngine } from '@/components/isometric';
 import { Layers01Icon } from '@/components/icons/huge';
 
 export interface IntegrationsModalProps {
@@ -13,46 +18,50 @@ export function IntegrationsModal({ onClose }: IntegrationsModalProps) {
   const [syncedPlatforms, setSyncedPlatforms] = useState<string[]>([]);
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-3xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border">
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border">
         <DialogHeader className="px-6 py-4 border-b border-border bg-card shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-xl border border-[#FF5400]/25 bg-[#FF5400]/10 text-[#FF5400]">
-              <Layers01Icon size={18} />
+          <div className="flex items-center justify-between gap-3 pr-6">
+            <div className="flex items-center gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#FF5400]/25 bg-[#FF5400]/10 text-[#FF5400]">
+                <Layers01Icon size={18} />
+              </div>
+              <div>
+                <DialogTitle className="font-display-condensed text-2xl font-bold tracking-tight text-foreground">
+                  Proof-of-Work Telemetry Integrations
+                </DialogTitle>
+                <DialogDescription className="text-sm text-muted-foreground mt-0.5">
+                  Link public coding &amp; cyber range handles to verify real output on your dossier.
+                </DialogDescription>
+              </div>
             </div>
-            <div>
-              <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
-                Proof-of-Work Telemetry Integrations
-              </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Link public coding &amp; cyber range handles to verify real output on your dossier.
-              </DialogDescription>
-            </div>
+
+            <span className="hidden sm:inline-flex shrink-0 items-center rounded-full border border-border bg-secondary px-3 py-1 font-mono text-xs font-semibold text-foreground tabular-nums">
+              {syncedPlatforms.length} / 6 linked
+            </span>
           </div>
         </DialogHeader>
 
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
-          <IsometricSyncEngine
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+              Platform Connectors
+            </span>
+            <span className="sm:hidden font-mono text-[11px] text-muted-foreground tabular-nums">
+              {syncedPlatforms.length} / 6 linked
+            </span>
+          </div>
+
+          <AccountLinker
             activePlatform={activePlatform}
             onSelectPlatform={setActivePlatform}
-            syncedPlatforms={syncedPlatforms}
+            onSyncedPlatformsChange={setSyncedPlatforms}
           />
-
-          <div>
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                Platform Connectors
-              </span>
-              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                {syncedPlatforms.length} / 6 linked
-              </span>
-            </div>
-            <AccountLinker
-              activePlatform={activePlatform}
-              onSelectPlatform={setActivePlatform}
-              onSyncedPlatformsChange={setSyncedPlatforms}
-            />
-          </div>
         </div>
       </DialogContent>
     </Dialog>

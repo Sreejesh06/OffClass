@@ -269,8 +269,9 @@ export const ISO_STUDIO_STYLES = `
   --iso-label-ink: #0D0D0D;
   --iso-label-muted: #5C5550;
   --iso-vermilion: #FF5400;
-  --iso-emerald: #059669;
-  --iso-rose: #E11D48;
+  --iso-emerald: var(--house-green, #265C47);
+  --iso-rose: var(--house-red, #A82E26);
+  --iso-amber: var(--accent-amber, #B86B19);
   --iso-ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -298,8 +299,9 @@ export const ISO_STUDIO_STYLES = `
   --iso-label-ink: #F4EFEA;
   --iso-label-muted: #A39B94;
   --iso-vermilion: #FF5400;
-  --iso-emerald: #34D399;
-  --iso-rose: #FB7185;
+  --iso-emerald: var(--house-green, #6DB898);
+  --iso-rose: var(--house-red, #E06B60);
+  --iso-amber: var(--accent-amber, #E5A44E);
 }
 
 .iso-node {

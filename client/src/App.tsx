@@ -6,6 +6,7 @@ import { ThemeProvider } from "./components/ThemeProvider";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { Layout } from "./components/Layout";
+import { CryptidCipherLoader } from "./components/opensourceui";
 import './App.css';
 
 const Home = React.lazy(() => import('./pages/Home').then(m => ({ default: m.Home })));
@@ -37,21 +38,16 @@ const queryClient = new QueryClient({
 
 function StudioPageFallback() {
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="flex min-h-[65vh] w-full flex-col items-center justify-center gap-4 bg-background px-6 py-20 text-foreground"
-    >
-      <div className="flex items-center gap-2.5 rounded-full border border-border bg-card px-4 py-2 shadow-2xs">
-        <span className="size-2 rounded-full bg-primary animate-pulse" aria-hidden="true" />
-        <span className="font-mono text-xs font-medium tracking-wider uppercase text-muted-foreground">
-          Loading Cryptid
-        </span>
-      </div>
-      <div className="w-full max-w-md space-y-2.5">
-        <div className="h-2.5 w-2/3 mx-auto rounded-full bg-secondary animate-pulse" />
-        <div className="h-2 w-1/2 mx-auto rounded-full bg-secondary/70 animate-pulse" />
-      </div>
+    <div className="flex min-h-[65vh] w-full flex-col items-center justify-center bg-background px-6 py-20 text-foreground">
+      <CryptidCipherLoader
+        size="lg"
+        label="Loading Cryptid"
+        phrases={[
+          "Opening department workspace…",
+          "Syncing 4-house standings…",
+          "Preparing verified dossiers…",
+        ]}
+      />
     </div>
   );
 }

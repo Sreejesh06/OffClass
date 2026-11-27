@@ -14,6 +14,7 @@ import { useReducedMotion } from "motion/react";
 import { Link } from "react-router-dom";
 
 import { cn } from "@/lib/cn";
+import { CryptidStrobeSpinner } from "./cryptid-loader";
 
 /* -------------------------------------------------------------------------- */
 /* 1. Two26ActionPill                                                         */
@@ -27,6 +28,7 @@ export type Two26ActionPillProps = Readonly<{
   variant?: "ink" | "vermilion" | "surface";
   size?: "sm" | "md" | "lg";
   icon?: ReactNode;
+  loading?: boolean;
   className?: string;
   disabled?: boolean;
   type?: ButtonHTMLAttributes<HTMLButtonElement>["type"];
@@ -47,6 +49,7 @@ export const Two26ActionPill = forwardRef<
       variant = "ink",
       size = "md",
       icon,
+      loading = false,
       className,
       disabled = false,
       type = "button",
@@ -55,6 +58,8 @@ export const Two26ActionPill = forwardRef<
     },
     ref,
   ) => {
+    const isDisabled = disabled || loading;
+
     const sizeStyles = {
       sm: {
         pill: "pl-3.5 pr-1 py-1 text-xs gap-2.5",
@@ -75,48 +80,61 @@ export const Two26ActionPill = forwardRef<
 
     const variantStyles = {
       ink: {
-        pill: "border border-transparent bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] shadow-[0_6px_18px_-6px_rgba(10,10,10,0.28)] dark:shadow-[0_8px_22px_-6px_rgba(0,0,0,0.6)]",
+        pill: "border border-transparent bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-6px_rgba(10,10,10,0.28)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_8px_22px_-6px_rgba(0,0,0,0.62)]",
         circle: "bg-[#FF5400] text-white",
       },
       vermilion: {
-        pill: "border border-transparent bg-[#FF5400] text-white",
+        pill: "border border-transparent bg-[#FF5400] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_8px_20px_-6px_rgba(255,84,0,0.36)]",
         circle: "bg-[#0A0A0A] text-white",
       },
       surface: {
-        pill: "border border-foreground/15 bg-card text-foreground dark:border-[#F4EFEA]/28 dark:bg-[#221F1D] dark:text-[#F4EFEA] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[#FF5400]/60 shadow-[0_4px_14px_-6px_rgba(13,13,13,0.10)] dark:shadow-[0_6px_18px_-6px_rgba(0,0,0,0.5)]",
+        pill: "border border-foreground/15 bg-card text-foreground dark:border-[#F4EFEA]/28 dark:bg-[#221F1D] dark:text-[#F4EFEA] hover-fine:hover:border-[#FF5400]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.68),0_6px_16px_-6px_rgba(13,13,13,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_8px_20px_-6px_rgba(0,0,0,0.52)]",
         circle: "bg-[#FF5400] text-white",
       },
     }[variant];
 
     const sharedClasses = cn(
       "group inline-flex w-fit items-center justify-between rounded-full font-sans font-semibold tracking-tight outline-none select-none",
-      "transition-[transform,background-color,color,border-color,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none",
+      "transition-[transform,background-color,color,border-color,box-shadow,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover-fine:hover:-translate-y-[1px] active:translate-y-[0.5px] active:scale-[0.975] motion-reduce:transition-none motion-reduce:hover:translate-y-0",
       "focus-visible:ring-2 focus-visible:ring-[#FF5400]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       sizeStyles.pill,
       variantStyles.pill,
-      disabled ? "pointer-events-none opacity-50" : "cursor-pointer",
+      isDisabled ? "pointer-events-none opacity-50" : "cursor-pointer",
       className,
+    );
+
+    const resolvedIcon = icon ?? (
+      <ArrowUpRight size={sizeStyles.iconSize} strokeWidth={2.4} />
     );
 
     const innerContent = (
       <>
         <span className="whitespace-nowrap">{children}</span>
         <span
-          aria-hidden
+          aria-hidden="true"
           className={cn(
-            "inline-flex shrink-0 items-center justify-center rounded-full",
+            "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full transition-transform duration-[210ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover-fine:group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100",
             sizeStyles.circle,
             variantStyles.circle,
           )}
         >
-          <span className="inline-flex transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-0.5 motion-reduce:transition-none">
-            {icon ?? <ArrowUpRight size={sizeStyles.iconSize} strokeWidth={2.4} />}
-          </span>
+          {loading ? (
+            <CryptidStrobeSpinner size={sizeStyles.iconSize} aria-hidden />
+          ) : (
+            <>
+              <span className="inline-flex items-center justify-center [transform:translate3d(0,0,0)] transition-transform duration-[210ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover-fine:group-hover:[transform:translate3d(125%,-125%,0)] motion-reduce:transition-none motion-reduce:group-hover:[transform:translate3d(0,0,0)]">
+                {resolvedIcon}
+              </span>
+              <span className="pointer-events-none absolute inset-0 inline-flex items-center justify-center [transform:translate3d(-125%,125%,0)] transition-transform duration-[210ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover-fine:group-hover:[transform:translate3d(0,0,0)] motion-reduce:transition-none motion-reduce:hidden">
+                {resolvedIcon}
+              </span>
+            </>
+          )}
         </span>
       </>
     );
 
-    if (to && !disabled) {
+    if (to && !isDisabled) {
       return (
         <Link
           ref={ref as Ref<HTMLAnchorElement>}
@@ -131,7 +149,7 @@ export const Two26ActionPill = forwardRef<
       );
     }
 
-    if (href && !disabled) {
+    if (href && !isDisabled) {
       const isExternal = external ?? /^https?:\/\//.test(href);
       return (
         <a
@@ -153,7 +171,8 @@ export const Two26ActionPill = forwardRef<
       <button
         ref={ref as Ref<HTMLButtonElement>}
         type={type}
-        disabled={disabled}
+        disabled={isDisabled}
+        aria-busy={loading || undefined}
         onClick={onClick}
         aria-label={ariaLabel}
         data-slot="two26-action-pill"
@@ -356,15 +375,15 @@ export const Two26RibbonMarquee = forwardRef<
             fill="none"
           />
 
-          {/* Curved condensed uppercase typography */}
+          {/* Curved classical typography */}
           <text
             fill={textColor}
             dy="8"
             style={{
-              fontFamily: "var(--font-display, 'Barlow Condensed', sans-serif)",
+              fontFamily: "var(--font-display, 'Crimson Pro', Georgia, serif)",
               fontSize: "24px",
-              fontWeight: 800,
-              letterSpacing: "0.06em",
+              fontWeight: 700,
+              letterSpacing: "0.08em",
             }}
           >
             <textPath ref={textPathRef} href={`#${pathId}`} startOffset="-8%">

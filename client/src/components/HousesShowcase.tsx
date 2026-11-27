@@ -2,8 +2,12 @@ import type React from 'react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import { IsometricHousesTopology, type HouseId } from '@/components/isometric';
-import { AnnotatedText, Two26ActionPill, Two26StickerPill } from '@/components/opensourceui';
+import { HOUSE_LIST, HOUSE_PALETTE, type HouseId } from '@/lib/houses';
+import {
+  AnnotatedText,
+  Two26ActionPill,
+  Two26StickerPill,
+} from '@/components/opensourceui';
 import {
   CodeIcon,
   Compass01Icon,
@@ -11,131 +15,18 @@ import {
   ShieldCheckIcon,
 } from '@/components/icons/huge';
 
-interface HouseSpec {
-  id: HouseId;
-  name: string;
-  subtitle: string;
-  mascot: string;
-  motto: string;
-  philosophy: string;
-  banner: string;
-  token: string;
-  hex: string;
-  surfaceTint: string;
-  borderTint: string;
-  renderIcon: (size?: number) => ReactNode;
-  skillsets: readonly string[];
+function renderHouseIcon(houseId: HouseId, size = 18): ReactNode {
+  switch (houseId) {
+    case 'red':
+      return <FireIcon size={size} />;
+    case 'blue':
+      return <ShieldCheckIcon size={size} />;
+    case 'green':
+      return <CodeIcon size={size} />;
+    case 'purple':
+      return <Compass01Icon size={size} />;
+  }
 }
-
-const HOUSES_DATA: readonly HouseSpec[] = [
-  {
-    id: 'red',
-    name: 'Red House',
-    subtitle: 'The Offensive Force',
-    mascot: 'Lion',
-    motto: 'Find. Break. Improve.',
-    philosophy: 'We think like adversaries to make systems stronger.',
-    banner: 'Offense today. A safer tomorrow.',
-    token: 'var(--house-red)',
-    hex: '#E11D48',
-    surfaceTint: 'color-mix(in srgb, var(--house-red) 9%, transparent)',
-    borderTint: 'color-mix(in srgb, var(--house-red) 28%, transparent)',
-    renderIcon: (size = 18) => <FireIcon size={size} />,
-    skillsets: [
-      'Cyber Fundamentals',
-      'Network Reconnaissance',
-      'Web & API Security',
-      'Vulnerability Assessment',
-      'Penetration Testing',
-      'Exploit Development',
-      'Red Team Operations',
-      'Active Directory Security',
-      'CTF & Competitive Hacking',
-      'Security Research',
-    ],
-  },
-  {
-    id: 'blue',
-    name: 'Blue House',
-    subtitle: 'The Defensive Shield',
-    mascot: 'Wolf',
-    motto: 'Detect. Defend. Stay Ahead.',
-    philosophy: 'We build resilient systems and defend what matters.',
-    banner: 'Strong systems. Safer tomorrows.',
-    token: 'var(--house-blue)',
-    hex: '#2563EB',
-    surfaceTint: 'color-mix(in srgb, var(--house-blue) 9%, transparent)',
-    borderTint: 'color-mix(in srgb, var(--house-blue) 28%, transparent)',
-    renderIcon: (size = 18) => <ShieldCheckIcon size={size} />,
-    skillsets: [
-      'SOC Fundamentals',
-      'SIEM & Log Analysis',
-      'Threat Hunting',
-      'Incident Response',
-      'Digital Forensics (Intro)',
-      'EDR / XDR',
-      'Network Defence',
-      'Malware Analysis (Basic)',
-      'Cloud Security Monitoring',
-      'Security Operations',
-      'Risk & Resilience',
-    ],
-  },
-  {
-    id: 'green',
-    name: 'Green House',
-    subtitle: 'The Innovation Engine',
-    mascot: 'Phoenix',
-    motto: 'Build. Research. Create.',
-    philosophy: 'We turn ideas into solutions for real-world impact.',
-    banner: 'Ideas today. Impact tomorrow.',
-    token: 'var(--house-green)',
-    hex: '#059669',
-    surfaceTint: 'color-mix(in srgb, var(--house-green) 9%, transparent)',
-    borderTint: 'color-mix(in srgb, var(--house-green) 28%, transparent)',
-    renderIcon: (size = 18) => <CodeIcon size={size} />,
-    skillsets: [
-      'Secure Coding & DevSecOps',
-      'Application Security',
-      'Cloud & Container Security',
-      'AI Security',
-      'IoT / Embedded Security',
-      'Cryptography',
-      'Research & Development',
-      'Emerging Technologies',
-      'Prototyping & Product Build',
-      'Open Source Contribution',
-      'Innovation & Entrepreneurship',
-    ],
-  },
-  {
-    id: 'purple',
-    name: 'Purple House',
-    subtitle: 'The Strategic Mind',
-    mascot: 'Panther',
-    motto: 'Analyse. Solve. Lead.',
-    philosophy: 'We connect people, processes and possibilities.',
-    banner: 'Think beyond. Secure for all.',
-    token: 'var(--house-purple)',
-    hex: '#7C3AED',
-    surfaceTint: 'color-mix(in srgb, var(--house-purple) 9%, transparent)',
-    borderTint: 'color-mix(in srgb, var(--house-purple) 28%, transparent)',
-    renderIcon: (size = 18) => <Compass01Icon size={size} />,
-    skillsets: [
-      'Cyber Intelligence (OSINT)',
-      'Threat Intelligence',
-      'GRC & Policy',
-      'Risk Analysis',
-      'Privacy & Compliance',
-      'Cyber Law & Ethics',
-      'Business Continuity',
-      'Leadership & Communication',
-      'Project Management',
-      'Industry Collaboration',
-      'Strategy & Transformation',
-    ],
-  },
-];
 
 const DEPARTMENT_PILLARS = [
   {
@@ -174,7 +65,6 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
 }) => {
   const [activeHouse, setActiveHouse] = useState<HouseId>('red');
 
-  // Shares query cache with HeroLeaderboardMockup when mounted on Home
   const { data: hallOfFameData } = useQuery({
     queryKey: ['hero-hall-of-fame'],
     queryFn: async () => {
@@ -197,8 +87,18 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
     return mapped;
   }, [hallOfFameData]);
 
-  const selected =
-    HOUSES_DATA.find((h) => h.id === activeHouse) ?? HOUSES_DATA[0];
+  const maxScore = useMemo(() => {
+    if (!houseScores) return 0;
+    return Math.max(
+      0,
+      houseScores.red ?? 0,
+      houseScores.blue ?? 0,
+      houseScores.green ?? 0,
+      houseScores.purple ?? 0,
+    );
+  }, [houseScores]);
+
+  const selected = HOUSE_PALETTE[activeHouse];
 
   return (
     <section
@@ -211,14 +111,14 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
             <Two26StickerPill tone="surface" tilt="left" dotColor="#FF5400">
               4 Specialization Houses
             </Two26StickerPill>
-            <h2 className="font-display-condensed text-4xl sm:text-5xl md:text-6xl font-extrabold text-foreground">
-              FOUR DOMAINS.{' '}
+            <h2 className="font-display-condensed text-4xl sm:text-5xl md:text-6xl font-bold text-foreground">
+              Four domains.{' '}
               <AnnotatedText variant="wavy" color="#FF5400">
-                ONE CYBER CAMPUS.
+                One cyber campus.
               </AnnotatedText>
             </h2>
-            <p className="max-w-[58ch] text-base leading-relaxed text-muted-foreground [text-wrap:pretty]">
-              Every student joins Red, Blue, Green, or Purple House—building specialized technical depth while competing for the seasonal House Cup.
+            <p className="max-w-[58ch] text-base sm:text-lg leading-relaxed text-muted-foreground [text-wrap:pretty]">
+              Every student joins Red, Blue, Green, or Purple House—building specialized technical depth while competing on an even semester ledger for the House Cup.
             </p>
           </div>
 
@@ -233,13 +133,13 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
         </div>
       )}
 
-      {/* 4-House Selector Cards */}
+      {/* 4-House Archival Mineral Selector Cards */}
       <div
         role="tablist"
         aria-label="Cybersecurity Specialization Houses"
         className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
       >
-        {HOUSES_DATA.map((house) => {
+        {HOUSE_LIST.map((house) => {
           const isActive = house.id === activeHouse;
           return (
             <button
@@ -249,10 +149,10 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
               aria-selected={isActive}
               onClick={() => setActiveHouse(house.id)}
               style={{
-                borderColor: isActive ? house.borderTint : undefined,
-                backgroundColor: isActive ? house.surfaceTint : undefined,
+                borderColor: isActive ? house.border : undefined,
+                backgroundColor: isActive ? house.surface : undefined,
               }}
-              className={`group flex cursor-pointer flex-col justify-between rounded-2xl border p-5 text-left transition-[transform,border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.99] ${
+              className={`group flex cursor-pointer flex-col justify-between rounded-2xl border p-5 text-left transition-[transform,border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.985] ${
                 isActive
                   ? 'shadow-[0_10px_28px_-14px_rgba(13,13,13,0.16)]'
                   : 'border-border bg-card hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-foreground/25'
@@ -261,31 +161,34 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
               <div className="mb-4 flex items-center justify-between gap-2">
                 <span
                   style={{
-                    color: house.token,
-                    borderColor: house.borderTint,
-                    backgroundColor: house.surfaceTint,
+                    color: house.color,
+                    borderColor: house.border,
+                    backgroundColor: house.surface,
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-wider"
+                  className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider"
                 >
-                  {house.renderIcon(14)}
+                  {renderHouseIcon(house.id, 14)}
                   <span>{house.mascot}</span>
                 </span>
 
-                <span className="font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
+                <span className="font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
                   {house.skillsets.length} tracks
                 </span>
               </div>
 
               <div>
-                <h3 className="font-display-condensed text-2xl font-extrabold text-foreground">
+                <h3 className="font-display-condensed text-2xl sm:text-[1.7rem] font-bold text-foreground">
                   {house.name}
                 </h3>
-                <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+                <p className="mt-0.5 text-sm text-muted-foreground">
                   {house.subtitle}
                 </p>
               </div>
 
-              <div className="mt-4 border-t border-border/70 pt-3 font-mono text-xs font-semibold text-foreground/85">
+              <div
+                style={{ color: isActive ? house.color : undefined }}
+                className="mt-4 border-t border-border/70 pt-3 text-sm italic font-medium text-foreground/85"
+              >
                 &ldquo;{house.motto}&rdquo;
               </div>
             </button>
@@ -293,102 +196,120 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
         })}
       </div>
 
-      {/* Side-by-Side Isometric Campus Topology + Selected House Canonical Dossier */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        {/* Left: Interactive 2.5D Isometric 4-House Topology */}
-        <div className="lg:col-span-6">
-          <IsometricHousesTopology
-            activeHouse={activeHouse}
-            onSelectHouse={setActiveHouse}
-            houseScores={houseScores}
-          />
-        </div>
-
-        {/* Right: Selected House Identity & Canonical 10–11 Skill Tracks */}
+      {/* Authoritative Editorial 2-Column House Charter & Curriculum Dossier */}
+      <div
+        style={{ borderColor: selected.border }}
+        className="grid grid-cols-1 overflow-hidden rounded-[28px] border bg-card lg:grid-cols-12 shadow-[0_8px_30px_-14px_rgba(13,13,13,0.10)]"
+      >
+        {/* Left Column: House Charter, Ethos & Live Seasonal Cup Ledger */}
         <div
-          style={{ borderColor: selected.borderTint }}
-          className="flex flex-col justify-between rounded-[28px] border bg-card p-6 sm:p-8 lg:col-span-6"
+          style={{ backgroundColor: selected.surface }}
+          className="flex flex-col justify-between border-b border-border p-6 sm:p-8 lg:col-span-5 lg:border-b-0 lg:border-r"
         >
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <span
                 style={{
-                  color: selected.token,
-                  borderColor: selected.borderTint,
-                  backgroundColor: selected.surfaceTint,
+                  color: selected.color,
+                  borderColor: selected.border,
+                  backgroundColor: 'var(--card)',
                 }}
-                className="inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-bold uppercase tracking-wider"
+                className="inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-semibold uppercase tracking-wider"
               >
-                {selected.renderIcon(15)}
+                {renderHouseIcon(selected.id, 15)}
                 <span>
-                  {selected.mascot} • {selected.subtitle}
+                  {selected.mascot} • {selected.pigmentName}
                 </span>
               </span>
 
               {houseScores?.[selected.id] !== undefined && (
-                <span className="rounded-full border border-border bg-secondary px-3 py-1 font-mono text-xs font-bold text-foreground tabular-nums">
+                <span className="rounded-full border border-border bg-card px-3 py-1 font-mono text-xs font-semibold text-foreground tabular-nums">
                   {houseScores[selected.id]?.toLocaleString()} term pts
                 </span>
               )}
             </div>
 
-            <div className="mt-4 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-              <h3 className="font-display-condensed text-4xl sm:text-5xl font-extrabold text-foreground">
+            <div>
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                {selected.domain}
+              </p>
+              <h3 className="mt-1 font-display-condensed text-4xl sm:text-5xl font-bold text-foreground">
                 {selected.name}
               </h3>
-              <span
-                style={{ color: selected.token }}
-                className="font-mono text-sm font-bold"
+              <p
+                style={{ color: selected.color }}
+                className="mt-2 text-xl sm:text-2xl italic font-semibold"
               >
                 &ldquo;{selected.motto}&rdquo;
-              </span>
+              </p>
             </div>
 
-            <p className="mt-3 text-sm sm:text-base leading-relaxed text-muted-foreground">
+            <p className="text-base leading-relaxed text-foreground/85">
               {selected.philosophy}{' '}
-              <span className="font-semibold text-foreground">{selected.banner}</span>
+              <span className="font-semibold text-foreground">
+                {selected.banner}
+              </span>
             </p>
 
-            {/* Skillset Curriculum Header */}
-            <div className="mt-6 flex items-center justify-between border-b border-border pb-2.5">
-              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Core Specialization Curriculum
-              </span>
-              <span
-                style={{ color: selected.token }}
-                className="font-mono text-xs font-bold tabular-nums"
-              >
-                {selected.skillsets.length} Skill Tracks
-              </span>
-            </div>
+            {/* Live 4-House Term Standings Ledger */}
+            <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Seasonal House Cup Ledger
+                </span>
+                <span className="font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
+                  {maxScore > 0 ? 'Live Term Points' : 'Fresh Term Slate'}
+                </span>
+              </div>
 
-            {/* All 10–11 Real Skill Tracks from README.md */}
-            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {selected.skillsets.map((skill, index) => (
-                <div
-                  key={skill}
-                  className="flex items-center gap-2.5 rounded-xl border border-border bg-background/65 px-3 py-2.5 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-foreground/20 hover-fine:hover:bg-secondary/50"
-                >
-                  <span
-                    style={{
-                      color: selected.token,
-                      borderColor: selected.borderTint,
-                      backgroundColor: selected.surfaceTint,
-                    }}
-                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-bold tabular-nums"
-                  >
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span className="text-xs sm:text-sm font-semibold text-foreground">
-                    {skill}
-                  </span>
-                </div>
-              ))}
+              <div className="space-y-2.5">
+                {HOUSE_LIST.map((house) => {
+                  const pts = houseScores?.[house.id];
+                  const pct =
+                    maxScore > 0 && pts !== undefined
+                      ? Math.max(8, Math.round((pts / maxScore) * 100))
+                      : 25;
+                  const isCurrent = house.id === selected.id;
+                  return (
+                    <button
+                      key={house.id}
+                      type="button"
+                      onClick={() => setActiveHouse(house.id)}
+                      className={`group w-full cursor-pointer rounded-xl px-2.5 py-1.5 text-left transition-colors duration-150 ease-[var(--ease-out)] ${
+                        isCurrent ? 'bg-secondary/80' : 'hover-fine:hover:bg-secondary/45'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs font-semibold">
+                        <span className="flex items-center gap-2 text-foreground">
+                          <span
+                            className="size-2 rounded-xs rotate-45 shrink-0"
+                            style={{ backgroundColor: house.color }}
+                            aria-hidden="true"
+                          />
+                          <span>{house.name}</span>
+                        </span>
+                        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                          {pts !== undefined ? `${pts.toLocaleString()} pts` : house.subtitle}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                        <div
+                          className="h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: house.color,
+                            opacity: isCurrent ? 1 : 0.65,
+                          }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          {/* Direct Action Links */}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border/70 pt-5">
             <Two26ActionPill to="/leaderboard" variant="ink" size="sm">
               {selected.name} leaderboard
             </Two26ActionPill>
@@ -396,6 +317,55 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
               CTFs &amp; team openings
             </Two26ActionPill>
           </div>
+        </div>
+
+        {/* Right Column: Canonical 10–11 Specialization Curriculum Tracks */}
+        <div className="flex flex-col justify-between p-6 sm:p-8 lg:col-span-7">
+          <div>
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3.5">
+              <div>
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Core Specialization Curriculum
+                </span>
+                <h4 className="mt-0.5 font-display-condensed text-2xl sm:text-3xl font-bold text-foreground">
+                  {selected.subtitle} — Learning Path
+                </h4>
+              </div>
+              <span
+                style={{ color: selected.color }}
+                className="font-mono text-xs font-semibold tabular-nums"
+              >
+                {selected.skillsets.length} Canonical Tracks
+              </span>
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {selected.skillsets.map((skill, index) => (
+                <div
+                  key={skill}
+                  className="flex items-center gap-3 rounded-xl border border-border bg-background/65 px-3.5 py-2.5 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-foreground/20 hover-fine:hover:bg-secondary/50"
+                >
+                  <span
+                    style={{
+                      color: selected.color,
+                      borderColor: selected.border,
+                      backgroundColor: selected.surface,
+                    }}
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-semibold tabular-nums"
+                  >
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span className="text-sm font-semibold text-foreground">
+                    {skill}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <p className="mt-6 border-t border-border pt-4 font-mono text-[11px] text-muted-foreground">
+            Progression across {selected.name} tracks feeds directly into verified certificates, CTF team eligibility, and seasonal House Cup points.
+          </p>
         </div>
       </div>
 
@@ -406,8 +376,8 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
             <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#FF5400]">
               Department Core Pillars
             </span>
-            <h4 className="mt-1 font-display-condensed text-2xl sm:text-3xl font-extrabold text-foreground">
-              DIFFERENT SKILLS. ONE COMMUNITY. A STRONGER TOMORROW.
+            <h4 className="mt-1 font-display-condensed text-2xl sm:text-3xl font-bold text-foreground">
+              Different skills. One community. A stronger tomorrow.
             </h4>
           </div>
           <span className="w-fit rounded-full border border-border bg-secondary px-3 py-1 font-mono text-xs font-medium text-muted-foreground tabular-nums">
@@ -421,13 +391,13 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
               key={pillar.title}
               className="rounded-2xl border border-border bg-background/60 p-4"
             >
-              <span className="font-mono text-[11px] font-bold text-[#FF5400] tabular-nums">
+              <span className="font-mono text-[11px] font-semibold text-[#FF5400] tabular-nums">
                 {pillar.index}
               </span>
-              <h5 className="mt-1 font-sans text-sm font-bold text-foreground">
+              <h5 className="mt-1 font-sans text-base font-bold text-foreground">
                 {pillar.title}
               </h5>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 {pillar.desc}
               </p>
             </div>
