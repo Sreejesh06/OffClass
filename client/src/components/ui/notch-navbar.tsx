@@ -315,6 +315,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
               id="cryptid-mobile-drawer"
               role="dialog"
               aria-label="Mobile navigation"
+              data-lenis-prevent=""
               initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -16 }}
               animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
               exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -16 }}

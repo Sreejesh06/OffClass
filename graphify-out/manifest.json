@@ -6,9 +6,9 @@
     "semantic_hash": "029f4905006c1fffd96bc863e2d98d3e"
   },
   "client/package.json": {
-    "mtime": 1794815587.0515034,
-    "seen": 1795757587.243416,
-    "ast_hash": "a3cd7155eba1b4c09afe14dbd346f5c8",
+    "mtime": 1795768075.2606506,
+    "seen": 1795769503.6616461,
+    "ast_hash": "e6a53cc65f129f4844393e476341cb01",
     "semantic_hash": ""
   },
   "client/src/App.tsx": {
@@ -612,9 +612,9 @@
     "semantic_hash": ""
   },
   "client/src/components/ModernLanding.tsx": {
-    "mtime": 1795765235.0783248,
-    "seen": 1795765278.676106,
-    "ast_hash": "6c942799ac73c2d97ec6cc93e7490ed9",
+    "mtime": 1795769592.8779883,
+    "seen": 1795769630.578609,
+    "ast_hash": "b6e144fa6dc24a32a1bbf2e0c2f905a7",
     "semantic_hash": ""
   },
   "client/src/components/OpportunityCard.tsx": {
@@ -696,9 +696,9 @@
     "semantic_hash": ""
   },
   "client/src/components/ui/dialog.tsx": {
-    "mtime": 1795755783.2582872,
-    "seen": 1795757587.243893,
-    "ast_hash": "db42655bb71c204f5a5fc09204b51a55",
+    "mtime": 1795768349.022289,
+    "seen": 1795769503.6646929,
+    "ast_hash": "28eb344d75b9a227c24869a579b0b39c",
     "semantic_hash": ""
   },
   "client/src/components/ui/input.tsx": {
@@ -720,9 +720,9 @@
     "semantic_hash": ""
   },
   "client/src/components/ui/notch-navbar.tsx": {
-    "mtime": 1795761812.9791782,
-    "seen": 1795765278.6782222,
-    "ast_hash": "6d96876d64039d43df9675155404c440",
+    "mtime": 1795768350.7435117,
+    "seen": 1795769503.664793,
+    "ast_hash": "42bc3ee16396fad380b452e2657d4b12",
     "semantic_hash": ""
   },
   "client/src/components/ui/select.tsx": {
@@ -2010,9 +2010,9 @@
     "semantic_hash": ""
   },
   "client/src/components/opensourceui/studio-chrome.tsx": {
-    "mtime": 1795761818.198767,
-    "seen": 1795765278.677647,
-    "ast_hash": "692a2b02d64de205ed9348e6c15565e0",
+    "mtime": 1795769438.5255857,
+    "seen": 1795769503.664224,
+    "ast_hash": "8361347ec7ef67a7ae1bdd8ed8ad4d12",
     "semantic_hash": ""
   },
   "client/src/components/opensourceui/terminal-log-card.tsx": {
@@ -2067,6 +2067,42 @@
     "mtime": 1795761623.7945118,
     "seen": 1795765278.6785622,
     "ast_hash": "6d6e6b97e271d90d99540710412d4c6f",
+    "semantic_hash": ""
+  },
+  "client/src/components/landing/ClipPortalCallout.tsx": {
+    "mtime": 1795768713.8734055,
+    "seen": 1795769503.663899,
+    "ast_hash": "a583895710cf3eabd211339016ccce73",
+    "semantic_hash": ""
+  },
+  "client/src/components/landing/LenisCascadeDeck.tsx": {
+    "mtime": 1795768711.2980707,
+    "seen": 1795769503.6639,
+    "ast_hash": "2960022104176f573003cde9196023e6",
+    "semantic_hash": ""
+  },
+  "client/src/components/landing/LineMaskReveal.tsx": {
+    "mtime": 1795769589.5854342,
+    "seen": 1795769630.580191,
+    "ast_hash": "7e3ba64ca6db92e0695867f70c742b34",
+    "semantic_hash": ""
+  },
+  "client/src/components/landing/StickySplitManifesto.tsx": {
+    "mtime": 1795769591.5239894,
+    "seen": 1795769630.580192,
+    "ast_hash": "537e75b0cccde2a8d0b5ab754d48f19c",
+    "semantic_hash": ""
+  },
+  "client/src/components/landing/index.ts": {
+    "mtime": 1795768715.1334136,
+    "seen": 1795769503.663903,
+    "ast_hash": "c21f8b805fc43b170fb696a43c24efe0",
+    "semantic_hash": ""
+  },
+  "client/src/components/landing/useLandingLenis.ts": {
+    "mtime": 1795769587.9348955,
+    "seen": 1795769630.580225,
+    "ast_hash": "dd034cd7e314284040e7920b7ea1df49",
     "semantic_hash": ""
   }
 }

@@ -313,33 +313,103 @@ export const Two26RibbonMarquee = forwardRef<
     const rawId = useId();
     const pathId = `two26-ribbon-${rawId.replace(/:/g, "")}`;
     const reducedMotion = useReducedMotion();
+    const containerRef = useRef<HTMLDivElement | null>(null);
     const textPathRef = useRef<SVGTextPathElement | null>(null);
 
     const segment = `${items.map((item) => item.toUpperCase()).join("   •   ")}   •   `;
-    const repeatedText = segment.repeat(4);
+    const repeatedText = segment.repeat(6);
 
     useEffect(() => {
       const node = textPathRef.current;
-      if (!node) return;
+      const wrapper = containerRef.current;
+      if (!node || !wrapper) return;
       if (!animate || reducedMotion) {
         node.setAttribute("startOffset", "-8%");
         return;
       }
 
       let raf = 0;
-      const start = performance.now();
+      let isInView = false;
+      let phase = 0;
+      let prevNow = performance.now();
+      let lastScrollY = typeof window !== "undefined" ? window.scrollY : 0;
+      let velocityBoost = 0;
+
       const cycleMs = Math.max(8, speedSeconds) * 1000;
+      const baseRatePerMs = 1 / cycleMs;
 
       const tick = (now: number) => {
-        const progress = ((now - start) % cycleMs) / cycleMs;
-        // Smoothly glide from -30% to -5% along the 1440-unit ribbon path
-        const offsetPct = -30 + progress * 25;
+        if (!isInView) {
+          raf = 0;
+          return;
+        }
+
+        const dt = Math.min(64, Math.max(0, now - prevNow));
+        prevNow = now;
+
+        const currentScrollY = window.scrollY;
+        const rawDelta = currentScrollY - lastScrollY;
+        lastScrollY = currentScrollY;
+
+        // Damped scroll-velocity boost + directional nudge, decaying smoothly via lerp
+        const clampedDelta = Math.max(-140, Math.min(140, rawDelta));
+        const targetBoost = clampedDelta * 0.00042;
+        velocityBoost += (targetBoost - velocityBoost) * 0.12;
+        if (Math.abs(velocityBoost) < 0.000001) {
+          velocityBoost = 0;
+        }
+
+        phase = phase + dt * baseRatePerMs + velocityBoost;
+        phase = ((phase % 1) + 1) % 1;
+
+        // Smoothly glide across a seamless 25% cycle along the 1440-unit ribbon path
+        const offsetPct = -35 + phase * 25;
         node.setAttribute("startOffset", `${offsetPct.toFixed(3)}%`);
+
         raf = requestAnimationFrame(tick);
       };
 
-      raf = requestAnimationFrame(tick);
-      return () => cancelAnimationFrame(raf);
+      const startLoop = () => {
+        if (raf !== 0) return;
+        prevNow = performance.now();
+        lastScrollY = window.scrollY;
+        raf = requestAnimationFrame(tick);
+      };
+
+      const stopLoop = () => {
+        if (raf !== 0) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      };
+
+      if (typeof IntersectionObserver === "undefined") {
+        isInView = true;
+        startLoop();
+        return () => stopLoop();
+      }
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isInView = entry.isIntersecting;
+          if (isInView) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { rootMargin: "120px 0px" },
+      );
+
+      observer.observe(wrapper);
+
+      return () => {
+        isInView = false;
+        observer.disconnect();
+        stopLoop();
+      };
     }, [animate, reducedMotion, speedSeconds]);
 
     const curvePath =
@@ -347,7 +417,14 @@ export const Two26RibbonMarquee = forwardRef<
 
     return (
       <div
-        ref={ref}
+        ref={(el) => {
+          containerRef.current = el;
+          if (typeof ref === "function") {
+            ref(el);
+          } else if (ref) {
+            ref.current = el;
+          }
+        }}
         data-slot="two26-ribbon-marquee"
         aria-label={items.join(", ")}
         className={cn(
