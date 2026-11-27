@@ -25,8 +25,8 @@ export function CertificateUpload() {
     setStatus('idle');
     setProgress(0);
 
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMsg('File must be under 5MB.');
+    if (file.size > 10 * 1024 * 1024) {
+      setErrorMsg('File must be under 10MB.');
       return;
     }
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
@@ -79,10 +79,15 @@ export function CertificateUpload() {
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
     } catch (err: unknown) {
       setStatus('error');
+      const maybeAxios = err as {
+        response?: { data?: { error?: string } };
+        message?: string;
+      };
       const message =
-        err instanceof Error
+        maybeAxios?.response?.data?.error ||
+        (err instanceof Error
           ? err.message
-          : 'An unexpected error occurred during upload. Please try again.';
+          : 'An unexpected error occurred during upload. Please try again.');
       setErrorMsg(message);
     }
   };
@@ -92,7 +97,7 @@ export function CertificateUpload() {
   return (
     <div className="w-full flex flex-col gap-4">
       <p className="text-sm text-muted-foreground leading-relaxed">
-        Upload official cybersecurity or engineering certifications to earn verified credentials. Max <span className="font-mono font-semibold text-foreground tabular-nums">5MB</span> — PDF, JPG, or PNG.
+        Upload official cybersecurity or engineering certifications to earn verified credentials. Max <span className="font-mono font-semibold text-foreground tabular-nums">10MB</span> — PDF, JPG, or PNG.
       </p>
 
       <button
@@ -124,7 +129,7 @@ export function CertificateUpload() {
                 Select certificate file to upload
               </span>
               <span className="block font-mono text-[11px] text-muted-foreground">
-                PDF · JPEG · PNG (up to 5 MB)
+                PDF · JPEG · PNG (up to 10 MB)
               </span>
             </div>
           </>

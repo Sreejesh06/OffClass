@@ -1,4 +1,12 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Link } from 'react-router-dom';
 import {
   SiCodeforces,
@@ -8,7 +16,13 @@ import {
   SiLeetcode,
   SiTryhackme,
 } from 'react-icons/si';
-import { type SlotItemMapArray, utils } from 'swapy';
+import {
+  type Config as SwapyConfig,
+  type SlotItemMapArray,
+  type SwapEvent,
+  type Swapy,
+  utils,
+} from 'swapy';
 import { SwapyItem, SwapyLayout, SwapySlot } from './ui/swapy-draggable-card';
 import {
   AnnotatedText,
@@ -117,8 +131,11 @@ const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
   },
 ];
 
-const CARD_SHELL =
-  'h-full rounded-3xl border border-border bg-card text-card-foreground p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing shadow-[0_6px_20px_-10px_rgba(13,13,13,0.10)] transition-[transform,border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-foreground/20';
+// Zero CSS `transform` transitions on inner bento shells so Swapy's FLIP inline transforms never fight CSS transitions mid-drag
+const DRAG_ELEVATION =
+  'group-data-[swapy-dragging]/swapy-item:shadow-[0_24px_52px_-12px_rgba(13,13,13,0.34)] dark:group-data-[swapy-dragging]/swapy-item:shadow-[0_26px_56px_-12px_rgba(0,0,0,0.75)] group-data-[swapy-dragging]/swapy-item:ring-2 group-data-[swapy-dragging]/swapy-item:ring-[#FF5400]/60';
+
+const CARD_SHELL = `h-full rounded-3xl border border-border bg-card text-card-foreground p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing shadow-[0_6px_20px_-10px_rgba(13,13,13,0.10)] transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-foreground/25 ${DRAG_ELEVATION}`;
 
 /* -------------------------------------------------------------------------- */
 /* 9 Authentic Cryptid Capability Bento Tiles                                 */
@@ -138,10 +155,10 @@ export function RubricTransparencyCard() {
       </div>
 
       <div className="my-1">
-        <h3 className="font-display-condensed text-3xl font-bold text-foreground">
+        <h3 className="font-display-condensed text-2xl sm:text-3xl font-bold text-foreground">
           Fixed, published values.
         </h3>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+        <p className="mt-1 text-xs sm:text-sm leading-relaxed text-muted-foreground">
           Every CTF placement, certificate, and workshop carries a public point weight and per-term cap.
         </p>
       </div>
@@ -162,7 +179,9 @@ export function RubricTransparencyCard() {
 
 export function SeasonalHouseCupCard() {
   return (
-    <div className="h-full rounded-3xl border border-[#0A0A0A] bg-[#0A0A0A] text-[#F4EFEA] dark:border-border dark:bg-[#181615] p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing shadow-[0_10px_26px_-12px_rgba(10,10,10,0.35)] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5">
+    <div
+      className={`h-full rounded-3xl border border-[#0A0A0A] bg-[#0A0A0A] text-[#F4EFEA] dark:border-border dark:bg-[#181615] p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing shadow-[0_10px_26px_-12px_rgba(10,10,10,0.35)] transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-white/25 ${DRAG_ELEVATION}`}
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#FF5400]">
           <FireIcon size={14} />
@@ -175,12 +194,12 @@ export function SeasonalHouseCupCard() {
 
       <div className="my-1">
         <div className="flex items-baseline gap-2">
-          <span className="font-display-condensed text-4xl font-bold text-white tabular-nums">
+          <span className="font-display-condensed text-3xl sm:text-4xl font-bold text-white tabular-nums">
             4 Houses
           </span>
           <span className="font-mono text-xs text-white/70">fresh slate each semester</span>
         </div>
-        <p className="mt-1 text-sm leading-relaxed text-white/75">
+        <p className="mt-1 text-xs sm:text-sm leading-relaxed text-white/75">
           Term points reset every semester so first-year students compete fairly alongside graduating seniors.
         </p>
       </div>
@@ -197,7 +216,9 @@ export function SeasonalHouseCupCard() {
 
 export function SyncWorkerTerminalCard() {
   return (
-    <div className="h-full rounded-3xl border border-[#2A2624] bg-[#121110] text-[#F4EFEA] p-4 flex flex-col justify-between font-mono text-xs select-none cursor-grab active:cursor-grabbing shadow-[0_10px_26px_-12px_rgba(10,10,10,0.4)] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 tabular-nums">
+    <div
+      className={`h-full rounded-3xl border border-[#2A2624] bg-[#121110] text-[#F4EFEA] p-4 flex flex-col justify-between font-mono text-xs select-none cursor-grab active:cursor-grabbing shadow-[0_10px_26px_-12px_rgba(10,10,10,0.4)] transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/45 tabular-nums ${DRAG_ELEVATION}`}
+    >
       <div className="flex items-center justify-between border-b border-[#262220] pb-2">
         <div className="flex items-center gap-1.5">
           <span className="size-2 rounded-full bg-[#FF5400]" />
@@ -238,10 +259,10 @@ export function SixPlatformsCard() {
       </div>
 
       <div className="my-1">
-        <h3 className="font-display-condensed text-2xl sm:text-3xl font-bold text-foreground">
+        <h3 className="font-display-condensed text-2xl font-bold text-foreground">
           Real handles. Automatic stats.
         </h3>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-xs sm:text-sm leading-relaxed text-muted-foreground">
           Link your public profiles once—commits, machine roots, and contest ratings stay current.
         </p>
       </div>
@@ -250,7 +271,7 @@ export function SixPlatformsCard() {
         {['GitHub', 'HackTheBox', 'Codeforces', 'TryHackMe', 'LeetCode', 'GFG'].map((name) => (
           <div
             key={name}
-            className="rounded-xl border border-border bg-secondary/60 px-2 py-1.5 text-center text-foreground"
+            className="truncate rounded-xl border border-border bg-secondary/60 px-1.5 py-1.5 text-center text-foreground"
           >
             {name}
           </div>
@@ -262,7 +283,9 @@ export function SixPlatformsCard() {
 
 export function PolygonNotaryCard() {
   return (
-    <div className="h-full rounded-3xl border border-[#FF5400]/30 bg-[var(--canvas-blush)] text-foreground p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-[#FF5400]">
+    <div
+      className={`h-full rounded-3xl border border-[#FF5400]/30 bg-[var(--canvas-blush)] text-foreground p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400] ${DRAG_ELEVATION}`}
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#FF5400]">
           <ShieldCheckIcon size={15} />
@@ -342,7 +365,9 @@ export function CanonicalHousesCard() {
 
 export function PerksCatalogueCard() {
   return (
-    <div className="h-full rounded-3xl border border-[#FF5400] bg-[#FF5400] text-[#0A0A0A] p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5">
+    <div
+      className={`h-full rounded-3xl border border-[#FF5400] bg-[#FF5400] text-[#0A0A0A] p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] ${DRAG_ELEVATION}`}
+    >
       <div className="flex items-center justify-between">
         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#0A0A0A]">
           <Award01Icon size={15} />
@@ -354,14 +379,14 @@ export function PerksCatalogueCard() {
       </div>
 
       <div className="my-1 space-y-1.5">
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/95 px-3 py-2 font-mono text-[11px] text-[#0A0A0A]">
-          <span className="min-w-0 font-semibold leading-snug">Academic On-Duty (OD) Pass</span>
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-white/95 px-3 py-2 font-mono text-[11px] text-[#0A0A0A]">
+          <span className="min-w-0 truncate font-semibold leading-snug">Academic On-Duty (OD) Pass</span>
           <span className="shrink-0 rounded-md bg-[#0A0A0A]/[0.08] px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
             Faculty Sign-Off
           </span>
         </div>
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/95 px-3 py-2 font-mono text-[11px] text-[#0A0A0A]">
-          <span className="min-w-0 font-semibold leading-snug">Priority CTF &amp; Lab Seats</span>
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-white/95 px-3 py-2 font-mono text-[11px] text-[#0A0A0A]">
+          <span className="min-w-0 truncate font-semibold leading-snug">Priority CTF &amp; Lab Seats</span>
           <span className="shrink-0 rounded-md bg-[#0A0A0A]/[0.08] px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
             Recorded
           </span>
@@ -378,7 +403,9 @@ export function PerksCatalogueCard() {
 
 export function ZeroTraceSpeakUpCard() {
   return (
-    <div className="h-full rounded-3xl border border-[#2A2624] bg-[#181615] text-[#F4EFEA] p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 tabular-nums">
+    <div
+      className={`h-full rounded-3xl border border-[#2A2624] bg-[#181615] text-[#F4EFEA] p-5 flex flex-col justify-between select-none cursor-grab active:cursor-grabbing transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-white/25 tabular-nums ${DRAG_ELEVATION}`}
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#F4EFEA]">
           <LockKeyholeIcon size={14} className="text-[#FF5400]" />
@@ -423,10 +450,10 @@ export function FacultyOperationsCard() {
       </div>
 
       <div className="my-1">
-        <h3 className="font-display-condensed text-3xl font-bold text-foreground">
+        <h3 className="font-display-condensed text-2xl sm:text-3xl font-bold text-foreground">
           Approvals without email chains.
         </h3>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+        <p className="mt-1 text-xs sm:text-sm leading-relaxed text-muted-foreground">
           Review certificate proofs, sign off academic perks, spot inactive students early, and export accreditation CSVs.
         </p>
       </div>
@@ -446,47 +473,109 @@ export function FacultyOperationsCard() {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Swapy Layout Configuration                                                 */
+/* Swapy Layout Configuration (React 19 `manualSwap: true` + Uniform Slots)   */
 /* -------------------------------------------------------------------------- */
 
 interface BentoItem {
   id: string;
   title: string;
   widgets: ReactNode;
-  className: string;
 }
 
-const initialItems: BentoItem[] = [
-  { id: '1', title: '1', widgets: <RubricTransparencyCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
-  { id: '2', title: '2', widgets: <SeasonalHouseCupCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
-  { id: '3', title: '3', widgets: <SyncWorkerTerminalCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
-  { id: '4', title: '4', widgets: <SixPlatformsCard />, className: 'lg:col-span-5 sm:col-span-6 col-span-12' },
-  { id: '5', title: '5', widgets: <PolygonNotaryCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
-  { id: '6', title: '6', widgets: <CanonicalHousesCard />, className: 'lg:col-span-3 sm:col-span-6 col-span-12' },
-  { id: '7', title: '7', widgets: <PerksCatalogueCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
-  { id: '8', title: '8', widgets: <ZeroTraceSpeakUpCard />, className: 'lg:col-span-4 sm:col-span-6 col-span-12' },
-  { id: '9', title: '9', widgets: <FacultyOperationsCard />, className: 'lg:col-span-4 sm:col-span-12 col-span-12' },
+// Uniform slot spans tied strictly to `SwapySlot` (`col-span-12 sm:col-span-6 lg:col-span-4`)
+// so slot bounding boxes NEVER mutate width mid-drag across rows.
+const UNIFORM_SLOT_CLASS =
+  'swapyItem col-span-12 sm:col-span-6 lg:col-span-4 h-[256px]';
+
+const BENTO_ITEMS: BentoItem[] = [
+  { id: '1', title: '1', widgets: <RubricTransparencyCard /> },
+  { id: '2', title: '2', widgets: <SeasonalHouseCupCard /> },
+  { id: '3', title: '3', widgets: <SyncWorkerTerminalCard /> },
+  { id: '4', title: '4', widgets: <SixPlatformsCard /> },
+  { id: '5', title: '5', widgets: <PolygonNotaryCard /> },
+  { id: '6', title: '6', widgets: <CanonicalHousesCard /> },
+  { id: '7', title: '7', widgets: <PerksCatalogueCard /> },
+  { id: '8', title: '8', widgets: <ZeroTraceSpeakUpCard /> },
+  { id: '9', title: '9', widgets: <FacultyOperationsCard /> },
 ];
 
-export function SwapyFeatures() {
-  const [activePlatform, setActivePlatform] = useState<SyncPlatformId>('GITHUB');
-  const [slotItemMap, setSlotItemMap] = useState<SlotItemMapArray>(
-    utils.initSlotItemMap(initialItems, 'id'),
+const SWAPY_CONFIG: Partial<SwapyConfig> = {
+  animation: 'dynamic',
+  swapMode: 'hover',
+  manualSwap: true,
+  autoScrollOnDrag: false,
+};
+
+const SwapyBentoGrid = memo(function SwapyBentoGrid({
+  items = BENTO_ITEMS,
+}: {
+  items?: BentoItem[];
+}) {
+  const swapyRef = useRef<Swapy | null>(null);
+  const prevItemsRef = useRef<BentoItem[]>(items);
+  const [slotItemMap, setSlotItemMap] = useState<SlotItemMapArray>(() =>
+    utils.initSlotItemMap(items, 'id'),
   );
 
   const slottedItems = useMemo(
-    () => utils.toSlottedItems(initialItems, 'id', slotItemMap),
-    [slotItemMap],
+    () => utils.toSlottedItems(items, 'id', slotItemMap),
+    [items, slotItemMap],
   );
 
-  const swapyConfig = useMemo(() => ({ swapMode: 'hover' as const }), []);
+  useEffect(() => {
+    if (prevItemsRef.current === items) return;
+    prevItemsRef.current = items;
+    utils.dynamicSwapy(
+      swapyRef.current,
+      items,
+      'id',
+      slotItemMap,
+      setSlotItemMap,
+    );
+  }, [items, slotItemMap]);
 
-  const handleSwap = useCallback(
-    (event: { newSlotItemMap: { asArray: SlotItemMapArray } }) => {
-      setSlotItemMap(event.newSlotItemMap.asArray);
-    },
-    [],
+  const handleSwap = useCallback((event: SwapEvent) => {
+    // Clone `asArray` entries so React always observes a fresh state reference
+    // even if Swapy mutates its internal `slotItemMap` array across rapid hover swaps.
+    const nextMap: SlotItemMapArray = event.newSlotItemMap.asArray.map(
+      (entry) => ({
+        slot: entry.slot,
+        item: entry.item,
+      }),
+    );
+    setSlotItemMap(nextMap);
+  }, []);
+
+  return (
+    <SwapyLayout
+      id="swapy"
+      swapyRef={swapyRef}
+      className="mx-auto w-full max-w-6xl"
+      config={SWAPY_CONFIG}
+      onSwap={handleSwap}
+    >
+      <div className="grid w-full grid-cols-12 gap-4 md:gap-5">
+        {slottedItems.map(({ slotId, itemId, item }) => (
+          <SwapySlot key={slotId} id={slotId} className={UNIFORM_SLOT_CLASS}>
+            {item ? (
+              <SwapyItem
+                key={itemId}
+                id={itemId}
+                dragItemOpacity={100}
+                className="relative h-full w-full"
+              >
+                {item.widgets}
+              </SwapyItem>
+            ) : null}
+          </SwapySlot>
+        ))}
+      </div>
+    </SwapyLayout>
   );
+});
+
+export function SwapyFeatures() {
+  const [activePlatform, setActivePlatform] = useState<SyncPlatformId>('GITHUB');
 
   const selectedSpec =
     PLATFORM_SPECS.find((p) => p.id === activePlatform) ?? PLATFORM_SPECS[0]!;
@@ -494,7 +583,7 @@ export function SwapyFeatures() {
   return (
     <section
       id="interactive-bento"
-      className="relative overflow-hidden border-y border-border bg-card px-4 py-20 text-card-foreground sm:px-6 md:py-28"
+      className="relative overflow-x-clip border-y border-border bg-card px-4 py-20 text-card-foreground sm:px-6 md:py-28"
     >
       <div className="mx-auto max-w-7xl">
         {/* Part A: 6-Platform Live Telemetry Hub & Connector Matrix */}
@@ -630,34 +719,7 @@ export function SwapyFeatures() {
             </p>
           </div>
 
-          <SwapyLayout
-            id="swapy"
-            className="mx-auto w-full max-w-6xl"
-            config={swapyConfig}
-            onSwap={handleSwap}
-          >
-            <div className="grid w-full grid-cols-12 gap-4 md:gap-5">
-              {slottedItems.map(({ slotId, itemId }) => {
-                const item = initialItems.find((i) => i.id === itemId);
-
-                return (
-                  <SwapySlot
-                    key={slotId}
-                    className={`swapyItem h-[248px] rounded-3xl ${item?.className ?? 'col-span-12'}`}
-                    id={slotId}
-                  >
-                    <SwapyItem
-                      id={itemId}
-                      className="relative h-full w-full"
-                      key={itemId}
-                    >
-                      {item?.widgets}
-                    </SwapyItem>
-                  </SwapySlot>
-                );
-              })}
-            </div>
-          </SwapyLayout>
+          <SwapyBentoGrid />
         </div>
       </div>
     </section>

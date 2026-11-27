@@ -23,6 +23,10 @@ export function TransactionHistory({
       !r.includes('manual adjustment') &&
       !r.includes('sync') &&
       !r.includes('certificate approved') &&
+      !r.includes('certificate removed') &&
+      !r.includes('redeemed') &&
+      !r.includes('refund') &&
+      !r.includes('discipline') &&
       !r.includes('purchased')
     );
   };

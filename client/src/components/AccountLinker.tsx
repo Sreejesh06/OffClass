@@ -199,7 +199,10 @@ const fetchSyncStatus = async (): Promise<PlatformLink[]> => {
       };
     }
 
-    if (sync?.status === 'COMPLETED' && sync.lastSyncedAt) {
+    if (
+      (sync?.status === 'SYNCED' || sync?.status === 'COMPLETED') &&
+      sync.lastSyncedAt
+    ) {
       return {
         id: p.id,
         name: p.name,
@@ -318,6 +321,31 @@ export function AccountLinker({
     onError: (err: unknown, platformId) => {
       setSyncingPlatformId(null);
       const msg = extractApiError(err, 'Failed to trigger sync. Please retry shortly.');
+      setInlineErrors((prev) => ({ ...prev, [platformId]: msg }));
+    },
+  });
+
+  const unlinkMutation = useMutation({
+    mutationFn: async (platformId: string) => {
+      await api.delete(`/integrations/link/${platformId}`);
+    },
+    onSuccess: (_data, platformId) => {
+      setHandleInputs((prev) => {
+        const next = { ...prev };
+        delete next[platformId];
+        return next;
+      });
+      setInlineErrors((prev) => {
+        const next = { ...prev };
+        delete next[platformId];
+        return next;
+      });
+      setExpandedPlatform(null);
+      void refetch();
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+    },
+    onError: (err: unknown, platformId) => {
+      const msg = extractApiError(err, 'Failed to unlink account.');
       setInlineErrors((prev) => ({ ...prev, [platformId]: msg }));
     },
   });
@@ -545,6 +573,16 @@ export function AccountLinker({
                     className="h-9 flex-1 rounded-xl border border-border bg-background px-3 font-mono text-xs text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20"
                   />
                   <div className="flex items-center gap-2 shrink-0">
+                    {platform.state !== 'NOT_LINKED' ? (
+                      <button
+                        type="button"
+                        onClick={() => unlinkMutation.mutate(platform.id)}
+                        disabled={isSavingThis || unlinkMutation.isPending}
+                        className="h-9 rounded-xl border border-house-red/30 bg-house-red/10 px-3 text-xs font-semibold text-house-red transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-house-red hover-fine:hover:text-white disabled:opacity-50 cursor-pointer"
+                      >
+                        Unlink
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => setExpandedPlatform(null)}

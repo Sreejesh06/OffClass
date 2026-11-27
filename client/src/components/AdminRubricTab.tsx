@@ -454,7 +454,7 @@ export function AdminRubricTab() {
                                   </span>
                                 </Button>
                               </div>
-                            ) : (
+                            ) : isAdmin ? (
                               <Button
                                 type="button"
                                 variant="outline"
@@ -464,6 +464,10 @@ export function AdminRubricTab() {
                                 <Pencil size={12} />
                                 <span>Edit</span>
                               </Button>
+                            ) : (
+                              <span className="font-mono text-[11px] text-muted-foreground">
+                                Read-only
+                              </span>
                             )}
                           </td>
                         </tr>

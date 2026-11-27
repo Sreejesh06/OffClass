@@ -27,19 +27,48 @@ import {
   ShieldCheckIcon,
 } from "@/components/icons/huge";
 
-const ABI = [
-  "function achievementHashes(bytes32) external view returns (bytes32)",
-];
+// Primary contract deployed by `blockchain/contracts/CryptidRegistry.sol` & `server/src/lib/blockchain.ts`
+const CRYPTID_REGISTRY_ABI = [
+  "function verifyHash(string certificateHash) external view returns (bool isAnchored, address student)",
+  "function anchoredHashes(string certificateHash) external view returns (bool)",
+  "function hashToStudent(string certificateHash) external view returns (address)",
+] as const;
 
-const POLYGON_RPC_URL =
-  import.meta.env.VITE_POLYGON_RPC_URL || "https://rpc-amoy.polygon.technology";
-const ANCHOR_CONTRACT_ADDRESS =
-  import.meta.env.VITE_ANCHOR_CONTRACT_ADDRESS ||
-  "0x0000000000000000000000000000000000000000";
+// Legacy fallback contract (`contracts/AchievementAnchor.sol`)
+const LEGACY_ANCHOR_ABI = [
+  "function achievementHashes(bytes32 achievementId) external view returns (bytes32)",
+] as const;
+
+const DEFAULT_POLYGON_RPC_URL =
+  import.meta.env.VITE_POLYGON_RPC_URL ||
+  import.meta.env.VITE_POLYGON_AMOY_RPC_URL ||
+  "https://rpc-amoy.polygon.technology";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+const ZERO_BYTES32 = `0x${"0".repeat(64)}`;
+
+function resolveContractAddress(apiAddress?: string | null): string {
+  const candidates = [
+    apiAddress,
+    import.meta.env.VITE_CRYPTID_REGISTRY_ADDRESS,
+    import.meta.env.VITE_ANCHOR_CONTRACT_ADDRESS,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (
+      trimmed &&
+      ethers.isAddress(trimmed) &&
+      trimmed.toLowerCase() !== ZERO_ADDRESS
+    ) {
+      return trimmed;
+    }
+  }
+  return ZERO_ADDRESS;
+}
 
 interface VerificationData {
+  recordType?: "ACHIEVEMENT" | "CERTIFICATE";
   achievement: {
     title: string;
     category: string;
@@ -48,6 +77,9 @@ interface VerificationData {
   };
   expectedHash: string;
   txHash: string | null;
+  isAnchored?: boolean;
+  contractAddress?: string | null;
+  rpcUrl?: string | null;
 }
 
 class VerifyLookupError extends Error {
@@ -149,6 +181,16 @@ export function Verify() {
     [data?.expectedHash],
   );
 
+  const resolvedContractAddress = useMemo(
+    () => resolveContractAddress(data?.contractAddress),
+    [data?.contractAddress],
+  );
+
+  const resolvedRpcUrl = useMemo(
+    () => data?.rpcUrl?.trim() || DEFAULT_POLYGON_RPC_URL,
+    [data?.rpcUrl],
+  );
+
   const {
     data: currentChainResult,
     isFetching: isChainFetching,
@@ -156,50 +198,159 @@ export function Verify() {
   } = useQuery<{
     status: "VERIFIED" | "FAILED" | "OFFLINE";
     onChainHash: string | null;
+    contractMethod?: string;
     rpcNote?: string;
   }>({
-    queryKey: ["verify-chain", id, expectedHex],
+    queryKey: [
+      "verify-chain",
+      id,
+      expectedHex,
+      resolvedContractAddress,
+      resolvedRpcUrl,
+      data?.txHash ?? null,
+      data?.isAnchored ?? null,
+    ],
     queryFn: async () => {
       if (!id || !expectedHex) {
         return { status: "OFFLINE", onChainHash: null };
       }
 
-      if (ANCHOR_CONTRACT_ADDRESS.toLowerCase() === ZERO_ADDRESS) {
+      const hasAnchorEvidence = Boolean(data?.txHash || data?.isAnchored);
+
+      if (resolvedContractAddress.toLowerCase() === ZERO_ADDRESS) {
         return {
           status: "OFFLINE",
           onChainHash: null,
           rpcNote:
-            "Polygon Amoy contract address is not configured in this environment.",
+            "Polygon Amoy CryptidRegistry contract address is not configured in this environment.",
         };
       }
 
+      const rawDigest = expectedHex.replace(/^0x/i, "").toLowerCase();
+      const idBytes = `0x${id.replace(/-/g, "").padEnd(64, "0").slice(0, 64)}`;
+
       try {
-        const provider = new ethers.JsonRpcProvider(POLYGON_RPC_URL);
-        const contract = new ethers.Contract(
-          ANCHOR_CONTRACT_ADDRESS,
-          ABI,
-          provider,
-        );
+        const provider = new ethers.JsonRpcProvider(resolvedRpcUrl);
 
-        const idBytes = "0x" + id.replace(/-/g, "").padEnd(64, "0");
-        const fetchedRaw: string = await contract.achievementHashes(idBytes);
-        const fetchedHex = normalizeHexDigest(fetchedRaw);
+        // 1. Primary check: `CryptidRegistry.verifyHash(string)` used by `server/src/lib/blockchain.ts`
+        try {
+          const registry = new ethers.Contract(
+            resolvedContractAddress,
+            CRYPTID_REGISTRY_ABI,
+            provider,
+          );
 
-        if (!fetchedHex) {
+          const [anchoredRaw] = (await registry.verifyHash(rawDigest)) as [
+            boolean,
+            string,
+          ];
+          if (anchoredRaw) {
+            return {
+              status: "VERIFIED",
+              onChainHash: expectedHex,
+              contractMethod: "CryptidRegistry.verifyHash(string)",
+            };
+          }
+
+          const [anchoredPrefixed] = (await registry.verifyHash(
+            expectedHex,
+          )) as [boolean, string];
+          if (anchoredPrefixed) {
+            return {
+              status: "VERIFIED",
+              onChainHash: expectedHex,
+              contractMethod: "CryptidRegistry.verifyHash(string)",
+            };
+          }
+
+          // Also check if legacy `achievementHashes(bytes32)` exists on a dual-interface contract
+          try {
+            const legacy = new ethers.Contract(
+              resolvedContractAddress,
+              LEGACY_ANCHOR_ABI,
+              provider,
+            );
+            const legacyRaw: string = await legacy.achievementHashes(idBytes);
+            const legacyHex = normalizeHexDigest(legacyRaw);
+            if (legacyHex && legacyHex.toLowerCase() !== ZERO_BYTES32) {
+              const isMismatch =
+                expectedHex.toLowerCase() !== legacyHex.toLowerCase();
+              return {
+                status: isMismatch ? "FAILED" : "VERIFIED",
+                onChainHash: legacyHex,
+                contractMethod: "AchievementAnchor.achievementHashes(bytes32)",
+              };
+            }
+          } catch {
+            // Contract is pure CryptidRegistry (expected)
+          }
+
+          if (!hasAnchorEvidence) {
+            return {
+              status: "OFFLINE",
+              onChainHash: null,
+              contractMethod: "CryptidRegistry.verifyHash(string)",
+              rpcNote:
+                "Approved in campus vault; awaiting asynchronous Polygon Amoy anchor transaction.",
+            };
+          }
+
           return {
-            status: "OFFLINE",
-            onChainHash: null,
-            rpcNote: "Empty response from Polygon Amoy RPC node.",
+            status: "FAILED",
+            onChainHash: ZERO_BYTES32,
+            contractMethod: "CryptidRegistry.verifyHash(string)",
+          };
+        } catch (registryErr: unknown) {
+          // If the deployed contract reverted `verifyHash(string)`, fall back to legacy `AchievementAnchor.achievementHashes(bytes32)`
+          const isCallException =
+            typeof registryErr === "object" &&
+            registryErr !== null &&
+            "code" in registryErr &&
+            (registryErr as { code?: string }).code === "CALL_EXCEPTION";
+
+          if (!isCallException) {
+            throw registryErr;
+          }
+
+          const legacyContract = new ethers.Contract(
+            resolvedContractAddress,
+            LEGACY_ANCHOR_ABI,
+            provider,
+          );
+          const fetchedRaw: string =
+            await legacyContract.achievementHashes(idBytes);
+          const fetchedHex = normalizeHexDigest(fetchedRaw);
+
+          if (!fetchedHex) {
+            return {
+              status: "OFFLINE",
+              onChainHash: null,
+              rpcNote: "Empty response from Polygon Amoy RPC node.",
+            };
+          }
+
+          if (
+            fetchedHex.toLowerCase() === ZERO_BYTES32 &&
+            !hasAnchorEvidence
+          ) {
+            return {
+              status: "OFFLINE",
+              onChainHash: null,
+              contractMethod: "AchievementAnchor.achievementHashes(bytes32)",
+              rpcNote:
+                "Approved in campus vault; awaiting asynchronous Polygon Amoy anchor transaction.",
+            };
+          }
+
+          const isMismatch =
+            expectedHex.toLowerCase() !== fetchedHex.toLowerCase();
+
+          return {
+            status: isMismatch ? "FAILED" : "VERIFIED",
+            onChainHash: fetchedHex,
+            contractMethod: "AchievementAnchor.achievementHashes(bytes32)",
           };
         }
-
-        const isMismatch =
-          expectedHex.toLowerCase() !== fetchedHex.toLowerCase();
-
-        return {
-          status: isMismatch ? "FAILED" : "VERIFIED",
-          onChainHash: fetchedHex,
-        };
       } catch (err) {
         console.error("Blockchain verification RPC unreachable:", err);
         return {
@@ -278,11 +429,11 @@ export function Verify() {
       return [
         {
           type: "cmd",
-          text: "cryptid notary verify <achievement-uuid> --network polygon-amoy",
+          text: "cryptid notary verify <credential-uuid> --network polygon-amoy",
         },
         {
           type: "info",
-          text: `RPC endpoint ready: ${POLYGON_RPC_URL}`,
+          text: `RPC endpoint ready: ${resolvedRpcUrl}`,
         },
         {
           type: "out",
@@ -318,7 +469,7 @@ export function Verify() {
     }
 
     if (data && expectedHex) {
-      const idBytes = "0x" + id.replace(/-/g, "").padEnd(64, "0");
+      const rawDigest = expectedHex.replace(/^0x/i, "").toLowerCase();
       lines.push(
         {
           type: "ok",
@@ -330,31 +481,31 @@ export function Verify() {
         },
         {
           type: "cmd",
-          text: `eth_call contract=${ANCHOR_CONTRACT_ADDRESS.slice(0, 10)}…${ANCHOR_CONTRACT_ADDRESS.slice(-6)} achievementHashes(${idBytes.slice(0, 14)}…)`,
+          text: `eth_call contract=${resolvedContractAddress.slice(0, 10)}…${resolvedContractAddress.slice(-6)} verifyHash("${rawDigest.slice(0, 12)}…")`,
         },
       );
 
       if (pipelineStatus === "LOADING") {
         lines.push({
           type: "info",
-          text: `Querying Polygon Amoy JSON-RPC (${POLYGON_RPC_URL})…`,
+          text: `Querying Polygon Amoy JSON-RPC (${resolvedRpcUrl})…`,
         });
       } else if (pipelineStatus === "VERIFIED") {
         lines.push(
           {
             type: "out",
-            text: `On-chain bytes32:  ${onChainHash}`,
+            text: `Anchored SHA-256:  ${onChainHash}`,
           },
           {
             type: "ok",
-            text: "✓ Exact cryptographic match confirmed — Zero PII stored on-chain.",
+            text: "✓ Exact cryptographic match confirmed on CryptidRegistry — Zero PII stored on-chain.",
           },
         );
       } else if (pipelineStatus === "FAILED") {
         lines.push(
           {
             type: "out",
-            text: `On-chain bytes32:  ${onChainHash}`,
+            text: `On-chain state:    ${onChainHash}`,
           },
           {
             type: "err",
@@ -378,6 +529,8 @@ export function Verify() {
     error,
     data,
     expectedHex,
+    resolvedContractAddress,
+    resolvedRpcUrl,
     pipelineStatus,
     onChainHash,
     currentChainResult,
@@ -892,7 +1045,12 @@ export function Verify() {
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-medium text-muted-foreground">
-                      On-chain `achievementHashes(bytes32)` return value
+                      On-chain{" "}
+                      <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                        {currentChainResult?.contractMethod ||
+                          "CryptidRegistry.verifyHash(string)"}
+                      </code>{" "}
+                      verification result
                     </span>
                     {onChainHash ? (
                       <CopyButton
@@ -910,7 +1068,7 @@ export function Verify() {
                       : pipelineStatus === "OFFLINE"
                         ? currentChainResult?.rpcNote ||
                           "Polygon Amoy JSON-RPC node temporarily unreachable"
-                        : onChainHash || "0x" + "0".repeat(64)}
+                        : onChainHash || ZERO_BYTES32}
                   </div>
                 </div>
 
@@ -928,8 +1086,8 @@ export function Verify() {
                       </p>
                     ) : pipelineStatus === "OFFLINE" ? (
                       <p className="text-sm font-bold text-[var(--accent-amber)]">
-                        Polygon Amoy RPC currently unreachable — off-chain digest
-                        located, awaiting contract read.
+                        {currentChainResult?.rpcNote ||
+                          "Polygon Amoy RPC currently unreachable — off-chain digest located, awaiting contract read."}
                       </p>
                     ) : (
                       <p className="text-sm font-medium text-muted-foreground">
@@ -937,7 +1095,7 @@ export function Verify() {
                       </p>
                     )}
                     <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                      Contract: {ANCHOR_CONTRACT_ADDRESS}
+                      Contract: {resolvedContractAddress}
                     </p>
                   </div>
 
@@ -960,11 +1118,11 @@ export function Verify() {
                 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">
                   ethers.JsonRpcProvider
                 </code>{" "}
-                and compares the anchored{" "}
+                and queries{" "}
                 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">
-                  bytes32
+                  CryptidRegistry.verifyHash(sha256)
                 </code>{" "}
-                hash without trusting our server.
+                without trusting our server.
               </p>
             )}
           </article>
@@ -1000,7 +1158,7 @@ export function Verify() {
             }
             footerSlot={
               <span className="font-mono text-[10px] text-[#A39B94] tabular-nums">
-                {POLYGON_RPC_URL}
+                {resolvedRpcUrl}
               </span>
             }
           />

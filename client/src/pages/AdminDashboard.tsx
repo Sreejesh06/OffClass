@@ -267,6 +267,19 @@ export function AdminDashboard() {
   const [expandedComplaint, setExpandedComplaint] = useState<string | null>(null);
   const [editingNotes, setEditingNotes] = useState<Record<string, string>>({});
   const [lightbox, setLightbox] = useState<AttachmentLightboxState | null>(null);
+  const [isExporting, setIsExporting] = useState<"csv" | "json" | null>(null);
+  const [exportErrorMsg, setExportErrorMsg] = useState<string | null>(null);
+
+  // Faculty / Admin 2FA Enrollment State
+  const [totpSetupData, setTotpSetupData] = useState<{
+    secret: string;
+    qrCodeUrl: string;
+  } | null>(null);
+  const [totpVerifyCode, setTotpVerifyCode] = useState("");
+  const [totpSetupStatus, setTotpSetupStatus] = useState<
+    "idle" | "generating" | "verifying" | "enabled" | "error"
+  >("idle");
+  const [totpSetupMsg, setTotpSetupMsg] = useState<string | null>(null);
 
   const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -285,10 +298,14 @@ export function AdminDashboard() {
   });
 
   const fulfillMutation = useMutation({
-    mutationFn: async (redemptionId: string) => {
-      await api.patch(`/admin/redemptions/${redemptionId}`, {
-        action: "fulfill",
-      });
+    mutationFn: async ({
+      redemptionId,
+      action,
+    }: {
+      redemptionId: string;
+      action: "fulfill" | "reject";
+    }) => {
+      await api.patch(`/admin/redemptions/${redemptionId}`, { action });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-fulfillment"] });
@@ -405,8 +422,167 @@ export function AdminDashboard() {
     complaintMutation.mutate({ id, status: newStatus, adminNotes });
   };
 
-  const handleExport = (format: "csv" | "json") => {
-    window.open(`/api/admin/export/students?format=${format}`, "_blank");
+  const handleInspectCertificate = async (certId: string) => {
+    try {
+      const res = await api.get(`/integrations/certs/${certId}/view`);
+      if (res.data?.url) {
+        window.open(res.data.url, "_blank", "noopener,noreferrer");
+      }
+    } catch {
+      // Ignore if file was removed or storage is offline
+    }
+  };
+
+  const escapeCsvCell = (raw: unknown): string => {
+    const str = raw === null || raw === undefined ? "" : String(raw);
+    const safeFormula = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+    if (/[",\n\r]/.test(safeFormula)) {
+      return `"${safeFormula.replace(/"/g, '""')}"`;
+    }
+    return safeFormula;
+  };
+
+  const handleExport = async (format: "csv" | "json") => {
+    if (isExporting) return;
+    setIsExporting(format);
+    setExportErrorMsg(null);
+    try {
+      const res = await api.get(`/admin/export/students?format=${format}`);
+      const dateStamp = new Date().toISOString().slice(0, 10);
+
+      if (typeof res.data === "string" && format === "csv") {
+        const blob = new Blob([res.data], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `cryptid-students-${dateStamp}.csv`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+
+      const rawStudents: Array<{
+        id?: string;
+        name?: string;
+        email?: string;
+        house?: string;
+        points?: number;
+        profileLinks?: Array<{
+          provider: string;
+          externalHandle: string;
+          verified?: boolean;
+        }>;
+      }> = Array.isArray(res.data?.students) ? res.data.students : [];
+
+      if (format === "json") {
+        const blob = new Blob([JSON.stringify(rawStudents, null, 2)], {
+          type: "application/json;charset=utf-8;",
+        });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `cryptid-students-${dateStamp}.json`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+
+      const headers = [
+        "Student ID",
+        "Name",
+        "Email",
+        "House",
+        "Points",
+        "GitHub",
+        "HackTheBox",
+        "Codeforces",
+        "LeetCode",
+        "TryHackMe",
+        "GeeksforGeeks",
+      ];
+
+      const rows = rawStudents.map((s) => {
+        const byProvider = new Map(
+          (s.profileLinks ?? []).map((l) => [
+            l.provider.toUpperCase(),
+            l.externalHandle,
+          ]),
+        );
+        return [
+          s.id ?? "",
+          s.name ?? "",
+          s.email ?? "",
+          s.house ?? "",
+          s.points ?? 0,
+          byProvider.get("GITHUB") ?? "",
+          byProvider.get("HTB") ?? "",
+          byProvider.get("CODEFORCES") ?? "",
+          byProvider.get("LEETCODE") ?? "",
+          byProvider.get("THM") ?? "",
+          byProvider.get("GFG") ?? "",
+        ]
+          .map(escapeCsvCell)
+          .join(",");
+      });
+
+      const csvContent = [headers.join(","), ...rows].join("\r\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `cryptid-students-${dateStamp}.csv`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (err: unknown) {
+      const maybeAxios = err as { response?: { data?: { error?: string } } };
+      setExportErrorMsg(
+        maybeAxios?.response?.data?.error ??
+          "Failed to generate student export. Please try again.",
+      );
+    } finally {
+      setIsExporting(null);
+    }
+  };
+
+  const handleStart2faSetup = async () => {
+    setTotpSetupStatus("generating");
+    setTotpSetupMsg(null);
+    try {
+      const res = await api.post("/auth/2fa/setup");
+      setTotpSetupData(res.data as { secret: string; qrCodeUrl: string });
+      setTotpSetupStatus("idle");
+    } catch (err: unknown) {
+      const maybeAxios = err as { response?: { data?: { error?: string } } };
+      setTotpSetupStatus("error");
+      setTotpSetupMsg(
+        maybeAxios?.response?.data?.error ?? "Could not start 2FA setup.",
+      );
+    }
+  };
+
+  const handleVerify2faSetup = async () => {
+    const cleaned = totpVerifyCode.replace(/\s+/g, "");
+    if (!/^\d{6}$/.test(cleaned)) {
+      setTotpSetupStatus("error");
+      setTotpSetupMsg("Enter the 6-digit code from your authenticator app.");
+      return;
+    }
+    setTotpSetupStatus("verifying");
+    setTotpSetupMsg(null);
+    try {
+      await api.post("/auth/2fa/verify-setup", { code: cleaned });
+      setTotpSetupStatus("enabled");
+      setTotpSetupData(null);
+      setTotpVerifyCode("");
+      setTotpSetupMsg("Two-factor authentication is now enabled on your account.");
+      void queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+    } catch (err: unknown) {
+      const maybeAxios = err as { response?: { data?: { error?: string } } };
+      setTotpSetupStatus("error");
+      setTotpSetupMsg(
+        maybeAxios?.response?.data?.error ?? "Invalid 6-digit verification code.",
+      );
+    }
   };
 
   const handleTermReset = async () => {
@@ -613,10 +789,12 @@ export function AdminDashboard() {
           <Two26ActionPill
             variant="ink"
             size="md"
+            loading={isExporting === "csv"}
+            disabled={isExporting !== null}
             icon={<Download size={14} strokeWidth={2.3} />}
-            onClick={() => handleExport("csv")}
+            onClick={() => void handleExport("csv")}
           >
-            Export student CSV
+            {isExporting === "csv" ? "Generating CSV…" : "Export student CSV"}
           </Two26ActionPill>
         </div>
       </header>
@@ -801,7 +979,13 @@ export function AdminDashboard() {
                       const studentId = f.userId ?? f.user?.id;
                       const isRowPending =
                         fulfillMutation.isPending &&
-                        fulfillMutation.variables === f.id;
+                        fulfillMutation.variables?.redemptionId === f.id;
+                      const isFulfillingRow =
+                        isRowPending &&
+                        fulfillMutation.variables?.action === "fulfill";
+                      const isRejectingRow =
+                        isRowPending &&
+                        fulfillMutation.variables?.action === "reject";
 
                       return (
                         <tr
@@ -877,18 +1061,44 @@ export function AdminDashboard() {
                           </td>
 
                           <td className="px-4 py-3.5 text-right">
-                            <Button
-                              type="button"
-                              size="sm"
-                              loading={isRowPending}
-                              disabled={fulfillMutation.isPending}
-                              onClick={() => fulfillMutation.mutate(f.id)}
-                              className="bg-house-green text-white hover-fine:hover:opacity-92"
-                            >
-                              <span>
-                                {isRowPending ? "Fulfilling…" : "✓ Mark fulfilled"}
-                              </span>
-                            </Button>
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                loading={isFulfillingRow}
+                                disabled={fulfillMutation.isPending}
+                                onClick={() =>
+                                  fulfillMutation.mutate({
+                                    redemptionId: f.id,
+                                    action: "fulfill",
+                                  })
+                                }
+                                className="bg-house-green text-white hover-fine:hover:opacity-92"
+                              >
+                                <span>
+                                  {isFulfillingRow
+                                    ? "Fulfilling…"
+                                    : "✓ Mark fulfilled"}
+                                </span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                loading={isRejectingRow}
+                                disabled={fulfillMutation.isPending}
+                                onClick={() =>
+                                  fulfillMutation.mutate({
+                                    redemptionId: f.id,
+                                    action: "reject",
+                                  })
+                                }
+                              >
+                                <span>
+                                  {isRejectingRow ? "Refunding…" : "✕ Reject"}
+                                </span>
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1014,6 +1224,16 @@ export function AdminDashboard() {
                             <p className="m-0 max-w-md text-sm text-foreground [text-wrap:pretty]">
                               {a.description}
                             </p>
+                            {a.type.toUpperCase() === "CERTIFICATE" ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleInspectCertificate(a.id)}
+                                className="mt-1 inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] font-semibold text-[#FF5400] hover-fine:hover:underline"
+                              >
+                                <span>Inspect uploaded file</span>
+                                <ExternalLink size={11} />
+                              </button>
+                            ) : null}
                           </td>
 
                           <td className="px-4 py-3.5">
@@ -1501,20 +1721,166 @@ export function AdminDashboard() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => handleExport("json")}
+                  loading={isExporting === "json"}
+                  disabled={isExporting !== null}
+                  onClick={() => void handleExport("json")}
                 >
                   <Download size={15} />
-                  <span>Export JSON</span>
+                  <span>
+                    {isExporting === "json" ? "Exporting…" : "Export JSON"}
+                  </span>
                 </Button>
                 <Two26ActionPill
                   variant="ink"
                   size="md"
+                  loading={isExporting === "csv"}
+                  disabled={isExporting !== null}
                   icon={<Download size={14} strokeWidth={2.3} />}
-                  onClick={() => handleExport("csv")}
+                  onClick={() => void handleExport("csv")}
                 >
-                  Download CSV report
+                  {isExporting === "csv"
+                    ? "Generating CSV…"
+                    : "Download CSV report"}
                 </Two26ActionPill>
               </div>
+            </div>
+
+            {exportErrorMsg ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-house-red/30 bg-house-red/10 px-4 py-2.5 text-xs font-medium text-house-red"
+              >
+                {exportErrorMsg}
+              </div>
+            ) : null}
+
+            {/* Faculty & Admin Two-Factor Authentication (TOTP) Security */}
+            <div className="flex flex-col gap-4 rounded-2xl border border-border bg-secondary/25 p-6">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="m-0 text-base font-semibold text-foreground">
+                      Authenticator two-factor security (TOTP)
+                    </h3>
+                    {user?.isTotpEnabled || totpSetupStatus === "enabled" ? (
+                      <span className="inline-flex rounded-full border border-house-green/30 bg-house-green/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-house-green uppercase">
+                        ✓ Active
+                      </span>
+                    ) : (
+                      <span className="inline-flex rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground uppercase">
+                        Recommended for staff
+                      </span>
+                    )}
+                  </div>
+                  <p className="m-0 max-w-[62ch] text-sm text-muted-foreground [text-wrap:pretty]">
+                    Protect point approvals, perk fulfillments, and grievance moderation with a 6-digit authenticator code at sign-in.
+                  </p>
+                </div>
+
+                {!user?.isTotpEnabled &&
+                totpSetupStatus !== "enabled" &&
+                !totpSetupData ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    loading={totpSetupStatus === "generating"}
+                    disabled={totpSetupStatus === "generating"}
+                    onClick={() => void handleStart2faSetup()}
+                    className="w-fit shrink-0"
+                  >
+                    <span>
+                      {totpSetupStatus === "generating"
+                        ? "Generating QR…"
+                        : "Set up authenticator 2FA"}
+                    </span>
+                  </Button>
+                ) : null}
+              </div>
+
+              {totpSetupData ? (
+                <div className="grid grid-cols-1 items-center gap-5 border-t border-border pt-4 md:grid-cols-12">
+                  <div className="flex justify-center md:col-span-4">
+                    <div className="rounded-2xl border border-border bg-white p-3">
+                      <img
+                        src={totpSetupData.qrCodeUrl}
+                        alt="Scan this QR code in Google Authenticator, Authy, or 1Password"
+                        className="size-40 object-contain"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-3 md:col-span-8">
+                    <p className="m-0 text-xs leading-relaxed text-muted-foreground">
+                      Scan the QR code in any TOTP authenticator app (or enter the manual setup key below), then confirm the 6-digit code to activate 2FA.
+                    </p>
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 font-mono text-xs">
+                      <code className="truncate text-foreground select-all">
+                        {totpSetupData.secret}
+                      </code>
+                      <CopyButton
+                        value={totpSetupData.secret}
+                        size="sm"
+                        label="Copy key"
+                        copiedLabel="Copied"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <Input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={totpVerifyCode}
+                        onChange={(e) =>
+                          setTotpVerifyCode(e.target.value.replace(/\D/g, ""))
+                        }
+                        placeholder="6-digit code"
+                        aria-label="6-digit authenticator verification code"
+                        className="w-36 bg-card font-mono text-sm tracking-widest tabular-nums"
+                      />
+                      <Button
+                        type="button"
+                        loading={totpSetupStatus === "verifying"}
+                        disabled={
+                          totpSetupStatus === "verifying" ||
+                          totpVerifyCode.length !== 6
+                        }
+                        onClick={() => void handleVerify2faSetup()}
+                        className="bg-house-green text-white hover-fine:hover:opacity-92"
+                      >
+                        <span>
+                          {totpSetupStatus === "verifying"
+                            ? "Verifying…"
+                            : "Enable 2FA"}
+                        </span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setTotpSetupData(null);
+                          setTotpVerifyCode("");
+                          setTotpSetupMsg(null);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
+              {totpSetupMsg ? (
+                <div
+                  role={totpSetupStatus === "error" ? "alert" : "status"}
+                  className={cn(
+                    "rounded-xl border px-4 py-2.5 text-xs font-medium",
+                    totpSetupStatus === "error"
+                      ? "border-house-red/30 bg-house-red/10 text-house-red"
+                      : "border-house-green/30 bg-house-green/10 text-house-green",
+                  )}
+                >
+                  {totpSetupMsg}
+                </div>
+              ) : null}
             </div>
 
             {/* Semester Term Reset (ADMIN only) */}

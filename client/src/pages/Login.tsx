@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
+import { api } from "../lib/api";
 import { CryptidLogo } from "@/components/CryptidLogo";
 import {
   CryptidStrobeSpinner,
@@ -19,6 +20,7 @@ import {
 
 interface ApiErrorShape {
   response?: {
+    status?: number;
     data?: {
       error?: string;
     };
@@ -34,19 +36,36 @@ interface LocationStateShape {
 export function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, isLoading } = useAuth();
+  const { login, verifyTotp, isLoading } = useAuth();
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Faculty / Admin TOTP 2FA Challenge State
+  const [totpTempToken, setTotpTempToken] = useState<string | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+
+  // Unverified Email (HTTP 403) Inline Resend State
+  const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
+  const [resendEmail, setResendEmail] = useState("");
+  const [resendStatus, setResendStatus] = useState<
+    "idle" | "sending" | "sent" | "error"
+  >("idle");
+  const [resendFeedback, setResendFeedback] = useState("");
 
   const state = location.state as LocationStateShape | null;
   const from = state?.from?.pathname || "/profile";
+  const isBusy = isLoading || isSubmitting;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNeedsEmailVerification(false);
+    setResendStatus("idle");
+    setResendFeedback("");
 
     const trimmed = identifier.trim();
     if (!trimmed) {
@@ -59,12 +78,88 @@ export function Login() {
       return;
     }
 
+    setIsSubmitting(true);
     try {
-      await login(trimmed, password);
+      const result = await login(trimmed, password);
+      if (result.requireTotp && result.tempToken) {
+        setTotpTempToken(result.tempToken);
+        setTotpCode("");
+        return;
+      }
       navigate(from, { replace: true });
     } catch (err: unknown) {
       const apiErr = err as ApiErrorShape;
-      setError(apiErr?.response?.data?.error || "Invalid credentials.");
+      const errMessage = apiErr?.response?.data?.error || "Invalid credentials.";
+      setError(errMessage);
+
+      if (
+        apiErr?.response?.status === 403 ||
+        errMessage.toLowerCase().includes("verify your email")
+      ) {
+        setNeedsEmailVerification(true);
+        if (trimmed.includes("@")) {
+          setResendEmail(trimmed);
+        }
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleTotpSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!totpTempToken) return;
+    setError(null);
+
+    const cleanedCode = totpCode.replace(/\s+/g, "");
+    if (!/^\d{6}$/.test(cleanedCode)) {
+      setError("Enter the 6-digit code from your authenticator app.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await verifyTotp(totpTempToken, cleanedCode);
+      navigate(from, { replace: true });
+    } catch (err: unknown) {
+      const apiErr = err as ApiErrorShape;
+      const msg = apiErr?.response?.data?.error || "Invalid 2FA verification code.";
+      setError(msg);
+      if (msg.toLowerCase().includes("expired")) {
+        setTotpTempToken(null);
+        setTotpCode("");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const targetEmail = resendEmail.trim();
+    if (!targetEmail || !targetEmail.includes("@")) {
+      setResendStatus("error");
+      setResendFeedback("Enter your @sece.ac.in email address to resend.");
+      return;
+    }
+
+    setResendStatus("sending");
+    setResendFeedback("");
+    try {
+      const res = await api.post("/auth/resend-verification", {
+        email: targetEmail,
+      });
+      setResendStatus("sent");
+      setResendFeedback(
+        res.data?.message ||
+          "Verification link sent! Check your @sece.ac.in inbox.",
+      );
+    } catch (err: unknown) {
+      const apiErr = err as ApiErrorShape;
+      setResendStatus("error");
+      setResendFeedback(
+        apiErr?.response?.data?.error ||
+          "Could not resend verification link. Please try again.",
+      );
     }
   };
 
@@ -150,124 +245,277 @@ export function Login() {
               </div>
             </div>
 
-            {/* Right Sign-In Form */}
+            {/* Right Sign-In / 2FA Form */}
             <div className="flex flex-col justify-center p-6 sm:p-10 lg:p-12 md:col-span-7">
               <div className="mx-auto w-full max-w-sm space-y-7">
-                <div className="space-y-2">
-                  <div className="inline-flex size-10 items-center justify-center rounded-2xl border border-border bg-secondary text-[#FF5400]">
-                    <LockKeyholeIcon size={20} />
-                  </div>
-                  <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
-                    Sign in to <span className="italic text-[#FF5400]">Cryptid</span>.
-                  </h1>
-                  <p className="text-sm text-muted-foreground">
-                    Enter your roll number or college email to open your dossier.
-                  </p>
-                </div>
-
-                <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="identifier"
-                      className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
-                    >
-                      Roll number or college email
-                    </label>
-                    <input
-                      id="identifier"
-                      type="text"
-                      autoComplete="username"
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="24SY052 or student@sece.ac.in"
-                      className={`w-full rounded-2xl border bg-background px-4 py-3 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
-                        error
-                          ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
-                          : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
-                      }`}
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label
-                        htmlFor="password"
-                        className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
-                      >
-                        Password
-                      </label>
-                      <Link
-                        to="/forgot-password"
-                        className="text-xs font-semibold text-[#FF5400] transition-opacity duration-150 hover-fine:hover:opacity-80"
-                      >
-                        Forgot password?
-                      </Link>
+                {totpTempToken ? (
+                  <>
+                    <div className="space-y-2">
+                      <div className="inline-flex size-10 items-center justify-center rounded-2xl border border-border bg-secondary text-[#FF5400]">
+                        <SecurityLockIcon size={20} />
+                      </div>
+                      <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
+                        Two-factor{" "}
+                        <span className="italic text-[#FF5400]">verification</span>.
+                      </h1>
+                      <p className="text-sm text-muted-foreground">
+                        Enter the 6-digit authenticator code for your faculty or
+                        administrator account.
+                      </p>
                     </div>
 
-                    <div className="relative">
-                      <input
-                        id="password"
-                        type={showPassword ? "text" : "password"}
-                        autoComplete="current-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className={`w-full rounded-2xl border bg-background py-3 pr-11 pl-4 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
-                          error
-                            ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
-                            : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
-                        }`}
-                      />
+                    <form
+                      onSubmit={handleTotpSubmit}
+                      className="space-y-5"
+                      noValidate
+                    >
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="totp-code"
+                          className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
+                        >
+                          6-digit authenticator code
+                        </label>
+                        <input
+                          id="totp-code"
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          maxLength={6}
+                          autoFocus
+                          autoComplete="one-time-code"
+                          value={totpCode}
+                          onChange={(e) =>
+                            setTotpCode(e.target.value.replace(/\D/g, ""))
+                          }
+                          placeholder="000000"
+                          className={`w-full rounded-2xl border bg-background px-4 py-3 text-center font-mono text-xl font-bold tracking-[0.32em] text-foreground tabular-nums outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:tracking-normal placeholder:text-muted-foreground/50 focus:ring-2 motion-reduce:transition-none ${
+                            error
+                              ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
+                              : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
+                          }`}
+                        />
+                      </div>
+
+                      {error ? (
+                        <div
+                          role="alert"
+                          style={{
+                            borderColor:
+                              "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                            backgroundColor:
+                              "color-mix(in srgb, var(--house-red) 10%, var(--card))",
+                            color: "var(--house-red)",
+                          }}
+                          className="flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-xs font-semibold"
+                        >
+                          <Alert02Icon size={16} className="mt-0.5 shrink-0" />
+                          <span>{error}</span>
+                        </div>
+                      ) : null}
+
                       <button
-                        type="button"
-                        aria-label={
-                          showPassword ? "Hide password" : "Show password"
-                        }
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute top-1/2 right-3 -translate-y-1/2 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
+                        type="submit"
+                        disabled={isBusy || totpCode.length !== 6}
+                        aria-busy={isBusy || undefined}
+                        className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
                       >
-                        {showPassword ? (
-                          <EyeOffIcon size={18} />
+                        {isBusy ? (
+                          <>
+                            <CryptidStrobeSpinner size={15} aria-hidden />
+                            <span>Verifying 2FA…</span>
+                          </>
                         ) : (
-                          <EyeIcon size={18} />
+                          <span>Verify &amp; open command</span>
                         )}
                       </button>
-                    </div>
-                  </div>
 
-                  {error ? (
-                    <div
-                      role="alert"
-                      style={{
-                        borderColor:
-                          "color-mix(in srgb, var(--house-red) 35%, transparent)",
-                        backgroundColor:
-                          "color-mix(in srgb, var(--house-red) 10%, var(--card))",
-                        color: "var(--house-red)",
-                      }}
-                      className="flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-xs font-semibold"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTotpTempToken(null);
+                          setTotpCode("");
+                          setError(null);
+                        }}
+                        className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors duration-150 hover-fine:hover:text-foreground"
+                      >
+                        <ArrowLeft size={13} />
+                        <span>Back to credentials</span>
+                      </button>
+                    </form>
+                  </>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      <div className="inline-flex size-10 items-center justify-center rounded-2xl border border-border bg-secondary text-[#FF5400]">
+                        <LockKeyholeIcon size={20} />
+                      </div>
+                      <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
+                        Sign in to{" "}
+                        <span className="italic text-[#FF5400]">Cryptid</span>.
+                      </h1>
+                      <p className="text-sm text-muted-foreground">
+                        Enter your roll number or college email to open your
+                        dossier.
+                      </p>
+                    </div>
+
+                    <form
+                      onSubmit={handleSubmit}
+                      className="space-y-5"
+                      noValidate
                     >
-                      <Alert02Icon size={16} className="mt-0.5 shrink-0" />
-                      <span>{error}</span>
-                    </div>
-                  ) : null}
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="identifier"
+                          className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
+                        >
+                          Roll number or college email
+                        </label>
+                        <input
+                          id="identifier"
+                          type="text"
+                          autoComplete="username"
+                          value={identifier}
+                          onChange={(e) => setIdentifier(e.target.value)}
+                          placeholder="24SY052 or student@sece.ac.in"
+                          className={`w-full rounded-2xl border bg-background px-4 py-3 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
+                            error
+                              ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
+                              : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
+                          }`}
+                        />
+                      </div>
 
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    aria-busy={isLoading || undefined}
-                    className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
-                  >
-                    {isLoading ? (
-                      <>
-                        <CryptidStrobeSpinner size={15} aria-hidden />
-                        <span>Authenticating…</span>
-                      </>
-                    ) : (
-                      <span>Sign in</span>
-                    )}
-                  </button>
-                </form>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label
+                            htmlFor="password"
+                            className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
+                          >
+                            Password
+                          </label>
+                          <Link
+                            to="/forgot-password"
+                            className="text-xs font-semibold text-[#FF5400] transition-opacity duration-150 hover-fine:hover:opacity-80"
+                          >
+                            Forgot password?
+                          </Link>
+                        </div>
+
+                        <div className="relative">
+                          <input
+                            id="password"
+                            type={showPassword ? "text" : "password"}
+                            autoComplete="current-password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="••••••••"
+                            className={`w-full rounded-2xl border bg-background py-3 pr-11 pl-4 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
+                              error
+                                ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
+                                : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            aria-label={
+                              showPassword ? "Hide password" : "Show password"
+                            }
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            className="absolute top-1/2 right-3 -translate-y-1/2 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
+                          >
+                            {showPassword ? (
+                              <EyeOffIcon size={18} />
+                            ) : (
+                              <EyeIcon size={18} />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {error ? (
+                        <div
+                          role="alert"
+                          style={{
+                            borderColor:
+                              "color-mix(in srgb, var(--house-red) 35%, transparent)",
+                            backgroundColor:
+                              "color-mix(in srgb, var(--house-red) 10%, var(--card))",
+                            color: "var(--house-red)",
+                          }}
+                          className="flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-xs font-semibold"
+                        >
+                          <Alert02Icon size={16} className="mt-0.5 shrink-0" />
+                          <span>{error}</span>
+                        </div>
+                      ) : null}
+
+                      {/* Inline Resend Verification Panel when HTTP 403 Unverified */}
+                      {needsEmailVerification ? (
+                        <div className="space-y-2.5 rounded-2xl border border-border bg-secondary/50 p-3.5">
+                          <p className="text-xs font-medium text-foreground">
+                            Didn&apos;t receive your confirmation email?
+                          </p>
+                          {!identifier.trim().includes("@") ? (
+                            <input
+                              type="email"
+                              value={resendEmail}
+                              onChange={(e) => setResendEmail(e.target.value)}
+                              placeholder="Enter your @sece.ac.in email"
+                              aria-label="College email for verification resend"
+                              className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-xs text-foreground outline-none focus:border-[#FF5400]"
+                            />
+                          ) : null}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              disabled={resendStatus === "sending"}
+                              onClick={() => void handleResendVerification()}
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#FF5400] px-3.5 py-1.5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:opacity-60"
+                            >
+                              {resendStatus === "sending" ? (
+                                <>
+                                  <CryptidStrobeSpinner size={12} aria-hidden />
+                                  <span>Sending link…</span>
+                                </>
+                              ) : (
+                                <span>Resend verification email</span>
+                              )}
+                            </button>
+                          </div>
+                          {resendFeedback ? (
+                            <p
+                              className={`text-xs font-medium ${
+                                resendStatus === "sent"
+                                  ? "text-[var(--house-green)]"
+                                  : "text-[var(--house-red)]"
+                              }`}
+                            >
+                              {resendFeedback}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
+
+                      <button
+                        type="submit"
+                        disabled={isBusy}
+                        aria-busy={isBusy || undefined}
+                        className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
+                      >
+                        {isBusy ? (
+                          <>
+                            <CryptidStrobeSpinner size={15} aria-hidden />
+                            <span>Authenticating…</span>
+                          </>
+                        ) : (
+                          <span>Sign in</span>
+                        )}
+                      </button>
+                    </form>
+                  </>
+                )}
 
                 <p className="border-t border-border pt-5 text-center text-sm text-muted-foreground">
                   New to the department?{" "}

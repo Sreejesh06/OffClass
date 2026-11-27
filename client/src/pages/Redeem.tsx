@@ -14,6 +14,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { cn } from '../lib/utils';
 import { getHousePalette } from '@/lib/houses';
 import {
+  CopyButton,
   CryptidCipherLoader,
   GraphPaperBackground,
   HoldToConfirmButton,
@@ -38,6 +39,7 @@ interface Perk {
   description: string;
   cost: number;
   quantityRemaining: number | null;
+  claimLimit?: number | null;
   isActive: boolean;
 }
 
@@ -52,6 +54,8 @@ export function Redeem() {
     'idle' | 'confirm' | 'processing' | 'success' | 'error'
   >('idle');
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+  const [claimedTicketCode, setClaimedTicketCode] = useState<string | null>(null);
+  const [redeemErrorMsg, setRedeemErrorMsg] = useState<string | null>(null);
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/perks/${id}`),
@@ -105,15 +109,28 @@ export function Redeem() {
       id: string;
       idempotencyKey: string;
     }) => {
-      await api.post(`/perks/${id}/redeem`, { idempotencyKey: key });
+      const res = await api.post(`/perks/${id}/redeem`, { idempotencyKey: key });
+      return res.data as {
+        ticketCode?: string;
+        redemption?: { ticketCode?: string };
+      };
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      const code = data?.ticketCode || data?.redemption?.ticketCode || null;
+      setClaimedTicketCode(code);
+      setRedeemErrorMsg(null);
       void queryClient.invalidateQueries({ queryKey: ['perks'] });
       void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
       void queryClient.invalidateQueries({ queryKey: ['ledger'] });
       setStatus('success');
     },
-    onError: () => {
+    onError: (err: unknown) => {
+      const maybeAxios = err as { response?: { data?: { error?: string } } };
+      setRedeemErrorMsg(
+        maybeAxios?.response?.data?.error ||
+          'We could not complete this redemption. Zero points were deducted from your balance.',
+      );
       setStatus('error');
     },
   });
@@ -123,6 +140,8 @@ export function Redeem() {
       perk.quantityRemaining === null || perk.quantityRemaining > 0;
     if (!isAvailable || userPoints < perk.cost) return;
     setSelectedPerk(perk);
+    setClaimedTicketCode(null);
+    setRedeemErrorMsg(null);
     setStatus('confirm');
     setIdempotencyKey(crypto.randomUUID());
   };
@@ -136,6 +155,8 @@ export function Redeem() {
   const handleReset = () => {
     setStatus('idle');
     setSelectedPerk(null);
+    setClaimedTicketCode(null);
+    setRedeemErrorMsg(null);
   };
 
   const isOpen = status !== 'idle';
@@ -333,6 +354,11 @@ export function Redeem() {
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                     {perk.description}
                   </p>
+                  {typeof perk.claimLimit === 'number' ? (
+                    <span className="mt-2.5 inline-flex items-center rounded-md border border-border bg-secondary/50 px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
+                      Limit {perk.claimLimit} per student
+                    </span>
+                  ) : null}
                 </div>
 
                 {/* Bottom: Endowed Progress Meter + CTA */}
@@ -601,6 +627,24 @@ export function Redeem() {
                   has been recorded on the ledger and routed to the faculty fulfillment queue.
                 </DialogDescription>
               </div>
+              {claimedTicketCode ? (
+                <div className="w-full rounded-xl border border-border bg-secondary/50 p-3.5 space-y-2">
+                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                    Claim Ticket Code (Present to Faculty)
+                  </span>
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
+                    <code className="truncate font-mono text-xs font-bold text-foreground tabular-nums select-all">
+                      {claimedTicketCode}
+                    </code>
+                    <CopyButton
+                      value={claimedTicketCode}
+                      size="sm"
+                      label="Copy"
+                      copiedLabel="Copied"
+                    />
+                  </div>
+                </div>
+              ) : null}
               <Button onClick={handleReset} className="w-full mt-2">
                 Done
               </Button>
@@ -617,7 +661,8 @@ export function Redeem() {
                   Transaction <span className="italic text-house-red">aborted</span>.
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
-                  We could not complete this redemption. Zero points were deducted from your balance.
+                  {redeemErrorMsg ||
+                    'We could not complete this redemption. Zero points were deducted from your balance.'}
                 </DialogDescription>
               </div>
               <div className="flex gap-2.5 w-full mt-2">
