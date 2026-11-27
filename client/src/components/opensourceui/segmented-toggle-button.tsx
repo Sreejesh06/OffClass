@@ -1,11 +1,13 @@
 import {
   forwardRef,
+  useId,
   useRef,
   useState,
   type ComponentPropsWithoutRef,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@/lib/cn";
 
@@ -37,8 +39,7 @@ function normalizeOption(opt: SegmentedOption): SegmentedOptionItem {
   return typeof opt === "string" ? { value: opt, label: opt } : opt;
 }
 
-const SEGMENT_MOTION =
-  "transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none";
+const SEGMENT_EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 const LABEL_MOTION =
   "transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none";
@@ -62,6 +63,9 @@ export const SegmentedToggleButton = forwardRef<
     },
     ref,
   ) => {
+    const prefersReducedMotion = Boolean(useReducedMotion());
+    const rawId = useId();
+    const indicatorLayoutId = `segmented-pill-${rawId}`;
     const items = options.map(normalizeOption);
     const count = Math.max(items.length, 1);
     const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -85,7 +89,6 @@ export const SegmentedToggleButton = forwardRef<
     })();
 
     const safeActive = Math.min(Math.max(resolvedIndex, 0), count - 1);
-    const activeItem = items[safeActive];
 
     const select = (index: number) => {
       const target = items[index];
@@ -139,7 +142,7 @@ export const SegmentedToggleButton = forwardRef<
     return (
       <div
         className={cn(
-          "max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          "max-w-full shrink-0",
           fullWidth && "w-full",
         )}
       >
@@ -147,35 +150,22 @@ export const SegmentedToggleButton = forwardRef<
           ref={ref}
           role="tablist"
           data-slot="segmented-toggle-button"
-          style={{
-            gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`,
-          }}
           className={cn(
-            "relative inline-grid rounded-full border border-border bg-secondary p-1 font-sans select-none",
-            fullWidth ? "w-full" : "w-fit min-w-max",
-            size === "sm" ? "text-xs" : "text-sm",
+            "relative flex-wrap sm:flex-nowrap items-center gap-1 rounded-2xl sm:rounded-full border border-border bg-secondary p-1 font-sans select-none",
+            fullWidth ? "flex w-full" : "inline-flex max-w-full",
+            size === "sm" ? "text-xs" : "text-xs sm:text-sm",
             className,
           )}
           {...props}
         >
-          <span
-            aria-hidden
-            style={{
-              width: `calc((100% - 0.5rem) / ${count})`,
-              transform: `translateX(${safeActive * 100}%)`,
-              borderColor: activeItem?.accentColor
-                ? `color-mix(in srgb, ${activeItem.accentColor} 35%, transparent)`
-                : undefined,
-            }}
-            className={cn(
-              "pointer-events-none absolute top-1 bottom-1 left-1 rounded-full border border-border/80 bg-card",
-              "shadow-[0_1px_3px_rgba(13,13,13,0.10),0_1px_1px_rgba(13,13,13,0.06)]",
-              SEGMENT_MOTION,
-            )}
-          />
-
           {items.map((item, index) => {
             const isActive = safeActive === index;
+            const pillBorderStyle = item.accentColor
+              ? {
+                  borderColor: `color-mix(in srgb, ${item.accentColor} 35%, transparent)`,
+                }
+              : undefined;
+
             return (
               <button
                 key={item.value}
@@ -190,9 +180,10 @@ export const SegmentedToggleButton = forwardRef<
                 onClick={() => select(index)}
                 onKeyDown={(e) => handleKeyDown(e, index)}
                 className={cn(
-                  "relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap outline-none",
+                  "relative z-10 inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap outline-none",
+                  fullWidth && "flex-1",
                   "focus-visible:ring-2 focus-visible:ring-[#FF5400]/45",
-                  size === "sm" ? "px-3 py-1.5" : "px-4 py-2",
+                  size === "sm" ? "px-3 py-1.5" : "px-3.5 py-1.5 sm:px-4 sm:py-2",
                   item.disabled
                     ? "cursor-not-allowed opacity-45"
                     : "cursor-pointer",
@@ -202,6 +193,28 @@ export const SegmentedToggleButton = forwardRef<
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
+                {isActive ? (
+                  prefersReducedMotion ? (
+                    <span
+                      aria-hidden
+                      style={pillBorderStyle}
+                      className="pointer-events-none absolute inset-0 -z-10 rounded-full border border-border/80 bg-card shadow-[0_1px_3px_rgba(13,13,13,0.10),0_1px_1px_rgba(13,13,13,0.06)]"
+                    />
+                  ) : (
+                    <motion.span
+                      aria-hidden
+                      layoutId={indicatorLayoutId}
+                      transition={{
+                        type: "tween",
+                        duration: 0.2,
+                        ease: SEGMENT_EASE,
+                      }}
+                      style={pillBorderStyle}
+                      className="pointer-events-none absolute inset-0 -z-10 rounded-full border border-border/80 bg-card shadow-[0_1px_3px_rgba(13,13,13,0.10),0_1px_1px_rgba(13,13,13,0.06)]"
+                    />
+                  )
+                ) : null}
+
                 {item.accentColor ? (
                   <span
                     aria-hidden

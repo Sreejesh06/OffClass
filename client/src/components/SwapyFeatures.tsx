@@ -311,13 +311,17 @@ export function PerksCatalogueCard() {
       </div>
 
       <div className="my-1 space-y-1.5">
-        <div className="flex items-center justify-between rounded-xl bg-white/95 px-3 py-2 font-mono text-xs text-[#0A0A0A]">
-          <span className="font-semibold">Academic On-Duty (OD) Pass</span>
-          <span className="font-bold">Faculty Sign-Off</span>
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/95 px-3 py-2 font-mono text-[11px] text-[#0A0A0A]">
+          <span className="min-w-0 font-semibold leading-snug">Academic On-Duty (OD) Pass</span>
+          <span className="shrink-0 rounded-md bg-[#0A0A0A]/[0.08] px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+            Faculty Sign-Off
+          </span>
         </div>
-        <div className="flex items-center justify-between rounded-xl bg-white/95 px-3 py-2 font-mono text-xs text-[#0A0A0A]">
-          <span className="font-semibold">Priority CTF &amp; Lab Seats</span>
-          <span className="font-bold">Recorded</span>
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/95 px-3 py-2 font-mono text-[11px] text-[#0A0A0A]">
+          <span className="min-w-0 font-semibold leading-snug">Priority CTF &amp; Lab Seats</span>
+          <span className="shrink-0 rounded-md bg-[#0A0A0A]/[0.08] px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+            Recorded
+          </span>
         </div>
       </div>
 

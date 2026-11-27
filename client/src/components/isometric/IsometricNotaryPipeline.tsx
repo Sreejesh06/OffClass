@@ -120,16 +120,16 @@ export function IsometricNotaryPipeline({
 
   const floorGrid = isoGridPaths(-230, 230, -230, 230, 38, 0, ox, oy);
 
-  // Campus Privacy Boundary line between Stage 2 (diode) and Stage 3 (Polygon Amoy)
+  // Campus Privacy Boundary line cleanly centered in the Stage 02 -> Stage 03 gap (x - y = 120 => sx = 543.9)
   const boundaryLine = isoPath(
     [
-      [42, -145, 0],
-      [155, -32, 0],
+      [-24, -144, 0],
+      [108, -12, 0],
     ],
     ox,
     oy,
   );
-  const boundaryLabelAnchor = isoPoint(44, -145, 8, ox, oy);
+  const boundaryLabelAnchor = isoPoint(-24, -144, 34, ox, oy);
 
   // --- STAGE 1: CAMPUS VAULT (-135, 95) -> screen left (~241, 168) ---
   const vPlinth = isoBoxFaces(-182, 52, 0, 88, 88, 14, ox, oy);
@@ -224,7 +224,7 @@ export function IsometricNotaryPipeline({
     ox,
     oy,
   );
-  const digestTagPos = isoPoint(76, -42, 26, ox, oy);
+  const digestTagPos = isoPoint(84, -46, 36, ox, oy);
 
   // --- STAGE 3: POLYGON AMOY NOTARY CONTRACT (94..184, -140..-50) -> screen right (~640, 168) ---
   // Ghosted parent block behind main notary block to express immutable chain
@@ -338,30 +338,6 @@ export function IsometricNotaryPipeline({
               strokeDasharray="5 5"
               opacity="0.65"
             />
-            <g transform={`translate(${boundaryLabelAnchor.x}, ${boundaryLabelAnchor.y})`}>
-              <rect
-                x="-68"
-                y="-18"
-                width="136"
-                height="18"
-                rx="9"
-                fill="var(--iso-label-bg)"
-                stroke="var(--iso-vermilion)"
-                strokeWidth="1"
-              />
-              <text
-                x="0"
-                y="-6"
-                textAnchor="middle"
-                fontSize="8.5"
-                fontFamily="var(--font-mono, monospace)"
-                fontWeight="700"
-                letterSpacing="0.08em"
-                fill="var(--iso-vermilion)"
-              >
-                CAMPUS PII BOUNDARY
-              </text>
-            </g>
           </g>
 
           {/* Ground Conduits */}
@@ -418,31 +394,6 @@ export function IsometricNotaryPipeline({
                 className="iso-pulse-line"
               />
             )}
-
-            {/* Floating bytes32 callout on outbound conduit */}
-            <g transform={`translate(${digestTagPos.x}, ${digestTagPos.y})`}>
-              <rect
-                x="-44"
-                y="-10"
-                width="88"
-                height="17"
-                rx="5"
-                fill="var(--iso-label-bg)"
-                stroke={conduit2Highlighted ? statusAccent : 'var(--iso-stroke-soft)'}
-                strokeWidth="1"
-              />
-              <text
-                x="0"
-                y="1.5"
-                textAnchor="middle"
-                fontSize="8.5"
-                fontFamily="var(--font-mono, monospace)"
-                fontWeight="600"
-                fill="var(--iso-label-ink)"
-              >
-                bytes32 ONLY
-              </text>
-            </g>
           </g>
 
           {/* ============================================================== */}
@@ -808,6 +759,79 @@ export function IsometricNotaryPipeline({
                 fill="var(--iso-label-ink)"
               >
                 01 CAMPUS VAULT
+              </text>
+            </g>
+          </g>
+
+          {/* Top Callout Layer (Rendered after all 3 stages so cubes never occlude badges) */}
+          <g aria-hidden="true">
+            {/* Campus Privacy Boundary Callout */}
+            <g transform={`translate(${boundaryLabelAnchor.x}, ${boundaryLabelAnchor.y})`}>
+              <line
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="34"
+                stroke="var(--iso-vermilion)"
+                strokeWidth="1.2"
+                strokeDasharray="3 3"
+                opacity="0.7"
+              />
+              <rect
+                x="-68"
+                y="-18"
+                width="136"
+                height="18"
+                rx="9"
+                fill="var(--iso-label-bg)"
+                stroke="var(--iso-vermilion)"
+                strokeWidth="1.1"
+              />
+              <text
+                x="0"
+                y="-6"
+                textAnchor="middle"
+                fontSize="8.5"
+                fontFamily="var(--font-mono, monospace)"
+                fontWeight="700"
+                letterSpacing="0.08em"
+                fill="var(--iso-vermilion)"
+              >
+                CAMPUS PII BOUNDARY
+              </text>
+            </g>
+
+            {/* Outbound bytes32 Digest Callout in Stage 02 -> 03 Gap */}
+            <g transform={`translate(${digestTagPos.x}, ${digestTagPos.y})`}>
+              <line
+                x1="0"
+                y1="7"
+                x2="0"
+                y2="24"
+                stroke={conduit2Highlighted ? statusAccent : 'var(--iso-stroke-soft)'}
+                strokeWidth="1.1"
+                strokeDasharray="2 2"
+              />
+              <rect
+                x="-44"
+                y="-10"
+                width="88"
+                height="17"
+                rx="5"
+                fill="var(--iso-label-bg)"
+                stroke={conduit2Highlighted ? statusAccent : 'var(--iso-stroke-soft)'}
+                strokeWidth="1.1"
+              />
+              <text
+                x="0"
+                y="1.5"
+                textAnchor="middle"
+                fontSize="8.5"
+                fontFamily="var(--font-mono, monospace)"
+                fontWeight="600"
+                fill="var(--iso-label-ink)"
+              >
+                bytes32 ONLY
               </text>
             </g>
           </g>

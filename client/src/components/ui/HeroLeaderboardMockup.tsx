@@ -247,24 +247,26 @@ export function HeroLeaderboardMockup() {
   return (
     <div className="w-full overflow-hidden rounded-[28px] border border-border bg-card text-card-foreground shadow-[0_24px_60px_-18px_rgba(13,13,13,0.16)] dark:shadow-[0_28px_64px_-18px_rgba(0,0,0,0.65)] text-left font-sans">
       {/* Studio Chrome Header + 3-Mode Segmented Switcher */}
-      <div className="flex flex-col gap-3 border-b border-border bg-secondary/55 px-4 py-3.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center justify-between gap-3 lg:justify-start">
-          <div className="flex items-center gap-2">
-            <span className="size-2.5 rounded-full bg-[#FF5400]" aria-hidden="true" />
-            <span className="size-2.5 rounded-full bg-foreground/15" aria-hidden="true" />
-            <span className="size-2.5 rounded-full bg-foreground/15" aria-hidden="true" />
-            <span className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 font-mono text-[11px] font-medium text-muted-foreground">
-              <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-              <span>cryptid.sece.ac.in{activeUrlPath}</span>
+      <div className="flex flex-col gap-3 border-b border-border bg-secondary/55 px-4 py-3.5 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2 xl:justify-start">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-[#FF5400]" aria-hidden="true" />
+              <span className="size-2.5 rounded-full bg-foreground/15" aria-hidden="true" />
+              <span className="size-2.5 rounded-full bg-foreground/15" aria-hidden="true" />
+            </div>
+            <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 font-mono text-[11px] font-medium text-muted-foreground">
+              <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span className="truncate">cryptid.sece.ac.in{activeUrlPath}</span>
             </span>
           </div>
 
-          <span className="inline-flex lg:hidden items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap xl:hidden">
             Live API
           </span>
         </div>
 
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <SegmentedToggleButton
             size="sm"
             options={PREVIEW_MODE_OPTIONS}

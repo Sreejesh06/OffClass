@@ -296,8 +296,8 @@ export function Complaints() {
   return (
     <div className="mx-auto max-w-5xl px-4 sm:px-6 py-6 md:py-10 font-sans space-y-8">
       {/* Header & Segmented Toggle */}
-      <header className="flex flex-col items-start justify-between gap-6 border-b border-border pb-8 lg:flex-row lg:items-end">
-        <div className="space-y-3">
+      <header className="flex flex-col items-start justify-between gap-6 border-b border-border pb-8 xl:flex-row xl:items-end">
+        <div className="min-w-0 space-y-3">
           <Two26StickerPill
             tone="blush"
             tilt="left"
@@ -320,6 +320,7 @@ export function Complaints() {
           value={activeTab}
           onValueChange={(val) => setActiveTab(val as "submit" | "lookup")}
           aria-label="Switch between filing a report and checking a tracking key"
+          className="shrink-0"
         />
       </header>
 
@@ -699,11 +700,13 @@ export function Complaints() {
               ) : null}
 
               <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
-                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <LockKeyholeIcon size={15} className="shrink-0 text-[#FF5400]" />
-                  Protected by client-side WebCrypto Proof-of-Work (zero tracking
-                  CAPTCHAs).
-                </p>
+                  <span>
+                    Protected by client-side WebCrypto Proof-of-Work (zero tracking
+                    CAPTCHAs).
+                  </span>
+                </div>
 
                 <button
                   type="submit"

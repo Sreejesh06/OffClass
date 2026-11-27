@@ -368,32 +368,32 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
                         setIsMobileMenuOpen(false);
                         logout();
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-[transform,scale,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
+                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-[transform,scale,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
                     >
                       <LogOut className="size-3.5" />
                       Sign out
                     </button>
                   </>
                 ) : (
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="font-mono text-xs text-muted-foreground">
+                  <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="font-mono text-[11px] text-muted-foreground">
                       SECE Cybersecurity
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                       <Link
                         to="/signup"
                         onClick={() => setIsMobileMenuOpen(false)}
-                        className="rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-[transform,scale,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
+                        className="inline-flex items-center justify-center whitespace-nowrap rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-[transform,scale,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
                       >
                         Create account
                       </Link>
                       <Link
                         to="/login"
                         onClick={() => setIsMobileMenuOpen(false)}
-                        className="inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-4 pr-1.5 py-1.5 text-xs font-semibold transition-[transform,scale,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
+                        className="inline-flex items-center justify-between sm:justify-center gap-2 whitespace-nowrap rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-4 pr-1.5 py-1.5 text-xs font-semibold transition-[transform,scale,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
                       >
-                        <span>Sign in</span>
-                        <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#FF5400] text-white">
+                        <span className="whitespace-nowrap">Sign in</span>
+                        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[#FF5400] text-white">
                           <ArrowUpRight className="size-3.5" aria-hidden="true" />
                         </span>
                       </Link>

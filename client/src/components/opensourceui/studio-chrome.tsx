@@ -75,15 +75,15 @@ export const Two26ActionPill = forwardRef<
 
     const variantStyles = {
       ink: {
-        pill: "bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E]",
+        pill: "border border-transparent bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] shadow-[0_6px_18px_-6px_rgba(10,10,10,0.28)] dark:shadow-[0_8px_22px_-6px_rgba(0,0,0,0.6)]",
         circle: "bg-[#FF5400] text-white",
       },
       vermilion: {
-        pill: "bg-[#FF5400] text-white",
+        pill: "border border-transparent bg-[#FF5400] text-white",
         circle: "bg-[#0A0A0A] text-white",
       },
       surface: {
-        pill: "border border-border bg-card text-foreground hover:border-[#FF5400]/50",
+        pill: "border border-foreground/15 bg-card text-foreground dark:border-[#F4EFEA]/28 dark:bg-[#221F1D] dark:text-[#F4EFEA] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[#FF5400]/60 shadow-[0_4px_14px_-6px_rgba(13,13,13,0.10)] dark:shadow-[0_6px_18px_-6px_rgba(0,0,0,0.5)]",
         circle: "bg-[#FF5400] text-white",
       },
     }[variant];

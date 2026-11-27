@@ -174,9 +174,11 @@ export const ModernLanding: React.FC = () => {
                 The department platform for Sri Eshwar cybersecurity students. Sync live GitHub, HackTheBox, and Codeforces work, compete across Red, Blue, Green, and Purple houses, trade earned points for On-Duty passes, and verify credentials on Polygon Amoy.
               </motion.p>
 
-              {/* Signature Two26 Action Pills */}
+              {/* Signature Two26 Action Pills (Always 100% opaque for instant Light & Dark contrast) */}
               <motion.div
-                {...staggerProps(3)}
+                initial={prefersReducedMotion ? false : { opacity: 1, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.26, ease: EASE_OUT_CURVE }}
                 className="mt-9 flex flex-wrap items-center justify-center gap-3.5"
               >
                 <Two26ActionPill to="/login" variant="ink" size="lg">

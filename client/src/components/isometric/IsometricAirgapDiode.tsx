@@ -162,7 +162,7 @@ export function IsometricAirgapDiode({
     ox,
     oy,
   );
-  const cleanBeamBadge = isoPoint(76, -42, 26, ox, oy);
+  const cleanBeamBadge = isoPoint(86, -48, 36, ox, oy);
 
   // --- STAGE 3: FACULTY REVIEW QUEUE (96..184, -138..-50) ---
   const qPlinth = isoBoxFaces(96, -138, 0, 88, 88, 13, ox, oy);
@@ -292,31 +292,6 @@ export function IsometricAirgapDiode({
                 className="iso-pulse-line"
               />
             )}
-
-            {/* Sanitized 4-Field Callout */}
-            <g transform={`translate(${cleanBeamBadge.x}, ${cleanBeamBadge.y})`}>
-              <rect
-                x="-58"
-                y="-10"
-                width="116"
-                height="18"
-                rx="5"
-                fill="var(--iso-label-bg)"
-                stroke="var(--iso-emerald)"
-                strokeWidth="1.1"
-              />
-              <text
-                x="0"
-                y="2"
-                textAnchor="middle"
-                fontSize="8.3"
-                fontFamily="var(--font-mono, monospace)"
-                fontWeight="700"
-                fill="var(--iso-emerald)"
-              >
-                ✓ 4 SAFE FIELDS ONLY
-              </text>
-            </g>
           </g>
 
           {/* ============================================================== */}
@@ -646,6 +621,42 @@ export function IsometricAirgapDiode({
                 fill="var(--iso-label-ink)"
               >
                 {state === 'hashing' ? '01 HASHING PoW…' : '01 LOCAL PoW'}
+              </text>
+            </g>
+          </g>
+
+          {/* Top Callout Layer (Rendered after all 3 stages so Stage 02 never clips badge text) */}
+          <g aria-hidden="true">
+            <g transform={`translate(${cleanBeamBadge.x}, ${cleanBeamBadge.y})`}>
+              <line
+                x1="0"
+                y1="8"
+                x2="0"
+                y2="25"
+                stroke="var(--iso-emerald)"
+                strokeWidth="1.15"
+                strokeDasharray="2 2"
+              />
+              <rect
+                x="-58"
+                y="-10"
+                width="116"
+                height="18"
+                rx="5"
+                fill="var(--iso-label-bg)"
+                stroke="var(--iso-emerald)"
+                strokeWidth="1.15"
+              />
+              <text
+                x="0"
+                y="2"
+                textAnchor="middle"
+                fontSize="8.3"
+                fontFamily="var(--font-mono, monospace)"
+                fontWeight="700"
+                fill="var(--iso-emerald)"
+              >
+                ✓ 4 SAFE FIELDS ONLY
               </text>
             </g>
           </g>

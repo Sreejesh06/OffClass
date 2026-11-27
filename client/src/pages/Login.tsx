@@ -147,10 +147,10 @@ export function Login() {
                     Purple · Strategy
                   </span>
                 </div>
-                <p className="flex items-center gap-1.5 text-xs text-muted-foreground pt-1">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground pt-1">
                   <CheckIcon size={14} className="shrink-0 text-[#FF5400]" />
-                  Closed to SECE Cybersecurity students &amp; faculty
-                </p>
+                  <span>Closed to SECE Cybersecurity students &amp; faculty</span>
+                </div>
               </div>
             </div>
 
