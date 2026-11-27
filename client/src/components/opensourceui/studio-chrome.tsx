@@ -425,8 +425,9 @@ export const Two26RibbonMarquee = forwardRef<
             ref.current = el;
           }
         }}
+        role="region"
         data-slot="two26-ribbon-marquee"
-        aria-label={items.join(", ")}
+        aria-label={`Department highlights: ${items.join(", ")}`}
         className={cn(
           "relative w-full overflow-hidden py-2 select-none",
           className,

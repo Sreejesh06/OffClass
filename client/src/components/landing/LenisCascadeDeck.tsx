@@ -27,6 +27,7 @@ interface CascadeCardSpec {
   /** Static diagonal stage anchor on lg+ (`top` & `left` are NEVER animated) */
   readonly stageTop: string;
   readonly stageLeft: string;
+  readonly stageZClass: string;
   /** Scroll runway window (`0..1`) over which this card scrubs into place */
   readonly enterStart: number;
   readonly enterEnd: number;
@@ -35,76 +36,81 @@ interface CascadeCardSpec {
 const CASCADE_CARDS: readonly CascadeCardSpec[] = [
   {
     index: '01',
-    tag: 'INGESTION ENGINE',
-    title: '6-Platform Sync Workers',
+    tag: 'INGESTION',
+    title: '6-Platform Sync',
     summary:
-      'BullMQ + Redis 7 pipelines normalize commits, HTB machine roots, and contest ratings automatically.',
+      'BullMQ + Redis 7 workers normalize commits, HTB roots, and contest ratings.',
     metric: 'NON-BLOCKING QUEUE',
     accentColor: '#FF5400',
     surfaceTint: 'color-mix(in srgb, #FF5400 10%, transparent)',
     borderTint: 'color-mix(in srgb, #FF5400 28%, transparent)',
-    stageTop: '9%',
-    stageLeft: '2%',
+    stageTop: '8.5%',
+    stageLeft: '1.5%',
+    stageZClass: 'lg:z-10',
     enterStart: 0.0,
     enterEnd: 0.2,
   },
   {
     index: '02',
-    tag: 'OFFENSIVE & CTF PROOF',
-    title: 'Verified Exploit Dossiers',
+    tag: 'CTF PROOF',
+    title: 'Exploit Dossiers',
     summary:
-      'CTF podiums, HackTheBox roots, and security research route through one-click faculty sign-off.',
+      'CTF podiums, machine roots, and CVE research route through faculty sign-off.',
     metric: 'AUDITED RUBRIC',
     accentColor: 'var(--house-red)',
     surfaceTint: 'color-mix(in srgb, var(--house-red) 11%, transparent)',
     borderTint: 'color-mix(in srgb, var(--house-red) 28%, transparent)',
-    stageTop: '20.5%',
-    stageLeft: '19%',
+    stageTop: '20%',
+    stageLeft: '19.5%',
+    stageZClass: 'lg:z-20',
     enterStart: 0.16,
     enterEnd: 0.37,
   },
   {
     index: '03',
-    tag: 'SEASONAL LEDGER',
-    title: '4-House Semester Cup',
+    tag: 'TERM LEDGER',
+    title: '4-House Cup',
     summary:
-      'Red, Blue, Green, and Purple houses contest a fresh term slate while permanent achievements stay intact.',
-    metric: 'TERM RESET FAIRNESS',
+      'Red, Blue, Green, and Purple contest a fresh term slate while records endure.',
+    metric: 'SEMESTER RESET',
     accentColor: 'var(--house-blue)',
     surfaceTint: 'color-mix(in srgb, var(--house-blue) 11%, transparent)',
     borderTint: 'color-mix(in srgb, var(--house-blue) 28%, transparent)',
-    stageTop: '32%',
-    stageLeft: '36%',
+    stageTop: '31.5%',
+    stageLeft: '37.5%',
+    stageZClass: 'lg:z-30',
     enterStart: 0.33,
     enterEnd: 0.54,
   },
   {
     index: '04',
-    tag: 'PERKS & BOUNTIES',
-    title: 'ACID On-Duty Redemptions',
+    tag: 'BOUNTIES',
+    title: 'ACID OD Perks',
     summary:
-      'Trade earned points for academic OD passes, priority CTF seats, and lab slots with zero double-spend.',
+      'Redeem earned points for On-Duty passes, CTF seats, and lab slots safely.',
     metric: 'POSTGRESQL ACID',
     accentColor: 'var(--house-green)',
     surfaceTint: 'color-mix(in srgb, var(--house-green) 11%, transparent)',
     borderTint: 'color-mix(in srgb, var(--house-green) 28%, transparent)',
-    stageTop: '43.5%',
-    stageLeft: '53%',
+    stageTop: '43%',
+    stageLeft: '55.5%',
+    stageZClass: 'lg:z-40',
     enterStart: 0.5,
     enterEnd: 0.71,
   },
   {
     index: '05',
-    tag: 'IMMUTABLE NOTARY',
-    title: 'Polygon Amoy Anchoring',
+    tag: 'NOTARY',
+    title: 'Polygon Anchoring',
     summary:
       'High-value credentials anchor deterministic SHA-256 digests on-chain with zero bytes of student PII.',
     metric: '0 PII ON-CHAIN',
     accentColor: 'var(--house-purple)',
     surfaceTint: 'color-mix(in srgb, var(--house-purple) 11%, transparent)',
     borderTint: 'color-mix(in srgb, var(--house-purple) 28%, transparent)',
-    stageTop: '55%',
-    stageLeft: '69%',
+    stageTop: '54.5%',
+    stageLeft: '73.5%',
+    stageZClass: 'lg:z-50',
     enterStart: 0.67,
     enterEnd: 0.89,
   },
@@ -113,15 +119,15 @@ const CASCADE_CARDS: readonly CascadeCardSpec[] = [
 function renderCascadeIcon(index: string) {
   switch (index) {
     case '01':
-      return <Layers01Icon size={16} />;
+      return <Layers01Icon size={15} />;
     case '02':
-      return <FireIcon size={16} />;
+      return <FireIcon size={15} />;
     case '03':
-      return <TrophyIcon size={16} />;
+      return <TrophyIcon size={15} />;
     case '04':
-      return <Award01Icon size={16} />;
+      return <Award01Icon size={15} />;
     default:
-      return <ShieldCheckIcon size={16} />;
+      return <ShieldCheckIcon size={15} />;
   }
 }
 
@@ -135,6 +141,8 @@ function easeOutCubic(t: number): number {
  * - Desktop (`lg+`, `!prefersReducedMotion`): `260vh` scroll runway pinning a `100vh` studio stage
  *   over `GraphPaperBackground`, rotating an oversized Cipher Seal SVG watermark gently on scroll,
  *   and revealing 5 frosted cards (`01`..`05`) diagonally via direct GPU `translate3d` + `scale` + `opacity` setters.
+ * - Copy & footer metadata on cards `01`–`04` stay anchored in the un-occluded upper/left optical zone,
+ *   and hovering or focusing any card elevates it cleanly above neighbors (`hover-fine:hover:z-[60] focus-within:z-[60]`).
  * - Mobile (`<lg`) or `prefersReducedMotion`: Clean, zero-pin 1-to-2 column staggered studio grid.
  */
 export function LenisCascadeDeck() {
@@ -206,7 +214,6 @@ export function LenisCascadeDeck() {
         });
       };
 
-      // Initialize first frame before user reaches runway so cards start cleanly staged
       applyCascadeFrame(0);
 
       const proxy = { progress: 0 };
@@ -344,65 +351,89 @@ export function LenisCascadeDeck() {
               !prefersReducedMotion && 'lg:block lg:h-full',
             )}
           >
-            {CASCADE_CARDS.map((card, idx) => (
-              <div
-                key={card.index}
-                ref={(el) => {
-                  cardRefs.current[idx] = el;
-                }}
-                style={
-                  prefersReducedMotion
-                    ? undefined
-                    : {
-                        top: card.stageTop,
-                        left: card.stageLeft,
-                        zIndex: (idx + 1) * 10,
-                      }
-                }
-                className={cn(
-                  'will-change-[transform,opacity]',
-                  !prefersReducedMotion &&
-                    'lg:absolute lg:w-[284px] xl:w-[324px]',
-                )}
-              >
-                <article className="flex h-full flex-col justify-between rounded-3xl border border-border bg-card/85 p-5 shadow-matte-md backdrop-blur-md transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-out)] hover-fine:hover:-translate-y-1.5 hover-fine:hover:border-foreground/25 hover-fine:hover:shadow-matte-lg xl:p-6">
-                  <div className="flex items-start justify-between gap-3">
-                    <span
-                      style={{ color: card.accentColor }}
-                      className="font-display-condensed text-4xl font-bold leading-none tabular-nums xl:text-[2.65rem]"
+            {CASCADE_CARDS.map((card, idx) => {
+              const hasOverlapNeighbor = idx < CASCADE_CARDS.length - 1;
+
+              return (
+                <div
+                  key={card.index}
+                  ref={(el) => {
+                    cardRefs.current[idx] = el;
+                  }}
+                  style={
+                    prefersReducedMotion
+                      ? undefined
+                      : {
+                          top: card.stageTop,
+                          left: card.stageLeft,
+                        }
+                  }
+                  className={cn(
+                    'will-change-[transform,opacity]',
+                    !prefersReducedMotion && [
+                      'lg:absolute lg:w-[258px] xl:w-[296px]',
+                      card.stageZClass,
+                      'hover-fine:hover:z-[60] focus-within:z-[60]',
+                    ],
+                  )}
+                >
+                  <article
+                    tabIndex={0}
+                    className="flex h-full flex-col justify-between rounded-3xl border border-border bg-card/90 p-4 shadow-matte-md backdrop-blur-md outline-none transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-out)] hover-fine:hover:-translate-y-1.5 hover-fine:hover:border-foreground/25 hover-fine:hover:shadow-matte-lg focus-visible:border-[#FF5400] focus-visible:ring-2 focus-visible:ring-[#FF5400]/45 xl:p-5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span
+                        style={{ color: card.accentColor }}
+                        className="font-display-condensed text-4xl font-bold leading-none tabular-nums xl:text-[2.5rem]"
+                      >
+                        {card.index}
+                      </span>
+
+                      <span
+                        style={{
+                          color: card.accentColor,
+                          backgroundColor: card.surfaceTint,
+                          borderColor: card.borderTint,
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider"
+                      >
+                        {renderCascadeIcon(card.index)}
+                        <span>{card.tag}</span>
+                      </span>
+                    </div>
+
+                    <div
+                      className={cn(
+                        'my-3',
+                        !prefersReducedMotion &&
+                          hasOverlapNeighbor &&
+                          'lg:max-w-[196px] xl:max-w-[216px]',
+                      )}
                     >
-                      {card.index}
-                    </span>
+                      <h3 className="font-display-condensed text-[1.35rem] font-bold leading-tight text-foreground xl:text-2xl">
+                        {card.title}
+                      </h3>
+                      <p className="mt-1 text-xs leading-snug text-muted-foreground [text-wrap:pretty]">
+                        {card.summary}
+                      </p>
+                    </div>
 
-                    <span
-                      style={{
-                        color: card.accentColor,
-                        backgroundColor: card.surfaceTint,
-                        borderColor: card.borderTint,
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider"
+                    <div
+                      className={cn(
+                        'flex flex-wrap items-center gap-1.5 border-t border-border/80 pt-2.5 font-mono text-[10px] font-semibold tracking-wider text-muted-foreground tabular-nums',
+                        !prefersReducedMotion &&
+                          hasOverlapNeighbor &&
+                          'lg:max-w-[200px] xl:max-w-[220px]',
+                      )}
                     >
-                      {renderCascadeIcon(card.index)}
-                      <span>{card.tag}</span>
-                    </span>
-                  </div>
-
-                  <div className="my-3.5">
-                    <h3 className="font-display-condensed text-2xl font-bold leading-tight text-foreground">
-                      {card.title}
-                    </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground xl:text-sm">
-                      {card.summary}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-border/80 pt-3 font-mono text-[10px] font-semibold tracking-wider text-muted-foreground tabular-nums">
-                    <span>LAYER {card.index} / 05</span>
-                    <span style={{ color: card.accentColor }}>{card.metric}</span>
-                  </div>
-                </article>
-              </div>
-            ))}
+                      <span>LAYER {card.index}</span>
+                      <span aria-hidden="true">·</span>
+                      <span style={{ color: card.accentColor }}>{card.metric}</span>
+                    </div>
+                  </article>
+                </div>
+              );
+            })}
           </div>
 
           {/* Bottom-Left Stage Sequence Legend (Desktop Only when Cascade is Active) */}

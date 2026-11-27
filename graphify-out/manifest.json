@@ -2010,9 +2010,9 @@
     "semantic_hash": ""
   },
   "client/src/components/opensourceui/studio-chrome.tsx": {
-    "mtime": 1795769438.5255857,
-    "seen": 1795769503.664224,
-    "ast_hash": "8361347ec7ef67a7ae1bdd8ed8ad4d12",
+    "mtime": 1795771274.5257323,
+    "seen": 1795771412.091857,
+    "ast_hash": "c67a6a136238839f1c4b29c4cdcab426",
     "semantic_hash": ""
   },
   "client/src/components/opensourceui/terminal-log-card.tsx": {
@@ -2076,9 +2076,9 @@
     "semantic_hash": ""
   },
   "client/src/components/landing/LenisCascadeDeck.tsx": {
-    "mtime": 1795768711.2980707,
-    "seen": 1795769503.6639,
-    "ast_hash": "2960022104176f573003cde9196023e6",
+    "mtime": 1795771282.4637792,
+    "seen": 1795771412.091428,
+    "ast_hash": "53535dfe8b5783d2a5ae59629abfdc8e",
     "semantic_hash": ""
   },
   "client/src/components/landing/LineMaskReveal.tsx": {
