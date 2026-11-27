@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { X, Plus, Trash } from '@phosphor-icons/react';
-import { api } from '../lib/api';
+import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { AlertCircle, Plus, Trash2, X } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
+import { Settings01Icon } from '@/components/icons/huge';
+import { api } from '../lib/api';
 
-interface WorkExperience {
+export interface WorkExperience {
   id?: string;
   company: string;
   role: string;
@@ -12,7 +14,7 @@ interface WorkExperience {
   isCurrent: boolean;
 }
 
-interface ProfileData {
+export interface ProfileEditorInitialData {
   bio: string | null;
   workDomain: string | null;
   skills: string[];
@@ -20,20 +22,26 @@ interface ProfileData {
   workExperiences: WorkExperience[];
 }
 
-interface ProfileEditorModalProps {
-  initialData: ProfileData;
+export interface ProfileEditorModalProps {
+  initialData: ProfileEditorInitialData;
   onClose: () => void;
   isOnboarding?: boolean;
 }
 
-export function ProfileEditorModal({ initialData, onClose, isOnboarding = false }: ProfileEditorModalProps) {
+export function ProfileEditorModal({
+  initialData,
+  onClose,
+  isOnboarding = false,
+}: ProfileEditorModalProps) {
   const queryClient = useQueryClient();
   const [bio, setBio] = useState(initialData.bio || '');
   const [workDomain, setWorkDomain] = useState(initialData.workDomain || '');
   const [walletAddress, setWalletAddress] = useState(initialData.walletAddress || '');
   const [skills, setSkills] = useState<string[]>(initialData.skills || []);
   const [newSkill, setNewSkill] = useState('');
-  const [experiences, setExperiences] = useState<WorkExperience[]>(initialData.workExperiences || []);
+  const [experiences, setExperiences] = useState<WorkExperience[]>(
+    initialData.workExperiences || [],
+  );
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -42,20 +50,20 @@ export function ProfileEditorModal({ initialData, onClose, isOnboarding = false 
         workDomain: workDomain.trim() || null,
         walletAddress: walletAddress.trim() || null,
         skills,
-        workExperiences: experiences.map(e => ({
-            ...e,
-            description: e.description?.trim() || null
+        workExperiences: experiences.map((e) => ({
+          ...e,
+          description: e.description?.trim() || null,
         })),
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['profile'] });
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
       onClose();
     },
   });
 
-  const handleAddSkill = (e: React.KeyboardEvent | React.MouseEvent) => {
-    if ('key' in e && (e as React.KeyboardEvent).key !== 'Enter') return;
+  const handleAddSkill = (e: KeyboardEvent<HTMLInputElement> | MouseEvent<HTMLButtonElement>) => {
+    if ('key' in e && e.key !== 'Enter') return;
     e.preventDefault();
     const trimmed = newSkill.trim();
     if (trimmed && !skills.includes(trimmed) && skills.length < 20) {
@@ -69,12 +77,21 @@ export function ProfileEditorModal({ initialData, onClose, isOnboarding = false 
   };
 
   const addExperience = () => {
-    setExperiences([...experiences, { company: '', role: '', duration: '', description: '', isCurrent: false }]);
+    setExperiences([
+      ...experiences,
+      { company: '', role: '', duration: '', description: '', isCurrent: false },
+    ]);
   };
 
-  const updateExperience = (index: number, field: keyof WorkExperience, value: any) => {
+  const updateExperience = <K extends keyof WorkExperience>(
+    index: number,
+    field: K,
+    value: WorkExperience[K],
+  ) => {
     const updated = [...experiences];
-    updated[index] = { ...updated[index], [field]: value };
+    const current = updated[index];
+    if (!current) return;
+    updated[index] = { ...current, [field]: value };
     setExperiences(updated);
   };
 
@@ -82,213 +99,272 @@ export function ProfileEditorModal({ initialData, onClose, isOnboarding = false 
     setExperiences(experiences.filter((_, i) => i !== index));
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-card text-card-foreground rounded-3xl w-full max-w-2xl shadow-xl overflow-hidden my-8 flex flex-col max-h-[90vh]">
-        
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-card text-card-foreground z-10">
-          <div>
-            <h2 className="text-xl font-bold font-display text-foreground">
-              {isOnboarding ? 'Complete Your Profile' : 'Edit Profile'}
-            </h2>
-            {isOnboarding && (
-              <p className="text-sm text-muted-foreground mt-1">Add your skills and experience to get recognized!</p>
-            )}
-          </div>
-          <button 
-            onClick={onClose}
-            className="p-2 text-muted-foreground hover:text-foreground dark:hover:text-white hover:bg-muted/80 rounded-full transition-colors"
-          >
-            <X size={20} weight="bold" />
-          </button>
-        </div>
+  const inputClass =
+    'w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20';
 
-        {/* Scrollable Content */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-8 bg-muted/50/30">
-          
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border">
+        <DialogHeader className="px-6 py-4 border-b border-border bg-card shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="flex size-9 items-center justify-center rounded-xl border border-[#FF5400]/25 bg-[#FF5400]/10 text-[#FF5400]">
+              <Settings01Icon size={18} />
+            </div>
+            <div>
+              <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
+                {isOnboarding ? 'Complete Your Dossier' : 'Edit Operative Dossier'}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                Configure your specialization focus, technical skills, and work history.
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="p-6 overflow-y-auto flex-1 space-y-6">
+          {mutation.isError ? (
+            <div className="flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+              <AlertCircle size={15} className="mt-0.5 shrink-0" />
+              <span>Failed to save profile changes. Please check your inputs and try again.</span>
+            </div>
+          ) : null}
+
           {/* Identity Section */}
-          <section>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-4">Identity & Focus</h3>
-            <div className="space-y-4">
+          <section className="space-y-3.5">
+            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+              01 · Identity &amp; Specialization Focus
+            </h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-1">Work Domain / Title</label>
-                <input 
-                  type="text" 
+                <label className="block text-xs font-medium text-muted-foreground mb-1">
+                  Specialization / Role Title
+                </label>
+                <input
+                  type="text"
                   value={workDomain}
-                  onChange={e => setWorkDomain(e.target.value)}
-                  placeholder="e.g. Offensive Security, React Developer"
-                  className="w-full bg-card text-card-foreground border border-border rounded-xl p-3 text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  onChange={(e) => setWorkDomain(e.target.value)}
+                  placeholder="e.g. Red Team Research, Cloud Security"
+                  className={inputClass}
                   maxLength={100}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-1">Web3 Wallet Address (Polygon Amoy)</label>
-                <input 
-                  type="text" 
+                <label className="block text-xs font-medium text-muted-foreground mb-1">
+                  Wallet Address (Polygon Amoy Optional)
+                </label>
+                <input
+                  type="text"
                   value={walletAddress}
-                  onChange={e => setWalletAddress(e.target.value)}
-                  placeholder="e.g. 0x1234... (for claiming achievement SBTs)"
-                  className="w-full bg-card text-card-foreground border border-border rounded-xl p-3 text-muted-foreground focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 font-mono text-sm"
+                  onChange={(e) => setWalletAddress(e.target.value)}
+                  placeholder="0x…"
+                  className={`${inputClass} font-mono text-xs`}
                   maxLength={42}
                 />
               </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-1">About Me (Bio)</label>
-                <textarea 
-                  value={bio}
-                  onChange={e => setBio(e.target.value)}
-                  placeholder="Tell us a bit about yourself..."
-                  className="w-full bg-card text-card-foreground border border-border rounded-xl p-3 text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-none"
-                  rows={3}
-                  maxLength={400}
-                />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Dossier Summary (Bio)
+                </label>
+                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                  {bio.length}/400
+                </span>
               </div>
+              <textarea
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder="Concise summary of your security research, CTF specialties, or engineering focus…"
+                className={`${inputClass} resize-none`}
+                rows={3}
+                maxLength={400}
+              />
             </div>
           </section>
 
-          <hr className="border-gray-100" />
+          <hr className="border-border" />
 
           {/* Skills Section */}
-          <section>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-4">Technical Skills</h3>
-            <div>
-              <div className="flex gap-2 mb-3">
-                <input 
-                  type="text" 
-                  value={newSkill}
-                  onChange={e => setNewSkill(e.target.value)}
-                  onKeyDown={handleAddSkill}
-                  placeholder="Add a skill (e.g. Python, Docker)"
-                  className="flex-1 bg-card text-card-foreground border border-border rounded-xl p-3 text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                  disabled={skills.length >= 20}
-                />
-                <button 
-                  onClick={handleAddSkill}
-                  className="px-4 bg-gray-900 text-white rounded-xl hover:bg-gray-800 transition-colors disabled:opacity-50 font-bold"
-                  disabled={skills.length >= 20 || !newSkill.trim()}
-                >
-                  Add
-                </button>
-              </div>
-              {skills.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {skills.map((skill, index) => (
-                    <div key={index} className="flex items-center gap-1 bg-muted px-3 py-1.5 rounded-lg text-sm text-muted-foreground font-medium">
-                      <span>{skill}</span>
-                      <button onClick={() => removeSkill(index)} className="text-gray-400 hover:text-rose-500 ml-1">
-                        <X size={14} weight="bold" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-gray-400 italic">No skills added yet.</p>
-              )}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+                02 · Technical Arsenal
+              </h3>
+              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                {skills.length} / 20 skills
+              </span>
             </div>
-          </section>
 
-          <hr className="border-gray-100" />
-
-          {/* Work Experience Section */}
-          <section>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Work Experience</h3>
-              <button 
-                onClick={addExperience}
-                className="flex items-center gap-1 text-xs font-bold bg-card text-card-foreground border border-border shadow-sm px-3 py-1.5 rounded-lg hover:bg-muted/50 transition-colors"
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newSkill}
+                onChange={(e) => setNewSkill(e.target.value)}
+                onKeyDown={handleAddSkill}
+                placeholder="Type a tool or skill and press Enter (e.g. Burp Suite, Rust, Ghidra)"
+                className={`${inputClass} flex-1`}
+                disabled={skills.length >= 20}
+              />
+              <button
+                type="button"
+                onClick={handleAddSkill}
+                disabled={skills.length >= 20 || !newSkill.trim()}
+                className="h-10 shrink-0 rounded-xl bg-[#0A0A0A] px-4 text-xs font-semibold text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97] disabled:opacity-45 cursor-pointer"
               >
-                <Plus size={14} weight="bold" /> Add Entry
+                Add
               </button>
             </div>
-            
-            <div className="space-y-4">
-              {experiences.length === 0 ? (
-                <div className="bg-card text-card-foreground border border-gray-100 rounded-2xl p-6 text-center">
-                  <p className="text-gray-400 text-sm">Add internships, roles, or major projects here.</p>
-                </div>
-              ) : (
-                experiences.map((exp, index) => (
-                  <div key={index} className="bg-card text-card-foreground border border-gray-100 shadow-sm rounded-2xl p-5 relative group">
-                    <button 
-                      onClick={() => removeExperience(index)}
-                      className="absolute top-4 right-4 p-1.5 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
-                      title="Remove experience"
+
+            {skills.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {skills.map((skill, index) => (
+                  <span
+                    key={`${skill}-${index}`}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-3 py-1 text-xs font-medium text-foreground"
+                  >
+                    <span>{skill}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeSkill(index)}
+                      aria-label={`Remove ${skill}`}
+                      className="text-muted-foreground transition-colors duration-150 hover-fine:hover:text-rose-500 cursor-pointer"
                     >
-                      <Trash size={18} />
+                      <X size={13} />
                     </button>
-                    
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4 mt-2">
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                No technical skills listed yet.
+              </p>
+            )}
+          </section>
+
+          <hr className="border-border" />
+
+          {/* Work Experience Section */}
+          <section className="space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h3 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+                03 · Roles, Labs &amp; Internships
+              </h3>
+              <button
+                type="button"
+                onClick={addExperience}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary cursor-pointer"
+              >
+                <Plus size={13} />
+                <span>Add entry</span>
+              </button>
+            </div>
+
+            {experiences.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border bg-secondary/25 p-5 text-center text-xs text-muted-foreground">
+                Add internships, CTF team roles, lab assistantships, or major security projects.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {experiences.map((exp, index) => (
+                  <div
+                    key={exp.id ?? index}
+                    className="relative rounded-2xl border border-border bg-secondary/25 p-4 space-y-3"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => removeExperience(index)}
+                      aria-label="Remove experience"
+                      className="absolute top-3 right-3 rounded-lg p-1.5 text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-rose-500/10 hover-fine:hover:text-rose-500 cursor-pointer"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pr-7">
                       <div>
-                        <label className="block text-xs font-medium text-muted-foreground mb-1">Company / Org</label>
-                        <input 
-                          type="text" 
+                        <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                          Organization / Team
+                        </label>
+                        <input
+                          type="text"
                           value={exp.company}
-                          onChange={e => updateExperience(index, 'company', e.target.value)}
-                          placeholder="e.g. Google, Cryptid CTF Team"
-                          className="w-full bg-muted/50 border border-border rounded-lg p-2.5 text-sm focus:bg-card text-card-foreground"
+                          onChange={(e) =>
+                            updateExperience(index, 'company', e.target.value)
+                          }
+                          placeholder="e.g. SECE Cyber Lab, CrowdStrike"
+                          className={inputClass}
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-muted-foreground mb-1">Role / Title</label>
-                        <input 
-                          type="text" 
+                        <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                          Role / Title
+                        </label>
+                        <input
+                          type="text"
                           value={exp.role}
-                          onChange={e => updateExperience(index, 'role', e.target.value)}
-                          placeholder="e.g. Security Intern"
-                          className="w-full bg-muted/50 border border-border rounded-lg p-2.5 text-sm focus:bg-card text-card-foreground"
+                          onChange={(e) =>
+                            updateExperience(index, 'role', e.target.value)
+                          }
+                          placeholder="e.g. Security Research Intern"
+                          className={inputClass}
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="block text-xs font-medium text-muted-foreground mb-1">Duration</label>
-                        <input 
-                          type="text" 
+                        <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                          Duration
+                        </label>
+                        <input
+                          type="text"
                           value={exp.duration}
-                          onChange={e => updateExperience(index, 'duration', e.target.value)}
-                          placeholder="e.g. Jun 2025 - Present"
-                          className="w-full bg-muted/50 border border-border rounded-lg p-2.5 text-sm focus:bg-card text-card-foreground"
+                          onChange={(e) =>
+                            updateExperience(index, 'duration', e.target.value)
+                          }
+                          placeholder="e.g. May 2026 – Present"
+                          className={inputClass}
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="block text-xs font-medium text-muted-foreground mb-1">Description (Optional)</label>
-                        <textarea 
+                        <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                          Key Outcomes (Optional)
+                        </label>
+                        <textarea
                           value={exp.description}
-                          onChange={e => updateExperience(index, 'description', e.target.value)}
-                          placeholder="What did you do there?"
-                          className="w-full bg-muted/50 border border-border rounded-lg p-2.5 text-sm focus:bg-card text-card-foreground resize-none"
+                          onChange={(e) =>
+                            updateExperience(index, 'description', e.target.value)
+                          }
+                          placeholder="Scope, vulnerabilities uncovered, or systems hardened…"
+                          className={`${inputClass} resize-none`}
                           rows={2}
                         />
                       </div>
                     </div>
                   </div>
-                ))
-              )}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
-
         </div>
 
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-gray-100 bg-card text-card-foreground flex justify-end gap-3 sticky bottom-0">
-          {!isOnboarding && (
-            <button 
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-xl text-sm font-bold text-muted-foreground hover:bg-muted transition-colors"
-            >
-              Cancel
-            </button>
-          )}
-          <button 
+        <div className="px-6 py-4 border-t border-border bg-secondary/35 flex justify-end gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-9 rounded-full border border-border bg-card px-4 text-xs font-semibold text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
             onClick={() => mutation.mutate()}
             disabled={mutation.isPending}
-            className="px-6 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold shadow-sm hover:bg-blue-700 transition-colors disabled:opacity-50"
+            className="h-9 rounded-full bg-[#FF5400] px-5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
           >
-            {mutation.isPending ? 'Saving...' : isOnboarding ? 'Complete Profile' : 'Save Changes'}
+            {mutation.isPending ? 'Saving…' : 'Save dossier'}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

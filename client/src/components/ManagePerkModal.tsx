@@ -1,96 +1,178 @@
-import { useState, useEffect } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "./ui/dialog";
-import { Button } from "./ui/button";
-import { Input } from "./ui/input";
-import { Textarea } from "./ui/textarea";
-import { Label } from "./ui/label";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
+import { useState, type FormEvent } from 'react';
+import { AlertCircle } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from './ui/dialog';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
+import { Label } from './ui/label';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from '../lib/api';
 
-interface ManagePerkModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  perk?: any; // If perk is passed, we are editing. Otherwise creating.
+export interface EditablePerk {
+  id: string;
+  name: string;
+  description: string;
+  cost: number;
+  quantityRemaining: number | null;
+  isActive?: boolean;
 }
 
-export function ManagePerkModal({ isOpen, onClose, perk }: ManagePerkModalProps) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [cost, setCost] = useState("");
-  const [quantity, setQuantity] = useState("");
+export interface ManagePerkModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  perk?: EditablePerk | null;
+}
+
+function ManagePerkForm({
+  perk,
+  onClose,
+}: {
+  perk?: EditablePerk | null;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(perk?.name ?? '');
+  const [description, setDescription] = useState(perk?.description ?? '');
+  const [cost, setCost] = useState(perk ? perk.cost.toString() : '');
+  const [quantity, setQuantity] = useState(
+    perk && perk.quantityRemaining !== null
+      ? perk.quantityRemaining.toString()
+      : '',
+  );
   const queryClient = useQueryClient();
 
-  useEffect(() => {
-    if (perk && isOpen) {
-      setName(perk.name);
-      setDescription(perk.description);
-      setCost(perk.cost.toString());
-      setQuantity(perk.quantityRemaining !== null ? perk.quantityRemaining.toString() : "");
-    } else if (isOpen) {
-      setName("");
-      setDescription("");
-      setCost("");
-      setQuantity("");
-    }
-  }, [perk, isOpen]);
-
   const mutation = useMutation({
-    mutationFn: async (data: any) => {
+    mutationFn: async (payload: {
+      name: string;
+      description: string;
+      cost: number;
+      quantityRemaining: number | null;
+      isActive: boolean;
+    }) => {
       if (perk) {
-        return api.put(`/perks/${perk.id}`, data);
-      } else {
-        return api.post(`/perks`, data);
+        return api.put(`/perks/${perk.id}`, payload);
       }
+      return api.post('/perks', payload);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["perks"] });
+      void queryClient.invalidateQueries({ queryKey: ['perks'] });
       onClose();
     },
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     mutation.mutate({
-      name,
-      description,
+      name: name.trim(),
+      description: description.trim(),
       cost: parseInt(cost, 10),
-      quantityRemaining: quantity ? parseInt(quantity, 10) : null,
-      isActive: true
+      quantityRemaining: quantity !== '' ? parseInt(quantity, 10) : null,
+      isActive: true,
     });
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent>
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {mutation.isError ? (
+        <div className="flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+          <AlertCircle size={15} className="mt-0.5 shrink-0" />
+          <span>Could not save perk. Check fields and permissions.</span>
+        </div>
+      ) : null}
+
+      <div className="space-y-1.5">
+        <Label htmlFor="perk-name">Perk title</Label>
+        <Input
+          id="perk-name"
+          placeholder="e.g. On-Duty (OD) Academic Pass, CTF Priority Slot"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="perk-description">Fulfillment details</Label>
+        <Textarea
+          id="perk-description"
+          placeholder="Explain what the student receives and any faculty approval criteria…"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          rows={3}
+          required
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3.5">
+        <div className="space-y-1.5">
+          <Label htmlFor="perk-cost">Cost (points)</Label>
+          <Input
+            id="perk-cost"
+            type="number"
+            min="0"
+            placeholder="500"
+            value={cost}
+            onChange={(e) => setCost(e.target.value)}
+            className="font-mono tabular-nums"
+            required
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="perk-quantity">Stock cap (optional)</Label>
+          <Input
+            id="perk-quantity"
+            type="number"
+            min="0"
+            placeholder="Blank = open stock"
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+            className="font-mono tabular-nums"
+          />
+        </div>
+      </div>
+
+      <DialogFooter className="mt-4">
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          disabled={mutation.isPending}
+          className="bg-[#FF5400] text-white hover-fine:hover:bg-[#E04800]"
+        >
+          {mutation.isPending ? 'Saving…' : 'Save perk'}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+export function ManagePerkModal({ isOpen, onClose, perk }: ManagePerkModalProps) {
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-md bg-card text-card-foreground border-border">
         <DialogHeader>
-          <DialogTitle>{perk ? "Edit Perk" : "Add New Perk"}</DialogTitle>
+          <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
+            {perk ? 'Edit Catalogue Perk' : 'Publish New Perk'}
+          </DialogTitle>
+          <DialogDescription className="text-xs text-muted-foreground">
+            Configure point cost and optional semester inventory cap.
+          </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Name</Label>
-            <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
-            <Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} required />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="cost">Cost (Points)</Label>
-              <Input id="cost" type="number" min="0" value={cost} onChange={(e) => setCost(e.target.value)} required />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="quantity">Quantity (Leave blank for infinite)</Label>
-              <Input id="quantity" type="number" min="0" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-            </div>
-          </div>
-          <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? "Saving..." : "Save Perk"}
-            </Button>
-          </DialogFooter>
-        </form>
+        {isOpen ? (
+          <ManagePerkForm
+            key={perk?.id ?? 'new'}
+            perk={perk}
+            onClose={onClose}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

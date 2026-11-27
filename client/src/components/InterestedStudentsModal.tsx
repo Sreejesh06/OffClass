@@ -1,12 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
-import { X, Mail, Search } from "lucide-react";
-import { api } from "../lib/api";
-import { useAuth } from "../contexts/AuthContext";
-import type { House } from "shared";
-import { cn } from "../lib/utils";
-import { Link } from "react-router-dom";
+import { useQuery } from '@tanstack/react-query';
+import { ArrowUpRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from './ui/dialog';
+import { CopyButton } from '@/components/opensourceui';
+import { UserGroupIcon } from '@/components/icons/huge';
+import { api } from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
+import type { House } from 'shared';
+import { cn } from '../lib/utils';
 
-interface Props {
+export interface InterestedStudentsModalProps {
   opportunityId: string;
   opportunityTitle: string;
   onClose: () => void;
@@ -25,115 +34,142 @@ interface InterestedStudent {
   createdAt: string;
 }
 
-const HOUSE_COLORS: Record<House, string> = {
-  RED: "var(--house-red)",
-  BLUE: "var(--house-blue)",
-  GREEN: "var(--house-green)",
-  PURPLE: "var(--house-purple)",
+const HOUSE_BADGES: Record<House, string> = {
+  RED: 'border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+  BLUE: 'border-blue-500/25 bg-blue-500/10 text-blue-700 dark:text-blue-300',
+  GREEN:
+    'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  PURPLE:
+    'border-purple-500/25 bg-purple-500/10 text-purple-700 dark:text-purple-300',
 };
 
-export function InterestedStudentsModal({ opportunityId, opportunityTitle, onClose }: Props) {
+export function InterestedStudentsModal({
+  opportunityId,
+  opportunityTitle,
+  onClose,
+}: InterestedStudentsModalProps) {
   const { user } = useAuth();
-  
+
   const { data, isLoading } = useQuery({
-    queryKey: ["opportunities", opportunityId, "interested"],
+    queryKey: ['opportunities', opportunityId, 'interested'],
     queryFn: async () => {
       const res = await api.get(`opportunities/${opportunityId}/interested`);
-      return res.data.interested as InterestedStudent[];
-    }
+      return (res.data.interested || []) as InterestedStudent[];
+    },
   });
 
-  const getAvatarUrl = (avatarStr: string | null | undefined, fallbackName: string) => {
-    if (avatarStr?.startsWith("http")) return avatarStr;
+  const getAvatarUrl = (
+    avatarStr: string | null | undefined,
+    fallbackName: string,
+  ) => {
+    if (avatarStr?.startsWith('http')) return avatarStr;
     const seed = avatarStr || fallbackName;
-    if (seed && seed.startsWith('data:image')) return seed;
-  return `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(seed)}&backgroundColor=transparent`;
+    if (seed.startsWith('data:image')) return seed;
+    return `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(
+      seed,
+    )}&backgroundColor=transparent`;
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-card text-card-foreground rounded-2xl w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden border border-border shadow-xl">
-        
-        {/* Header */}
-        <div className="p-6 border-b border-gray-100 flex justify-between items-start gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-foreground mb-1">
-              {user?.role === "STUDENT" ? "Looking for Teammates" : "Interested Students"}
-            </h2>
-            <p className="text-sm font-medium text-muted-foreground m-0">
-              {opportunityTitle}
-            </p>
-          </div>
-          <button 
-            onClick={onClose}
-            className="text-gray-400 hover:text-foreground transition-colors p-1 rounded-lg hover:bg-muted"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {/* List */}
-        <div className="p-6 overflow-y-auto flex-1">
-          {isLoading ? (
-            <div className="text-center text-muted-foreground py-8 font-medium">
-              Loading...
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-lg max-h-[82vh] flex flex-col p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border">
+        <DialogHeader className="px-6 py-4 border-b border-border bg-card shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="flex size-9 items-center justify-center rounded-xl border border-[#FF5400]/25 bg-[#FF5400]/10 text-[#FF5400]">
+              <UserGroupIcon size={18} />
             </div>
-          ) : data?.length === 0 ? (
-            <div className="text-center text-muted-foreground py-8 font-medium">
-              {user?.role === "STUDENT" 
-                ? "No one has indicated they are looking for teammates yet."
-                : "No students have bookmarked this opportunity yet."}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
+                  {user?.role === 'STUDENT'
+                    ? 'Squad Matchmaking'
+                    : 'Interested Operatives'}
+                </DialogTitle>
+                {data ? (
+                  <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground tabular-nums">
+                    {data.length}
+                  </span>
+                ) : null}
+              </div>
+              <DialogDescription className="truncate text-xs text-muted-foreground mt-0.5">
+                {opportunityTitle}
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="p-5 overflow-y-auto flex-1">
+          {isLoading ? (
+            <div className="py-10 text-center font-mono text-xs text-muted-foreground">
+              Loading interested operatives…
+            </div>
+          ) : !data || data.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-10 px-4 text-center text-sm text-muted-foreground">
+              {user?.role === 'STUDENT'
+                ? 'No operatives have flagged "Find team" on this opportunity yet. Click "Find team" on the card to be the first!'
+                : 'No students have bookmarked this opportunity yet.'}
             </div>
           ) : (
-            <div className="flex flex-col gap-4">
-              {data?.map((item) => (
-                <Link 
-                  key={item.id} 
-                  to={`/profile/${item.user.id}`}
-                  className="flex items-center justify-between p-4 bg-muted/50 hover:bg-muted rounded-xl border border-border transition-colors hover:border-orange-500/50 group"
+            <div className="flex flex-col gap-2.5">
+              {data.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/30 p-3.5 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/40 hover-fine:hover:bg-secondary/55"
                 >
-                  <div className="flex items-center gap-4">
-                    <img 
-                      src={getAvatarUrl(item.user.avatar, item.user.name)} 
+                  <Link
+                    to={`/profile/${item.user.id}`}
+                    onClick={onClose}
+                    className="flex min-w-0 flex-1 items-center gap-3"
+                  >
+                    <img
+                      src={getAvatarUrl(item.user.avatar, item.user.name)}
                       alt={item.user.name}
-                      className="w-10 h-10 rounded-full object-cover border border-border bg-muted/50 group-hover:border-orange-500 transition-colors"
+                      className="size-10 shrink-0 rounded-full border border-border bg-card object-cover"
                     />
-                    <div>
-                      <div className="font-bold text-foreground group-hover:text-orange-500 transition-colors">
-                        {item.user.name}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold text-foreground">
+                          {item.user.name}
+                        </span>
+                        <ArrowUpRight
+                          size={13}
+                          className="shrink-0 text-muted-foreground"
+                        />
                       </div>
-                      <div className="text-sm text-muted-foreground font-medium">
+                      <div className="truncate font-mono text-[11px] text-muted-foreground">
                         {item.user.email}
                       </div>
-                      <div className="flex items-center gap-2 text-xs mt-1">
-                        <span className={cn(
-                          "font-bold tracking-wide uppercase",
-                          item.user.house === "RED" ? "text-red-600" :
-                          item.user.house === "BLUE" ? "text-blue-600" :
-                          item.user.house === "GREEN" ? "text-green-600" :
-                          "text-purple-600"
-                        )}>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={cn(
+                            'rounded-full border px-2 py-0.2 font-mono text-[10px] font-semibold uppercase tracking-wider',
+                            HOUSE_BADGES[item.user.house],
+                          )}
+                        >
                           {item.user.house}
                         </span>
-                        {item.lookingForTeammate && user?.role !== "STUDENT" && (
-                          <>
-                            <span className="text-muted-foreground">•</span>
-                            <span className="text-blue-500 font-bold">Looking for team</span>
-                          </>
-                        )}
+                        {item.lookingForTeammate ? (
+                          <span className="rounded-full border border-[#FF5400]/30 bg-[#FF5400]/10 px-2 py-0.2 font-mono text-[10px] font-semibold text-[#FF5400]">
+                            Looking for team
+                          </span>
+                        ) : null}
                       </div>
                     </div>
-                  </div>
-                  <div className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
-                     <span className="text-xs font-bold mr-1">View</span>
-                     →
-                  </div>
-                </Link>
+                  </Link>
+
+                  <CopyButton
+                    value={item.user.email}
+                    label="Copy email"
+                    copiedLabel="Copied"
+                    size="sm"
+                    className="shrink-0"
+                  />
+                </div>
               ))}
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,16 +1,47 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
-import { useParams } from 'react-router-dom';
+import { useState, useMemo, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Certificate, 
-  Star, CalendarBlank, PencilSimple, Check, X, Copy,
-  ArrowSquareOut, WarningCircle, Wrench, CaretDown, CaretUp as CaretUpIcon,
-  ArrowsLeftRight, HourglassMedium, Trash, Plus, SealCheck,
-  Envelope, MapPin, Briefcase, Medal, User as UserIcon
-} from '@phosphor-icons/react';
-import { SiGithub, SiCodeforces, SiHackthebox, SiTryhackme, SiLeetcode, SiGeeksforgeeks } from 'react-icons/si';
+  AlertCircle,
+  ArrowLeftRight,
+  ArrowUpRight,
+  Briefcase,
+  Calendar,
+  Clock,
+  ExternalLink,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  SiGithub,
+  SiCodeforces,
+  SiHackthebox,
+  SiTryhackme,
+  SiLeetcode,
+  SiGeeksforgeeks,
+} from 'react-icons/si';
+import {
+  CopyButton,
+  GraphPaperBackground,
+  ProgressRingCard,
+  SegmentedToggleButton,
+} from '@/components/opensourceui';
+import {
+  Award01Icon,
+  CodeIcon,
+  FileCheckIcon,
+  IdVerifiedIcon,
+  Layers01Icon,
+  Settings01Icon,
+  ShieldCheckIcon,
+  TrophyIcon,
+} from '@/components/icons/huge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
+import { cn } from '@/lib/cn';
 import { IntegrationsModal } from '../components/IntegrationsModal';
 import { TransactionHistory } from '../components/TransactionHistory';
 import { HouseTransferModal } from '../components/HouseTransferModal';
@@ -18,6 +49,7 @@ import { AchievementModal } from '../components/AchievementModal';
 import { AvatarModal } from '../components/AvatarModal';
 import { ProfileEditorModal } from '../components/ProfileEditorModal';
 import { CertificateUploadModal } from '../components/CertificateUploadModal';
+import { BadgeWallet } from '../components/BadgeWallet';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -43,63 +75,236 @@ interface ProfileData {
   rankOverall: number;
   rankInHouse: number | null;
   profileLinks: { provider: string; externalHandle: string; verified: boolean }[];
-  syncs: { provider: string; parsedStats: Record<string, any>; lastSyncedAt: string; status: string }[];
-  certificates: { id: string; name: string; createdAt: string; mimeType: string; blockchainTxHash: string | null; isAnchored: boolean }[];
-  recentTransactions: { delta: number; reason: string; createdAt: string }[];
+  syncs: {
+    provider: string;
+    parsedStats: Record<string, unknown>;
+    lastSyncedAt: string;
+    status: string;
+  }[];
+  certificates: {
+    id: string;
+    name: string;
+    createdAt: string;
+    mimeType: string;
+    blockchainTxHash: string | null;
+    isAnchored: boolean;
+  }[];
+  recentTransactions: { id?: string; delta: number; reason: string; createdAt: string }[];
   badges: { id: string; name: string; description: string; imageUrl: string | null }[];
-  achievements: { id: string; title: string; category: string; position: string; date: string; prize: string | null; blockchainTxHash: string | null; isAnchored: boolean; images?: string[] }[];
-  heatmap: { date: string; points: number; summary?: string; details?: Record<string, number> }[];
+  achievements: {
+    id: string;
+    title: string;
+    category: string;
+    position: string;
+    date: string;
+    prize: string | null;
+    blockchainTxHash: string | null;
+    isAnchored: boolean;
+    images?: string[];
+  }[];
+  heatmap: {
+    date: string;
+    points: number;
+    summary?: string;
+    details?: Record<string, number>;
+  }[];
   activePlatforms: string[];
 }
 
-// ─── House Config ─────────────────────────────────────────────────────────────
+// ─── House & Platform Metadata ────────────────────────────────────────────────
 
 const HOUSE_CONFIG = {
-  RED:    { label: 'Red House',    color: '#e11d48', bg: 'rgba(225,29,72,0.10)',    desc: 'Penetration Testing & Offensive Security' },
-  BLUE:   { label: 'Blue House',   color: '#2563eb', bg: 'rgba(37,99,235,0.10)',    desc: 'Defensive Security & Incident Response' },
-  GREEN:  { label: 'Green House',  color: '#10b981', bg: 'rgba(16,185,129,0.10)',   desc: 'Secure Development & DevSecOps' },
-  PURPLE: { label: 'Purple House', color: '#8b5cf6', bg: 'rgba(139,92,246,0.10)',   desc: 'Cryptography & Research' },
+  RED: {
+    label: 'Red House',
+    shortLabel: 'Red',
+    cssVar: 'var(--house-red)',
+    hex: '#E11D48',
+    desc: 'Penetration Testing & Offensive Security',
+    pillClass:
+      'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+  },
+  BLUE: {
+    label: 'Blue House',
+    shortLabel: 'Blue',
+    cssVar: 'var(--house-blue)',
+    hex: '#2563EB',
+    desc: 'Defensive Security & Incident Response',
+    pillClass:
+      'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300',
+  },
+  GREEN: {
+    label: 'Green House',
+    shortLabel: 'Green',
+    cssVar: 'var(--house-green)',
+    hex: '#059669',
+    desc: 'Secure Architecture & DevSecOps',
+    pillClass:
+      'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  },
+  PURPLE: {
+    label: 'Purple House',
+    shortLabel: 'Purple',
+    cssVar: 'var(--house-purple)',
+    hex: '#7C3AED',
+    desc: 'Cryptography, OSINT & Threat Research',
+    pillClass:
+      'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300',
+  },
+} as const;
+
+const PROVIDER_NAMES: Record<string, string> = {
+  GITHUB: 'GitHub',
+  CODEFORCES: 'Codeforces',
+  LEETCODE: 'LeetCode',
+  GFG: 'GeeksforGeeks',
+  HTB: 'HackTheBox',
+  THM: 'TryHackMe',
 };
 
-const PROVIDER_ICONS: Record<string, React.ReactNode> = {
-  GITHUB:     <SiGithub size={16} />,
+const PROVIDER_ICONS: Record<string, ReactNode> = {
+  GITHUB: <SiGithub size={16} />,
   CODEFORCES: <SiCodeforces size={16} />,
-  LEETCODE:   <SiLeetcode size={16} />,
-  GFG:        <SiGeeksforgeeks size={16} />,
-  HTB:        <SiHackthebox size={16} />,
-  THM:        <SiTryhackme size={16} />,
+  LEETCODE: <SiLeetcode size={16} />,
+  GFG: <SiGeeksforgeeks size={16} />,
+  HTB: <SiHackthebox size={16} />,
+  THM: <SiTryhackme size={16} />,
 };
 
 const PROVIDER_URLS: Record<string, (h: string) => string> = {
-  GITHUB:     (h: string) => `https://github.com/${h}`,
+  GITHUB: (h: string) => `https://github.com/${h}`,
   CODEFORCES: (h: string) => `https://codeforces.com/profile/${h}`,
-  LEETCODE:   (h: string) => `https://leetcode.com/${h}`,
-  GFG:        (h: string) => `https://auth.geeksforgeeks.org/user/${h}`,
-  HTB:        (h: string) => `https://app.hackthebox.com/users/${h}`,
-  THM:        (h: string) => `https://tryhackme.com/p/${h}`,
+  LEETCODE: (h: string) => `https://leetcode.com/${h}`,
+  GFG: (h: string) => `https://auth.geeksforgeeks.org/user/${h}`,
+  HTB: (h: string) => `https://app.hackthebox.com/users/${h}`,
+  THM: (h: string) => `https://tryhackme.com/p/${h}`,
 };
 
-// ─── Activity Heatmap ─────────────────────────────────────────────────────────
+const STAT_LABELS: Record<string, string> = {
+  publicRepos: 'Repos',
+  repos: 'Repos',
+  totalCommits: 'Commits',
+  commits: 'Commits',
+  contributions: 'Contributions',
+  followers: 'Followers',
+  rating: 'Rating',
+  maxRating: 'Peak rating',
+  rank: 'Rank',
+  maxRank: 'Max rank',
+  solved: 'Solved',
+  totalSolved: 'Solved',
+  problemsSolved: 'Solved',
+  easySolved: 'Easy',
+  mediumSolved: 'Medium',
+  hardSolved: 'Hard',
+  ownedRoot: 'Root owns',
+  rootOwns: 'Root owns',
+  systemOwns: 'System owns',
+  ownedUser: 'User owns',
+  userOwns: 'User owns',
+  respect: 'Respect',
+  points: 'Platform pts',
+  codingScore: 'Score',
+  score: 'Score',
+  completedRooms: 'Rooms',
+  roomsCompleted: 'Rooms',
+  badges: 'Badges',
+  streak: 'Streak',
+};
 
-function ActivityHeatmap({ heatmap = [], houseColor, activePlatforms = [] }: { heatmap?: { date: string; points: number; summary?: string; details?: Record<string, number> }[], houseColor: string, activePlatforms?: string[] }) {
+function humanizeStatKey(key: string): string {
+  if (STAT_LABELS[key]) return STAT_LABELS[key]!;
+  return key
+    .replace(/_/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/^./, (c) => c.toUpperCase());
+}
+
+function extractParsedMetrics(
+  parsedStats?: Record<string, unknown> | null,
+): { label: string; value: string }[] {
+  if (!parsedStats || typeof parsedStats !== 'object') return [];
+  const ignoredKeys = new Set([
+    'avatar',
+    'avatarUrl',
+    'handle',
+    'username',
+    'daily',
+    'calendar',
+    'submissionCalendar',
+    'heatmap',
+    'history',
+    'recent',
+    'raw',
+  ]);
+
+  const entries: { label: string; value: string }[] = [];
+  for (const [key, rawVal] of Object.entries(parsedStats)) {
+    if (ignoredKeys.has(key) || rawVal === null || rawVal === undefined) continue;
+    if (typeof rawVal === 'number') {
+      entries.push({
+        label: humanizeStatKey(key),
+        value: rawVal.toLocaleString(),
+      });
+    } else if (typeof rawVal === 'string' && rawVal.trim().length > 0 && rawVal.length <= 24) {
+      entries.push({
+        label: humanizeStatKey(key),
+        value: rawVal,
+      });
+    }
+    if (entries.length >= 4) break;
+  }
+  return entries;
+}
+
+// ─── 365-Day Activity Heatmap (Dark & Light Studio Safe) ──────────────────────
+
+function ActivityHeatmap({
+  heatmap = [],
+  houseCssVar,
+  activePlatforms = [],
+}: {
+  heatmap?: {
+    date: string;
+    points: number;
+    summary?: string;
+    details?: Record<string, number>;
+  }[];
+  houseCssVar: string;
+  activePlatforms?: string[];
+}) {
   const [filter, setFilter] = useState<string>('All');
-  const [tooltip, setTooltip] = useState<{ x: number, y: number, content: string } | null>(null);
+  const [tooltip, setTooltip] = useState<{
+    x: number;
+    y: number;
+    content: string;
+  } | null>(null);
 
   const availablePlatforms = useMemo(() => {
     return ['All', ...[...(activePlatforms || [])].sort()];
   }, [activePlatforms]);
 
   const cells = useMemo(() => {
-    const map: Record<string, { points: number; summary?: string; details?: Record<string, number> }> = {};
+    const map: Record<
+      string,
+      { points: number; summary?: string; details?: Record<string, number> }
+    > = {};
     if (heatmap && Array.isArray(heatmap)) {
-      heatmap.forEach(({ date, points, summary, details }) => { map[date] = { points, summary, details }; });
+      heatmap.forEach(({ date, points, summary, details }) => {
+        map[date] = { points, summary, details };
+      });
     }
     const today = new Date();
-    const result: { date: Date | null; points: number; dateStr: string; summary?: string; details?: Record<string, number> }[] = [];
-    
+    const result: {
+      date: Date | null;
+      points: number;
+      dateStr: string;
+      summary?: string;
+      details?: Record<string, number>;
+    }[] = [];
+
     const startDate = new Date(today);
     startDate.setDate(today.getDate() - 364);
-    
+
     for (let i = 0; i < startDate.getDay(); i++) {
       result.push({ date: null, points: 0, dateStr: '' });
     }
@@ -110,103 +315,186 @@ function ActivityHeatmap({ heatmap = [], houseColor, activePlatforms = [] }: { h
       const dateStr = d.toISOString().split('T')[0]!;
       const data = map[dateStr];
       let points = data?.points ?? 0;
-      let summary = data?.summary;
-      
+
       if (filter !== 'All' && data?.details) {
         points = data.details[filter] ?? 0;
       }
-      
-      result.push({ date: d, points, dateStr, summary, details: data?.details });
+
+      result.push({
+        date: d,
+        points,
+        dateStr,
+        summary: data?.summary,
+        details: data?.details,
+      });
     }
     return result;
   }, [heatmap, filter]);
 
-  const maxPts = Math.max(...cells.map(c => c.points), 1);
-  const weeks: typeof cells[] = [];
+  const totalContributions = useMemo(
+    () => cells.reduce((sum, c) => sum + (c.date ? c.points : 0), 0),
+    [cells],
+  );
+
+  const activeDaysCount = useMemo(
+    () => cells.filter((c) => c.date && c.points > 0).length,
+    [cells],
+  );
+
+  const maxPts = Math.max(...cells.map((c) => c.points), 1);
+  const weeks: (typeof cells)[] = [];
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
 
-  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
   const monthLabels: { label: string; weekIndex: number }[] = [];
   let lastMonth = -1;
   weeks.forEach((week, wi) => {
-    const validDay = week.find(d => d.date);
+    const validDay = week.find((d) => d.date);
     if (!validDay) return;
     const m = validDay.date!.getMonth();
-    if (m !== lastMonth) { monthLabels.push({ label: months[m]!, weekIndex: wi }); lastMonth = m; }
+    if (m !== lastMonth) {
+      monthLabels.push({ label: months[m]!, weekIndex: wi });
+      lastMonth = m;
+    }
   });
 
   return (
-    <div className="w-full bg-card text-card-foreground rounded-[2rem] p-8 shadow-sm border border-gray-100/50">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4">
+    <div className="w-full rounded-2xl border border-border bg-card p-6 text-card-foreground">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
         <div>
-          <h3 className="text-lg font-bold text-foreground font-display">Activity Matrix</h3>
-          <p className="text-sm text-muted-foreground font-sans mt-1">Platform engagement over the last year</p>
-        </div>
-        
-        {availablePlatforms.length > 1 && (
-          <div className="flex gap-2 text-xs font-mono">
-            {availablePlatforms.map(p => (
-              <button
-                key={p}
-                onClick={() => setFilter(p)}
-                style={{
-                  background: filter === p ? houseColor : 'white',
-                  color: filter === p ? 'white' : '#6b7280',
-                  borderColor: filter === p ? houseColor : '#e5e7eb'
-                }}
-                className="px-3 py-1 rounded-md border transition-colors"
-              >
-                {p}
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <h3 className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
+              365-Day Proof-of-Work Matrix
+            </h3>
+            <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-semibold text-foreground tabular-nums">
+              {totalContributions.toLocaleString()} events · {activeDaysCount} active days
+            </span>
           </div>
-        )}
+          <p className="text-xs text-muted-foreground mt-1">
+            Continuous output across linked engineering and security telemetry feeds
+          </p>
+        </div>
+
+        {availablePlatforms.length > 1 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {availablePlatforms.map((p) => {
+              const isSelected = filter === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setFilter(p)}
+                  className={cn(
+                    'rounded-full border px-3 py-1 font-mono text-xs font-semibold cursor-pointer transition-[transform,background-color,color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                    isSelected
+                      ? 'border-transparent bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E]'
+                      : 'border-border bg-secondary/55 text-muted-foreground hover-fine:hover:bg-secondary hover-fine:hover:text-foreground',
+                  )}
+                >
+                  {p}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
 
       <div className="relative">
-        {tooltip && (
-          <div style={{ left: tooltip.x, top: tooltip.y - 8 }} className="fixed -translate-x-1/2 -translate-y-full bg-gray-900 text-white px-3 py-1.5 rounded-lg text-xs font-mono whitespace-pre-line pointer-events-none z-50 text-center shadow-lg">
+        {tooltip ? (
+          <div
+            style={{ left: tooltip.x, top: tooltip.y - 8 }}
+            className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-xl border border-border bg-popover px-3 py-1.5 text-center font-mono text-[11px] whitespace-pre-line text-popover-foreground shadow-lg tabular-nums"
+          >
             {tooltip.content}
-            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 border-4 border-transparent border-t-gray-900" />
           </div>
-        )}
+        ) : null}
 
-        <div className="overflow-x-auto pb-4 scrollbar-hide">
-          <div className="flex gap-0 mb-1 relative h-4" style={{ minWidth: `${weeks.length * 15}px` }}>
+        <div className="overflow-x-auto pb-3 no-scrollbar">
+          <div
+            className="relative mb-1.5 flex h-4 gap-0"
+            style={{ minWidth: `${weeks.length * 15}px` }}
+          >
             {monthLabels.map(({ label, weekIndex }) => (
-              <div key={`${label}-${weekIndex}`} style={{ left: `${weekIndex * 15}px` }} className="absolute text-[10px] text-gray-400 font-mono">
+              <div
+                key={`${label}-${weekIndex}`}
+                style={{ left: `${weekIndex * 15}px` }}
+                className="absolute font-mono text-[10px] text-muted-foreground"
+              >
                 {label}
               </div>
             ))}
           </div>
-          <div className="flex gap-1" style={{ minWidth: `${weeks.length * 15}px` }}>
+
+          <div
+            className="flex gap-1"
+            style={{ minWidth: `${weeks.length * 15}px` }}
+          >
             {weeks.map((week, wi) => (
               <div key={wi} className="flex flex-col gap-1">
                 {week.map((cell, di) => {
                   if (!cell.date) {
-                    return <div key={di} className="w-3 h-3 rounded-sm bg-transparent" />;
+                    return (
+                      <div key={di} className="size-3 rounded-[3px] bg-transparent" />
+                    );
                   }
-                  const intensity = cell.points === 0 ? 0 : Math.max(0.3, cell.points / maxPts);
-                  const dateFormatted = new Date(cell.dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-                  let tooltipContent = cell.points > 0 ? `${cell.points} contributions on ${dateFormatted}` : `No activity on ${dateFormatted}`;
-                  if (filter === 'All' && cell.details && Object.keys(cell.details).length > 0) {
+                  const intensity =
+                    cell.points === 0 ? 0 : Math.max(0.32, cell.points / maxPts);
+                  const dateFormatted = new Date(cell.dateStr).toLocaleDateString(
+                    'en-US',
+                    { month: 'short', day: 'numeric', year: 'numeric' },
+                  );
+                  let tooltipContent =
+                    cell.points > 0
+                      ? `${cell.points} contributions on ${dateFormatted}`
+                      : `No activity on ${dateFormatted}`;
+                  if (
+                    filter === 'All' &&
+                    cell.details &&
+                    Object.keys(cell.details).length > 0
+                  ) {
                     const detailsText = Object.entries(cell.details)
-                      .filter(([_, count]) => count > 0)
+                      .filter(([, count]) => count > 0)
                       .map(([provider, count]) => `${count} ${provider}`)
-                      .join(' • ');
+                      .join(' · ');
                     if (detailsText) {
                       tooltipContent = `${tooltipContent}\n(${detailsText})`;
                     }
                   }
+
                   return (
-                    <div key={di}
+                    <div
+                      key={di}
                       onMouseEnter={(e) => {
                         const rect = e.currentTarget.getBoundingClientRect();
-                        setTooltip({ x: rect.left + rect.width / 2, y: rect.top, content: tooltipContent });
+                        setTooltip({
+                          x: rect.left + rect.width / 2,
+                          y: rect.top,
+                          content: tooltipContent,
+                        });
                       }}
                       onMouseLeave={() => setTooltip(null)}
-                      className={`w-3 h-3 rounded-sm transition-opacity hover:ring-2 ring-gray-300 ${cell.points === 0 ? 'bg-muted/50' : ''}`}
-                      style={cell.points > 0 ? { backgroundColor: houseColor, opacity: intensity } : {}}
+                      className={cn(
+                        'size-3 rounded-[3px] transition-opacity duration-150 hover-fine:hover:ring-1 hover-fine:hover:ring-foreground/45',
+                        cell.points === 0 && 'bg-secondary',
+                      )}
+                      style={
+                        cell.points > 0
+                          ? { backgroundColor: houseCssVar, opacity: intensity }
+                          : undefined
+                      }
                     />
                   );
                 })}
@@ -215,10 +503,17 @@ function ActivityHeatmap({ heatmap = [], houseColor, activePlatforms = [] }: { h
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-1 mt-2 justify-end text-[10px] text-gray-400 font-mono">
+
+      <div className="mt-2 flex items-center justify-end gap-1.5 font-mono text-[10px] text-muted-foreground">
         <span>Less</span>
-        {[0, 0.3, 0.55, 0.8, 1].map((op, i) => (
-          <div key={i} className={`w-3 h-3 rounded-sm ${op === 0 ? 'bg-muted/50' : ''}`} style={op > 0 ? { backgroundColor: houseColor, opacity: op } : {}} />
+        {[0, 0.32, 0.55, 0.8, 1].map((op, i) => (
+          <div
+            key={i}
+            className={cn('size-3 rounded-[3px]', op === 0 && 'bg-secondary')}
+            style={
+              op > 0 ? { backgroundColor: houseCssVar, opacity: op } : undefined
+            }
+          />
         ))}
         <span>More</span>
       </div>
@@ -226,14 +521,13 @@ function ActivityHeatmap({ heatmap = [], houseColor, activePlatforms = [] }: { h
   );
 }
 
-// ─── MAIN COMPONENT ───────────────────────────────────────────────────────────
+// ─── Main Student Dossier Page ────────────────────────────────────────────────
 
 export function ProfilePortfolio() {
   const { userId } = useParams();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  
-  // States
+
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showIntegrationsModal, setShowIntegrationsModal] = useState(false);
   const [showAchievementModal, setShowAchievementModal] = useState(false);
@@ -241,486 +535,1087 @@ export function ProfilePortfolio() {
   const [showProfileEditor, setShowProfileEditor] = useState(false);
   const [showCertificateModal, setShowCertificateModal] = useState(false);
   const [hasDismissedOnboarding, setHasDismissedOnboarding] = useState(false);
-  const [activityTab, setActivityTab] = useState<'ACHIEVEMENTS' | 'ACTIVITY'>('ACHIEVEMENTS');
-  const [copied, setCopied] = useState(false);
+  const [ledgerFilter, setLedgerFilter] = useState<'ALL' | 'ACTIVITY' | 'ACHIEVEMENTS'>('ALL');
+  const [confirmDeleteCertId, setConfirmDeleteCertId] = useState<string | null>(null);
+  const [certActionError, setCertActionError] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<{ src: string; title: string } | null>(null);
 
-  // Queries
   const { data, isLoading, error } = useQuery({
     queryKey: ['profile', userId || user?.id],
     queryFn: async () => {
       const targetId = userId || user?.id;
-      if (!targetId) throw new Error("No user ID");
+      if (!targetId) throw new Error('No user ID');
       const res = await api.get(`/users/${targetId}/profile`);
-      return res.data;
+      return res.data as ProfileData;
     },
-    enabled: !!(userId || user?.id)
+    enabled: !!(userId || user?.id),
   });
 
   const { data: transferStatus } = useQuery({
     queryKey: ['house-transfer', userId || 'me'],
     queryFn: async () => {
       const res = await api.get('/users/me/house-transfer');
-      return res.data;
+      return res.data as { hasPending?: boolean };
     },
-    enabled: (!userId || userId === user?.id) && !!user
+    enabled: (!userId || userId === user?.id) && !!user,
   });
-
-  const handleShare = () => {
-    if (!profile) return;
-    const url = `${window.location.origin}/profile/${profile.id}`;
-    navigator.clipboard.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
 
   const deleteCertMutation = useMutation({
     mutationFn: async (id: string) => {
       await api.delete(`/integrations/certs/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['profile'] });
+      setConfirmDeleteCertId(null);
+      setCertActionError(null);
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
     },
-    onError: (err: any) => {
-      alert(err?.response?.data?.error || "Failed to delete certificate");
-    }
+    onError: (err: unknown) => {
+      const msg =
+        typeof err === 'object' &&
+        err !== null &&
+        'response' in err &&
+        typeof (err as { response?: { data?: { error?: string } } }).response?.data?.error === 'string'
+          ? (err as { response: { data: { error: string } } }).response.data.error
+          : 'Failed to delete certificate.';
+      setCertActionError(msg);
+      setConfirmDeleteCertId(null);
+    },
   });
 
   const handleViewCertificate = async (id: string) => {
+    setCertActionError(null);
     try {
       const res = await api.get(`/integrations/certs/${id}/view`);
       if (res.data.url) {
         window.open(res.data.url, '_blank', 'noopener,noreferrer');
       }
-    } catch (err) {
-      console.error('Failed to load certificate preview');
+    } catch {
+      setCertActionError('Could not open certificate preview. Please try again.');
     }
   };
 
-  if (isLoading) return <div className="p-8 text-center text-muted-foreground font-mono">Loading dossier...</div>;
-  if (error || !data) return <div className="p-8 text-center text-rose-500 font-mono">Profile not found.</div>;
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-16 text-center">
+        <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 font-mono text-xs text-muted-foreground">
+          Loading operative dossier…
+        </span>
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+        <div className="rounded-2xl border border-rose-500/25 bg-rose-500/10 p-6 font-mono text-sm text-rose-600 dark:text-rose-400">
+          Operative dossier not found.
+        </div>
+      </div>
+    );
+  }
 
   const profile: ProfileData = data;
   const isOwner = !userId || userId === user?.id;
   const hConf = HOUSE_CONFIG[profile.house] || HOUSE_CONFIG.RED;
-  const hColor = hConf.color;
+  const shareUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/profile/${profile.id}`
+      : `/profile/${profile.id}`;
+
+  const syncByProvider = new Map(
+    (profile.syncs || []).map((s) => [s.provider, s]),
+  );
+
+  // Dossier readiness check (calm dismissible strip instead of intrusive auto-popup modal)
+  const hasIdentity = Boolean(profile.bio && profile.workDomain);
+  const hasLinkedAccounts = (profile.profileLinks?.length ?? 0) > 0;
+  const hasCredentials =
+    (profile.achievements?.length ?? 0) > 0 ||
+    (profile.certificates?.length ?? 0) > 0;
+  const completedStages =
+    (hasIdentity ? 1 : 0) + (hasLinkedAccounts ? 1 : 0) + (hasCredentials ? 1 : 0);
+  const readinessPct = Math.round((completedStages / 3) * 100);
+  const showReadinessStrip =
+    isOwner && completedStages < 3 && !hasDismissedOnboarding;
+
+  const anchoredCount =
+    (profile.achievements || []).filter((a) => a.isAnchored || a.blockchainTxHash)
+      .length +
+    (profile.certificates || []).filter((c) => c.isAnchored || c.blockchainTxHash)
+      .length;
 
   return (
     <main className="w-full pb-20">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 font-sans">
-        
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          
-          {/* LEFT COLUMN: Avatar & Contact (4 cols) */}
-          <div className="lg:col-span-4 flex flex-col gap-6">
-            
-            {/* Profile Avatar Card */}
-            <div className="bg-card text-card-foreground rounded-[2rem] p-8 shadow-sm border border-gray-100/50 flex flex-col items-center text-center relative overflow-hidden group">
-              <div className="absolute top-0 left-0 w-full h-32 opacity-20" style={{ background: `linear-gradient(135deg, ${hColor} 0%, transparent 100%)` }}></div>
-              
-              <div className="absolute top-6 right-6">
-                <button
-                  onClick={handleShare}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-card text-card-foreground rounded-full border border-border text-muted-foreground text-xs font-semibold hover:bg-muted/50 transition-colors shadow-sm"
-                >
-                  {copied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
-                  {copied ? 'Copied' : 'Share'}
-                </button>
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6 font-sans">
+        {/* ── Calm Dismissible Dossier Readiness Card (Owner Only) ─────────── */}
+        {showReadinessStrip ? (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setHasDismissedOnboarding(true)}
+              aria-label="Dismiss readiness guide"
+              className="absolute top-3.5 right-3.5 z-10 inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
+            >
+              <X size={14} />
+            </button>
+            <ProgressRingCard
+              compact
+              title="Dossier Readiness"
+              subtitle="Complete all 3 verification pillars so faculty & recruiters see your full proof of work."
+              progress={readinessPct}
+              valueText={`${completedStages}/3`}
+              progressLabel="Ready"
+              ringStartColor="#FF5400"
+              ringEndColor={hConf.hex}
+              stages={[
+                {
+                  label: '1. Specialization & bio summary',
+                  value: hasIdentity ? 100 : 20,
+                  displayValue: hasIdentity ? 'Done' : 'Pending',
+                  color: hasIdentity ? 'bg-emerald-500' : 'bg-[#FF5400]',
+                },
+                {
+                  label: '2. Linked telemetry handles (GitHub / HTB / CF)',
+                  value: hasLinkedAccounts ? 100 : 0,
+                  displayValue: hasLinkedAccounts
+                    ? `${profile.profileLinks.length} linked`
+                    : '0 linked',
+                  color: hasLinkedAccounts ? 'bg-emerald-500' : 'bg-[#FF5400]',
+                },
+                {
+                  label: '3. Anchored certificates or CTF wins',
+                  value: hasCredentials ? 100 : 0,
+                  displayValue: hasCredentials ? 'Verified' : 'Add proof',
+                  color: hasCredentials ? 'bg-emerald-500' : 'bg-[#FF5400]',
+                },
+              ]}
+              footerSlot={
+                <div className="flex flex-wrap items-center gap-2">
+                  {!hasIdentity ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowProfileEditor(true)}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#0A0A0A] px-3.5 text-xs font-semibold text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
+                    >
+                      <Settings01Icon size={14} />
+                      <span>Edit profile</span>
+                    </button>
+                  ) : null}
+                  {!hasLinkedAccounts ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowIntegrationsModal(true)}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-3.5 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/80 active:scale-[0.97]"
+                    >
+                      <CodeIcon size={14} />
+                      <span>Link accounts</span>
+                    </button>
+                  ) : null}
+                  {!hasCredentials ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowCertificateModal(true)}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-3.5 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/80 active:scale-[0.97]"
+                    >
+                      <FileCheckIcon size={14} />
+                      <span>Upload cert</span>
+                    </button>
+                  ) : null}
+                </div>
+              }
+            />
+          </div>
+        ) : null}
+
+        {/* ── Top Architectural Identity & Seasonal Standing Bento ─────────── */}
+        <section
+          className="relative overflow-hidden rounded-2xl border border-border bg-card"
+          style={{
+            borderTopColor: `color-mix(in srgb, ${hConf.cssVar} 55%, var(--border))`,
+          }}
+        >
+          <div
+            aria-hidden="true"
+            className="h-1 w-full"
+            style={{ backgroundColor: hConf.cssVar }}
+          />
+
+          <GraphPaperBackground cellSize={28} className="p-6 sm:p-8">
+            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+              {/* Left: Avatar + Name + House + Bio */}
+              <div className="flex flex-col sm:flex-row items-start gap-5 min-w-0 flex-1">
+                <div className="group relative size-24 sm:size-28 shrink-0 rounded-2xl border border-border bg-secondary overflow-hidden">
+                  <img
+                    src={
+                      profile.avatar?.startsWith('data:image')
+                        ? profile.avatar
+                        : `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(
+                            profile.avatar || profile.name,
+                          )}&backgroundColor=transparent`
+                    }
+                    alt={profile.name}
+                    className="size-full object-cover"
+                  />
+                  {isOwner ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowAvatarModal(true)}
+                      aria-label="Change avatar"
+                      className="absolute inset-0 flex items-center justify-center bg-black/55 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                    >
+                      <Pencil size={18} />
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider',
+                        hConf.pillClass,
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full"
+                        style={{ backgroundColor: hConf.cssVar }}
+                      />
+                      {hConf.label}
+                    </span>
+
+                    {anchoredCount > 0 ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums">
+                        <IdVerifiedIcon size={13} className="text-[#FF5400]" />
+                        {anchoredCount} on-chain {anchoredCount === 1 ? 'proof' : 'proofs'}
+                      </span>
+                    ) : null}
+
+                    {isOwner ? (
+                      transferStatus?.hasPending ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                          <Clock size={11} />
+                          Transfer pending
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setShowTransferModal(true)}
+                          className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground cursor-pointer"
+                        >
+                          <ArrowLeftRight size={11} />
+                          <span>Transfer house</span>
+                        </button>
+                      )
+                    ) : null}
+                  </div>
+
+                  <h1 className="font-display-condensed text-4xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-none">
+                    {profile.name}
+                  </h1>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                    {profile.workDomain ? (
+                      <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                        <Briefcase size={13} className="text-[#FF5400]" />
+                        {profile.workDomain}
+                      </span>
+                    ) : (
+                      <span>{hConf.desc}</span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                      <Calendar size={13} />
+                      Operative since{' '}
+                      {new Date(profile.memberSince).toLocaleDateString('en-US', {
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </span>
+                  </div>
+
+                  {profile.bio ? (
+                    <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground pt-1">
+                      {profile.bio}
+                    </p>
+                  ) : null}
+                </div>
               </div>
 
-              <div className="relative z-10 w-32 h-32 rounded-full border-4 border-white shadow-md bg-card text-card-foreground overflow-hidden mb-5 mt-4 flex items-center justify-center group-hover:shadow-lg transition-shadow">
-                <img 
-                  src={profile.avatar?.startsWith("data:image") ? profile.avatar : `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(profile.avatar || profile.name)}&backgroundColor=transparent`} 
-                  alt="Avatar"
-                  className="w-full h-full object-cover"
+              {/* Right: Share Dossier + Owner Edit Action */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <CopyButton
+                  value={shareUrl}
+                  label="Share dossier"
+                  copiedLabel="URL copied"
+                  size="sm"
                 />
-                {isOwner && (
-                  <button 
-                    onClick={() => setShowAvatarModal(true)}
-                    className="absolute inset-0 bg-gray-900/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                {isOwner ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowProfileEditor(true)}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#0A0A0A] px-3.5 text-xs font-semibold text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 active:scale-[0.97]"
                   >
-                    <PencilSimple size={24} weight="bold" className="text-white" />
+                    <Settings01Icon size={14} />
+                    <span>Edit dossier</span>
                   </button>
-                )}
-              </div>
-              
-              <h1 className="text-3xl font-bold text-foreground font-display mb-1">{profile.name}</h1>
-              <div className="flex items-center gap-2 mb-6">
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider" style={{ backgroundColor: hConf.bg, color: hColor, border: `1px solid ${hColor}40` }}>
-                  {hConf.label}
-                </span>
-                {isOwner && (
-                  transferStatus?.hasPending ? (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-600 border border-amber-200 flex items-center gap-1">
-                      <HourglassMedium size={10} weight="bold" /> Pending
-                    </span>
-                  ) : (
-                    <button onClick={() => setShowTransferModal(true)} className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-muted/50 text-muted-foreground border border-border hover:bg-muted flex items-center gap-1 transition-colors">
-                      <ArrowsLeftRight size={10} /> Transfer
-                    </button>
-                  )
-                )}
-              </div>
-              
-              <div className="w-full flex mt-2">
-                <div className="bg-muted/50 rounded-2xl p-4 flex flex-col items-center justify-center w-full">
-                  <p className="text-xs text-muted-foreground font-bold uppercase tracking-wider mb-1">Total Points</p>
-                  <p className="text-3xl font-black font-heading" style={{ color: hColor }}>{profile.points.toLocaleString()}</p>
-                </div>
+                ) : null}
               </div>
             </div>
 
-            {/* Contact & Details */}
-            <div className="bg-card text-card-foreground rounded-[2rem] p-8 shadow-sm border border-gray-100/50">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-lg font-bold text-foreground font-display">Identity & Focus</h3>
-                {isOwner && (
-                  <button onClick={() => setShowProfileEditor(true)} className="text-muted-foreground hover:text-foreground dark:hover:text-white p-1.5 rounded-lg hover:bg-muted/70 transition-colors" title="Edit Profile">
-                    <PencilSimple size={18} />
-                  </button>
-                )}
+            {/* ── Current Semester Standing KPI Strip (Points + Dept Rank + House Rank) ── */}
+            <div className="mt-7 pt-6 border-t border-border">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5">
+                <div className="flex items-center gap-2">
+                  <TrophyIcon size={16} className="text-[#FF5400]" />
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-foreground">
+                    Current Semester Standing
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Term points reset each semester; verified credentials and synced stats remain permanent.
+                </p>
               </div>
-              <div className="space-y-4">
-                <div className="flex items-center gap-4 text-muted-foreground">
-                  <div className="w-10 h-10 rounded-xl bg-muted/50 flex items-center justify-center text-muted-foreground">
-                    <CalendarBlank size={18} />
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-xl border border-border bg-secondary/45 px-4 py-3.5">
+                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                    Term Points
+                  </span>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span
+                      className="font-display-condensed text-3xl sm:text-4xl font-extrabold tabular-nums"
+                      style={{ color: hConf.cssVar }}
+                    >
+                      {profile.points.toLocaleString()}
+                    </span>
+                    <span className="font-mono text-xs font-medium text-muted-foreground">
+                      pts
+                    </span>
                   </div>
-                  <span className="font-medium text-sm">Joined {new Date(profile.memberSince).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span>
                 </div>
 
-                {profile.workDomain && (
-                  <div className="flex items-center gap-4 text-muted-foreground">
-                    <div className="w-10 h-10 rounded-xl bg-muted/50 flex items-center justify-center text-muted-foreground">
-                      <Briefcase size={18} />
-                    </div>
-                    <span className="font-medium text-sm">{profile.workDomain}</span>
+                <div className="rounded-xl border border-border bg-secondary/45 px-4 py-3.5">
+                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                    Department Standing
+                  </span>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="font-display-condensed text-3xl sm:text-4xl font-extrabold text-foreground tabular-nums">
+                      Dept #{profile.rankOverall}
+                    </span>
+                    <Link
+                      to="/leaderboard"
+                      className="font-mono text-[11px] font-semibold text-[#FF5400] hover-fine:hover:underline"
+                    >
+                      Standings ↗
+                    </Link>
                   </div>
-                )}
+                </div>
+
+                <div className="rounded-xl border border-border bg-secondary/45 px-4 py-3.5">
+                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                    {hConf.label} Rank
+                  </span>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="font-display-condensed text-3xl sm:text-4xl font-extrabold text-foreground tabular-nums">
+                      {profile.rankInHouse !== null
+                        ? `House #${profile.rankInHouse}`
+                        : 'House —'}
+                    </span>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {hConf.shortLabel} roster
+                    </span>
+                  </div>
+                </div>
               </div>
-              
-              {/* Bio directly in Identity block to save space */}
-              {(profile.bio || isOwner) && (
-                <div className="mt-6 pt-6 border-t border-border">
-                  <p className={`text-sm leading-relaxed ${profile.bio ? 'text-muted-foreground' : 'text-muted-foreground/70 italic'}`}>
-                    {profile.bio || (isOwner ? 'No bio yet. Click the pencil icon above to add a summary for your public profile.' : 'No bio provided.')}
+            </div>
+          </GraphPaperBackground>
+        </section>
+
+        {/* ── Permanent Proof of Work Section Divider ───────────────────────── */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pt-2">
+          <div className="flex items-center gap-2.5">
+            <Layers01Icon size={18} className="text-[#FF5400]" />
+            <h2 className="font-display-condensed text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+              Permanent Proof of Work
+            </h2>
+          </div>
+          <span className="font-mono text-xs text-muted-foreground">
+            Non-resetting credentials, live platform output &amp; cryptographic notary records
+          </span>
+        </div>
+
+        {/* ── Two-Column Bento Grid ─────────────────────────────────────────── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* LEFT COLUMN (5 cols): Synced Telemetry + Technical Skills + Badges */}
+          <div className="lg:col-span-5 flex flex-col gap-6">
+            {/* 1. Synced External Telemetry Cards */}
+            <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex size-8 items-center justify-center rounded-xl border border-border bg-secondary text-foreground">
+                    <CodeIcon size={16} />
+                  </div>
+                  <div>
+                    <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
+                      Synced Telemetry
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      Verified external platform output
+                    </p>
+                  </div>
+                </div>
+                {isOwner ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowIntegrationsModal(true)}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary/70 px-3 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary active:scale-[0.97]"
+                  >
+                    <Settings01Icon size={13} />
+                    <span>Manage</span>
+                  </button>
+                ) : null}
+              </div>
+
+              {profile.profileLinks.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-7 px-4 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    {isOwner
+                      ? 'Link GitHub, HackTheBox, or Codeforces to showcase live proof-of-work stats.'
+                      : 'No public external telemetry platforms linked yet.'}
                   </p>
+                  {isOwner ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowIntegrationsModal(true)}
+                      className="mt-3 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#FF5400] px-4 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
+                    >
+                      <Plus size={13} />
+                      <span>Connect platforms</span>
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {profile.profileLinks.map((link) => {
+                    const sync = syncByProvider.get(link.provider);
+                    const metrics = extractParsedMetrics(sync?.parsedStats);
+                    const statusUpper = (sync?.status || '').toUpperCase();
+                    const isSyncedOk = statusUpper === 'COMPLETED';
+                    const isFailed = statusUpper === 'FAILED';
+                    const lastSyncDate = sync?.lastSyncedAt
+                      ? new Date(sync.lastSyncedAt).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                        })
+                      : null;
+
+                    return (
+                      <div
+                        key={link.provider}
+                        className="rounded-xl border border-border bg-secondary/30 p-3.5 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-foreground/25 hover-fine:hover:bg-secondary/50"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground">
+                              {PROVIDER_ICONS[link.provider] ?? <CodeIcon size={15} />}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-sm font-semibold text-foreground">
+                                  {PROVIDER_NAMES[link.provider] ?? link.provider}
+                                </span>
+                                <span
+                                  title={
+                                    isSyncedOk
+                                      ? 'Telemetry verified'
+                                      : isFailed
+                                        ? 'Last sync failed'
+                                        : 'Sync pending'
+                                  }
+                                  className={cn(
+                                    'size-2 shrink-0 rounded-full',
+                                    isSyncedOk
+                                      ? 'bg-emerald-500'
+                                      : isFailed
+                                        ? 'bg-rose-500'
+                                        : 'bg-amber-500',
+                                  )}
+                                />
+                              </div>
+                              {lastSyncDate ? (
+                                <span className="block font-mono text-[10px] text-muted-foreground tabular-nums">
+                                  Synced {lastSyncDate}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <a
+                            href={
+                              PROVIDER_URLS[link.provider]?.(link.externalHandle) ||
+                              '#'
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground transition-colors duration-150 hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:text-[#FF5400]"
+                          >
+                            <span className="max-w-[110px] truncate">
+                              {link.provider === 'HTB'
+                                ? `#${link.externalHandle}`
+                                : link.externalHandle}
+                            </span>
+                            <ArrowUpRight size={12} />
+                          </a>
+                        </div>
+
+                        {metrics.length > 0 ? (
+                          <div className="mt-3 grid grid-cols-2 gap-2 pt-2.5 border-t border-border/70">
+                            {metrics.map((m) => (
+                              <div
+                                key={m.label}
+                                className="rounded-lg border border-border/70 bg-card px-2.5 py-1.5"
+                              >
+                                <span className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground truncate">
+                                  {m.label}
+                                </span>
+                                <span className="block font-mono text-xs font-bold text-foreground tabular-nums truncate">
+                                  {m.value}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
 
-            {/* Skills Card (Dynamic) */}
-            {(profile.skills.length > 0 || isOwner) && (
-              <div className="bg-card text-card-foreground rounded-[2rem] p-8 shadow-sm border border-border">
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="text-lg font-bold text-foreground font-display">Technical Skills</h3>
-                  {isOwner && (
-                    <button onClick={() => setShowProfileEditor(true)} className="text-muted-foreground hover:text-foreground dark:hover:text-white p-1.5 rounded-lg hover:bg-muted/70 transition-colors" title="Edit Skills">
-                      <PencilSimple size={18} />
+            {/* 2. Technical Skills (Hidden if empty on public recruiter view) */}
+            {profile.skills.length > 0 || isOwner ? (
+              <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
+                    Technical Arsenal
+                  </h3>
+                  {isOwner ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowProfileEditor(true)}
+                      className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-secondary/60 text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
+                      title="Edit skills"
+                    >
+                      <Pencil size={13} />
                     </button>
-                  )}
+                  ) : null}
                 </div>
+
                 {profile.skills.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {profile.skills.map((skill, index) => (
-                      <span key={index} className="px-3 py-1.5 bg-muted/50 border border-border text-muted-foreground text-sm font-medium rounded-lg">
+                  <div className="flex flex-wrap gap-1.5">
+                    {profile.skills.map((skill, idx) => (
+                      <span
+                        key={`${skill}-${idx}`}
+                        className="rounded-full border border-border bg-secondary/55 px-3 py-1 text-xs font-medium text-foreground"
+                      >
                         {skill}
                       </span>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground italic">No skills added yet.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Add your core security tools, languages, and frameworks in Edit dossier.
+                  </p>
                 )}
               </div>
-            )}
-            
+            ) : null}
+
+            {/* 3. Earned Badges */}
+            {profile.badges.length > 0 || isOwner ? (
+              <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Award01Icon size={17} className="text-amber-500" />
+                    <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
+                      Department Honors &amp; Badges
+                    </h3>
+                  </div>
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                    {profile.badges.length}
+                  </span>
+                </div>
+                <BadgeWallet
+                  badges={profile.badges}
+                  emptyMessage="Earn merit badges through seasonal milestones and the Perks Store."
+                />
+              </div>
+            ) : null}
           </div>
 
-          {/* RIGHT COLUMN: Experience, Stats, etc (8 cols) */}
-          <div className="lg:col-span-8 flex flex-col gap-6">
-            
-            {/* Work Experience (Dynamic) */}
-            {(profile.workExperiences.length > 0 || isOwner) && (
-              <div className="bg-card text-card-foreground rounded-[2rem] p-8 shadow-sm border border-border">
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="text-lg font-bold text-foreground font-display">Work Experience</h3>
-                  {isOwner && (
-                    <button onClick={() => setShowProfileEditor(true)} className="text-muted-foreground hover:text-foreground dark:hover:text-white p-1.5 rounded-lg hover:bg-muted/70 transition-colors" title="Edit Experience">
-                      <PencilSimple size={18} />
-                    </button>
-                  )}
+          {/* RIGHT COLUMN (7 cols): Achievements, Certifications, Experience & Seasonal Ledger */}
+          <div className="lg:col-span-7 flex flex-col gap-6">
+            {/* 1. Verified Achievements */}
+            <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex size-8 items-center justify-center rounded-xl border border-[#FF5400]/25 bg-[#FF5400]/10 text-[#FF5400]">
+                    <TrophyIcon size={16} />
+                  </div>
+                  <div>
+                    <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
+                      Verified Achievements
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      CTFs, hackathons, publications &amp; Polygon Amoy notary proofs
+                    </p>
+                  </div>
                 </div>
-                <div className="space-y-6">
-                  {profile.workExperiences.length > 0 ? (
-                    profile.workExperiences.map((exp) => (
-                      <div key={exp.id} className="relative pl-6 before:absolute before:left-0 before:top-2 before:bottom-[-24px] last:before:hidden before:w-px before:bg-gray-200">
-                        <div className="absolute left-[-4px] top-2 w-2 h-2 rounded-full bg-gray-300 ring-4 ring-white" style={{ backgroundColor: hColor }}></div>
-                        <div className="flex justify-between items-start mb-1">
-                          <h4 className="text-base font-bold text-foreground">{exp.role}</h4>
-                          <span className="text-xs font-mono text-muted-foreground bg-muted/50 px-2 py-0.5 rounded border border-border shrink-0 ml-2">
+
+                {isOwner ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAchievementModal(true)}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#FF5400] px-3.5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97]"
+                  >
+                    <Plus size={14} />
+                    <span>Log achievement</span>
+                  </button>
+                ) : null}
+              </div>
+
+              {profile.achievements && profile.achievements.length > 0 ? (
+                <div className="space-y-3">
+                  {profile.achievements.map((ach) => {
+                    const isVerifiedProof =
+                      ach.isAnchored || Boolean(ach.blockchainTxHash);
+                    return (
+                      <div
+                        key={ach.id}
+                        className="rounded-xl border border-border bg-secondary/30 p-4 space-y-2.5 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/50"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <h4 className="text-sm font-semibold text-foreground">
+                              {ach.title}
+                            </h4>
+                            <p className="mt-0.5 text-xs font-medium text-[#FF5400]">
+                              {ach.position}
+                              {ach.prize ? ` · ${ach.prize}` : ''}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <span className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                              {ach.category}
+                            </span>
+                            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                              {new Date(ach.date).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Evidence Image Thumbnails */}
+                        {ach.images && ach.images.length > 0 ? (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {ach.images.map((imgSrc, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() =>
+                                  setPreviewImage({
+                                    src: imgSrc,
+                                    title: `${ach.title} — Evidence ${idx + 1}`,
+                                  })
+                                }
+                                className="group relative size-14 overflow-hidden rounded-lg border border-border bg-card cursor-pointer transition-transform duration-150 ease-[var(--ease-out)] hover-fine:hover:scale-[1.04]"
+                              >
+                                <img
+                                  src={imgSrc}
+                                  alt={`${ach.title} evidence ${idx + 1}`}
+                                  className="size-full object-cover"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+
+                        {/* On-Chain Notary Verification Links */}
+                        {isVerifiedProof ? (
+                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/70">
+                            <Link
+                              to={`/verify/${ach.id}`}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 transition-colors duration-150 hover-fine:hover:bg-emerald-500/20"
+                            >
+                              <ShieldCheckIcon size={13} />
+                              <span>Verify proof</span>
+                            </Link>
+
+                            {ach.blockchainTxHash ? (
+                              <a
+                                href={`https://amoy.polygonscan.com/tx/${ach.blockchainTxHash}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-muted-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:text-foreground"
+                              >
+                                <span>PolygonScan</span>
+                                <span aria-hidden="true">↗</span>
+                              </a>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-8 px-4 text-center text-sm text-muted-foreground">
+                  No verified competition or research achievements logged yet.
+                </div>
+              )}
+            </div>
+
+            {/* 2. Certifications (Hidden if empty on public recruiter view) */}
+            {profile.certificates.length > 0 || isOwner ? (
+              <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex size-8 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/12 text-amber-600 dark:text-amber-400">
+                      <FileCheckIcon size={16} />
+                    </div>
+                    <div>
+                      <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
+                        Certifications &amp; Licenses
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground">
+                        Vault-stored credentials &amp; cryptographic hashes
+                      </p>
+                    </div>
+                  </div>
+
+                  {isOwner ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowCertificateModal(true)}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary/70 px-3.5 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary active:scale-[0.97]"
+                    >
+                      <Plus size={13} />
+                      <span>Upload cert</span>
+                    </button>
+                  ) : null}
+                </div>
+
+                {certActionError ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-300">
+                    <span className="flex items-center gap-2">
+                      <AlertCircle size={14} className="shrink-0" />
+                      {certActionError}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCertActionError(null)}
+                      className="cursor-pointer font-semibold"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ) : null}
+
+                {profile.certificates.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {profile.certificates.map((cert) => {
+                      const isAnchoredCert =
+                        cert.isAnchored || Boolean(cert.blockchainTxHash);
+                      const isConfirmingDelete = confirmDeleteCertId === cert.id;
+
+                      return (
+                        <div
+                          key={cert.id}
+                          className="group flex flex-col justify-between rounded-xl border border-border bg-secondary/30 p-3.5 gap-3 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/55"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleViewCertificate(cert.id)}
+                              className="flex min-w-0 flex-1 items-start gap-2.5 text-left cursor-pointer"
+                            >
+                              <FileCheckIcon
+                                size={18}
+                                className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400"
+                              />
+                              <div className="min-w-0">
+                                <span className="block truncate text-sm font-semibold text-foreground hover-fine:group-hover:text-[#FF5400] transition-colors duration-150">
+                                  {cert.name}
+                                </span>
+                                <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                  {new Date(cert.createdAt).toLocaleDateString(
+                                    'en-US',
+                                    {
+                                      month: 'short',
+                                      day: 'numeric',
+                                      year: 'numeric',
+                                    },
+                                  )}
+                                  <ExternalLink size={10} />
+                                </span>
+                              </div>
+                            </button>
+
+                            {isOwner && !isConfirmingDelete ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteCertId(cert.id);
+                                }}
+                                aria-label="Delete certificate"
+                                className="rounded-lg p-1.5 text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-rose-500/10 hover-fine:hover:text-rose-500 cursor-pointer"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            ) : null}
+                          </div>
+
+                          {/* Inline two-step delete confirmation (replaces window.confirm/alert) */}
+                          {isConfirmingDelete ? (
+                            <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5">
+                              <span className="text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                                Delete credential?
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteCertId(null)}
+                                  className="rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-muted-foreground cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deleteCertMutation.isPending}
+                                  onClick={() => deleteCertMutation.mutate(cert.id)}
+                                  className="rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-semibold text-white disabled:opacity-50 cursor-pointer"
+                                >
+                                  {deleteCertMutation.isPending ? '…' : 'Confirm'}
+                                </button>
+                              </div>
+                            </div>
+                          ) : isAnchoredCert ? (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/70">
+                              <Link
+                                to={`/verify/${cert.id}`}
+                                className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 transition-colors duration-150 hover-fine:hover:bg-emerald-500/20"
+                              >
+                                <ShieldCheckIcon size={12} />
+                                <span>Verify proof</span>
+                              </Link>
+                              {cert.blockchainTxHash ? (
+                                <a
+                                  href={`https://amoy.polygonscan.com/tx/${cert.blockchainTxHash}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground transition-colors duration-150 hover-fine:hover:text-foreground"
+                                >
+                                  <span>PolygonScan ↗</span>
+                                </a>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Upload PDF or image certificates to earn verified standing points.
+                  </p>
+                )}
+              </div>
+            ) : null}
+
+            {/* 3. Work Experience (Hidden if empty on public recruiter view) */}
+            {profile.workExperiences.length > 0 || isOwner ? (
+              <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex size-8 items-center justify-center rounded-xl border border-border bg-secondary text-foreground">
+                      <Layers01Icon size={16} />
+                    </div>
+                    <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
+                      Experience &amp; Security Roles
+                    </h3>
+                  </div>
+                  {isOwner ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowProfileEditor(true)}
+                      className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-secondary/60 text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
+                      title="Edit experience"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  ) : null}
+                </div>
+
+                {profile.workExperiences.length > 0 ? (
+                  <div className="space-y-5">
+                    {profile.workExperiences.map((exp) => (
+                      <div
+                        key={exp.id}
+                        className="relative pl-5 before:absolute before:top-2 before:bottom-[-20px] before:left-0 last:before:hidden before:w-px before:bg-border"
+                      >
+                        <span
+                          aria-hidden="true"
+                          style={{ backgroundColor: hConf.cssVar }}
+                          className="absolute top-2 left-[-3.5px] size-2 rounded-full ring-4 ring-card"
+                        />
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <h4 className="text-sm font-semibold text-foreground">
+                              {exp.role}
+                            </h4>
+                            <p className="text-xs font-medium text-muted-foreground">
+                              {exp.company}
+                            </p>
+                          </div>
+                          <span className="rounded-md border border-border bg-secondary/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums">
                             {exp.duration}
                           </span>
                         </div>
-                        <p className="text-sm font-medium text-muted-foreground mb-2">{exp.company}</p>
-                        {exp.description && (
-                          <p className="text-sm text-muted-foreground leading-relaxed">{exp.description}</p>
-                        )}
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-sm text-gray-400 italic">No work experience added yet.</p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Experience / Activity Split */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              
-              {/* Point History / Public Activity */}
-              <div className="bg-card text-card-foreground rounded-[2rem] p-8 shadow-sm border border-border flex flex-col h-full max-h-[450px]">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-orange-500/10 text-orange-500 flex items-center justify-center flex-shrink-0">
-                      <Medal size={18} />
-                    </div>
-                    <h3 className="text-lg font-bold text-foreground font-display">Activity & Achievements</h3>
-                  </div>
-                  {isOwner && activityTab === 'ACHIEVEMENTS' && (
-                    <button 
-                      onClick={() => setShowAchievementModal(true)}
-                      className="text-xs font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-950/40 hover:bg-orange-100 dark:hover:bg-orange-900/50 px-3 py-1.5 rounded-md transition-colors"
-                    >
-                      Add
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex bg-muted/50 p-1 rounded-xl mb-4 flex-shrink-0 border border-border/50">
-                  <button onClick={() => setActivityTab('ACHIEVEMENTS')} className={`flex-1 text-xs font-bold py-1.5 rounded-lg transition-colors ${activityTab === 'ACHIEVEMENTS' ? 'bg-card text-card-foreground shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'}`}>Achievements</button>
-                  <button onClick={() => setActivityTab('ACTIVITY')} className={`flex-1 text-xs font-bold py-1.5 rounded-lg transition-colors ${activityTab === 'ACTIVITY' ? 'bg-card text-card-foreground shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'}`}>Activity Log</button>
-                </div>
-
-                <div className="flex-1 overflow-y-auto pr-2 scrollbar-hide space-y-3">
-                  {activityTab === 'ACHIEVEMENTS' ? (
-                    profile.achievements && profile.achievements.length > 0 ? (
-                      profile.achievements.map((ach) => (
-                        <div key={ach.id} className="flex flex-col p-3 rounded-lg border border-border bg-muted/30 hover:bg-muted/60 transition-colors">
-                          <div className="flex justify-between items-start mb-1">
-                            <span className="text-sm font-bold text-foreground">{ach.title}</span>
-                            <span className="text-xs font-mono text-muted-foreground bg-card text-card-foreground px-2 py-0.5 rounded border border-border">{ach.category}</span>
-                          </div>
-                          <div className="flex justify-between items-center text-xs text-muted-foreground mt-1.5">
-                            <span className="font-medium text-orange-600 dark:text-orange-400">{ach.position} {ach.prize && `• ${ach.prize}`}</span>
-                            <div className="flex items-center gap-2">
-                                {ach.blockchainTxHash && (
-                                    <a 
-                                        href={`https://amoy.polygonscan.com/tx/${ach.blockchainTxHash}`} 
-                                        target="_blank" 
-                                        rel="noopener noreferrer"
-                                        className="flex items-center gap-1 text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-full hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors"
-                                        title="Verified on Polygon Amoy Blockchain"
-                                    >
-                                        <SealCheck weight="fill" size={12} />
-                                        Verified SBT
-                                    </a>
-                                )}
-                                <span className="font-mono text-muted-foreground">{new Date(ach.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                            </div>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="py-6 text-center text-muted-foreground text-sm">No official achievements found.</div>
-                    )
-                  ) : (
-                    <TransactionHistory transactions={profile.recentTransactions as any} filterType="ACTIVITY" />
-                  )}
-                </div>
-              </div>
-
-              {/* Linked Accounts */}
-              <div className="bg-card text-card-foreground rounded-[2rem] p-8 shadow-sm border border-border flex flex-col h-full max-h-[450px]">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
-                      <Briefcase size={18} />
-                    </div>
-                    <h3 className="text-lg font-bold text-foreground font-display">Integrations</h3>
-                  </div>
-                  {isOwner && (
-                    <button 
-                      onClick={() => setShowIntegrationsModal(true)}
-                      className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 px-3 py-1.5 rounded-md transition-colors"
-                    >
-                      Manage
-                    </button>
-                  )}
-                </div>
-                <div className="flex-1 overflow-y-auto pr-2 space-y-6 scrollbar-hide">
-                  <div className="flex flex-col gap-3">
-                    {profile.profileLinks.length === 0 ? (
-                      <div className="text-muted-foreground text-sm text-center py-4">No public integrations.</div>
-                    ) : (
-                      profile.profileLinks.map(link => (
-                        <a key={link.provider} href={PROVIDER_URLS[link.provider]?.(link.externalHandle) || '#'} target="_blank" rel="noopener noreferrer"
-                          className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/40 hover:bg-muted/80 hover:border-foreground/30 transition-all group"
-                        >
-                          <span className="flex items-center gap-2 font-medium" style={{ color: hColor }}>
-                            {PROVIDER_ICONS[link.provider]}
-                            <span className="text-foreground text-sm group-hover:text-foreground">{link.provider}</span>
-                          </span>
-                          <span className="flex items-center gap-1 text-xs text-muted-foreground group-hover:text-foreground font-mono transition-colors">
-                            {link.externalHandle} <ArrowSquareOut size={12} />
-                          </span>
-                        </a>
-                      ))
-                    )}
-                  </div>
-
-                  {profile.certificates.length > 0 && (
-                    <div className="flex flex-col gap-3 pt-4 border-t border-gray-100">
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Badges Full Width */}
-            <div className="bg-card text-card-foreground rounded-[2rem] p-8 shadow-sm border border-gray-100/50">
-               <h3 className="text-lg font-bold text-foreground mb-6 font-display">Badges</h3>
-               <div className="flex flex-wrap gap-6 justify-center lg:justify-start">
-                 {profile.badges.length === 0 ? (
-                   <div className="w-full text-center text-gray-400 py-4 text-sm italic">No badges earned yet.</div>
-                 ) : (
-                   profile.badges.map(b => (
-                     <div key={b.id} className="flex flex-col items-center gap-2 text-center w-28">
-                       <div className="w-20 h-20 rounded-full bg-amber-50 border-2 border-amber-400 flex items-center justify-center shadow-sm shadow-amber-200">
-                         <SealCheck size={40} fill="currentColor" className="text-amber-500" />
-                       </div>
-                       <div className="font-semibold text-[11px] leading-tight text-foreground/90 mt-1">{b.name}</div>
-                     </div>
-                   ))
-                 )}
-               </div>
-            </div>
-
-            {/* Certifications (Dynamic) */}
-            {(profile.certificates.length > 0 || isOwner) && (
-              <div className="bg-card text-card-foreground rounded-[2rem] p-8 shadow-sm border border-border">
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="text-lg font-bold text-foreground font-display">Certifications</h3>
-                  {isOwner && (
-                    <button 
-                      onClick={() => setShowCertificateModal(true)} 
-                      className="flex items-center gap-1 text-xs font-bold bg-card text-card-foreground border border-border shadow-sm px-3 py-1.5 rounded-lg hover:bg-muted/70 hover:border-foreground/30 hover:text-foreground transition-all"
-                    >
-                      <Plus size={14} weight="bold" /> Add
-                    </button>
-                  )}
-                </div>
-                
-                {profile.certificates.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {profile.certificates.map(cert => (
-                      <div key={cert.id} className="flex items-center justify-between p-4 rounded-xl border border-border bg-muted/40 hover:bg-muted/80 hover:border-foreground/20 transition-all group cursor-pointer" onClick={() => handleViewCertificate(cert.id)}>
-                        <div className="flex items-center gap-3 overflow-hidden">
-                          <Certificate size={24} fill="currentColor" className="text-amber-500 flex-shrink-0" />
-                          <div className="flex flex-col overflow-hidden">
-                            <span className="text-sm font-bold text-foreground/90 group-hover:text-foreground transition-colors truncate">{cert.name}</span>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              {cert.blockchainTxHash && (
-                                <a 
-                                  href={`https://amoy.polygonscan.com/tx/${cert.blockchainTxHash}`} 
-                                  target="_blank" 
-                                  rel="noopener noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="flex items-center gap-1 text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-1.5 py-0.5 rounded-full hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors"
-                                  title="Verified on Polygon Amoy Blockchain"
-                                >
-                                  <SealCheck weight="fill" size={12} />
-                                  Anchored
-                                </a>
-                              )}
-                              <span className="text-xs text-muted-foreground font-mono">
-                                {new Date(cert.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        {isOwner && (
-                          <button 
-                            onClick={(e) => {
-                              e.stopPropagation(); // prevent viewing preview when deleting
-                              deleteCertMutation.mutate(cert.id);
-                            }} 
-                            disabled={deleteCertMutation.isPending}
-                            className="p-2 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 bg-card text-card-foreground rounded-lg opacity-0 group-hover:opacity-100 transition-all border border-border shadow-sm disabled:opacity-50"
-                            title="Delete Certificate"
-                          >
-                            <Trash size={16} />
-                          </button>
-                        )}
+                        {exp.description ? (
+                          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                            {exp.description}
+                          </p>
+                        ) : null}
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground italic">No certifications uploaded yet.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Log internships, research labs, or CTF team leadership roles in Edit dossier.
+                  </p>
                 )}
               </div>
-            )}
+            ) : null}
 
-          </div>
-          
-          {/* BOTTOM ROW: Heatmap */}
-          <div className="lg:col-span-12">
-            <ActivityHeatmap heatmap={profile.heatmap} houseColor={hColor} activePlatforms={profile.activePlatforms} />
-          </div>
+            {/* 4. Seasonal Point Ledger (Deltas + Reason + Date) */}
+            <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display-condensed text-xl font-extrabold tracking-tight text-foreground">
+                    Seasonal Point Ledger
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Audited point awards &amp; perk redemptions for the active term
+                  </p>
+                </div>
 
+                <SegmentedToggleButton
+                  size="sm"
+                  value={ledgerFilter}
+                  onValueChange={(val) =>
+                    setLedgerFilter(val as 'ALL' | 'ACTIVITY' | 'ACHIEVEMENTS')
+                  }
+                  options={[
+                    { value: 'ALL', label: 'All' },
+                    { value: 'ACTIVITY', label: 'Sync & Perks' },
+                    { value: 'ACHIEVEMENTS', label: 'Awards' },
+                  ]}
+                />
+              </div>
+
+              <div className="max-h-[340px] overflow-y-auto pr-1 no-scrollbar">
+                <TransactionHistory
+                  transactions={profile.recentTransactions}
+                  filterType={ledgerFilter}
+                />
+              </div>
+            </div>
+          </div>
         </div>
+
+        {/* ── Full-Width 365-Day Activity Matrix ───────────────────────────── */}
+        <ActivityHeatmap
+          heatmap={profile.heatmap}
+          houseCssVar={hConf.cssVar}
+          activePlatforms={profile.activePlatforms}
+        />
       </div>
 
-      {showTransferModal && (
-        <HouseTransferModal 
+      {/* ── Modals ───────────────────────────────────────────────────────────── */}
+      {showTransferModal ? (
+        <HouseTransferModal
           currentHouse={profile.house}
-          onClose={() => setShowTransferModal(false)} 
-          onSuccess={() => { setShowTransferModal(false); queryClient.invalidateQueries({ queryKey: ['house-transfer', 'me'] }); }} 
+          onClose={() => setShowTransferModal(false)}
+          onSuccess={() => {
+            setShowTransferModal(false);
+            void queryClient.invalidateQueries({ queryKey: ['house-transfer', 'me'] });
+          }}
         />
-      )}
+      ) : null}
 
-      {showIntegrationsModal && (
+      {showIntegrationsModal ? (
         <IntegrationsModal onClose={() => setShowIntegrationsModal(false)} />
-      )}
+      ) : null}
 
-      {showAchievementModal && (
-        <AchievementModal onClose={() => setShowAchievementModal(false)} onSuccess={() => { setShowAchievementModal(false); }} />
-      )}
+      {showAchievementModal ? (
+        <AchievementModal
+          onClose={() => setShowAchievementModal(false)}
+          onSuccess={() => setShowAchievementModal(false)}
+        />
+      ) : null}
 
-      {showAvatarModal && (
-        <AvatarModal 
+      {showAvatarModal ? (
+        <AvatarModal
           currentAvatar={profile.avatar}
           onClose={() => setShowAvatarModal(false)}
         />
-      )}
+      ) : null}
 
-      {/* Show Onboarding/Edit Modal */}
-      {(showProfileEditor || (isOwner && !profile.workDomain && profile.workExperiences.length === 0 && !hasDismissedOnboarding)) && (
-        <ProfileEditorModal 
+      {showProfileEditor ? (
+        <ProfileEditorModal
           initialData={{
             bio: profile.bio,
             workDomain: profile.workDomain,
+            walletAddress: profile.walletAddress,
             skills: profile.skills || [],
             workExperiences: profile.workExperiences || [],
           }}
-          onClose={() => {
-            setShowProfileEditor(false);
-            setHasDismissedOnboarding(true);
-          }}
-          isOnboarding={!showProfileEditor} // If it's open but showProfileEditor is false, it means it's the auto-onboarding
+          onClose={() => setShowProfileEditor(false)}
+          isOnboarding={false}
         />
-      )}
-      {/* Show Certificate Upload Modal */}
-      {showCertificateModal && (
+      ) : null}
+
+      {showCertificateModal ? (
         <CertificateUploadModal onClose={() => setShowCertificateModal(false)} />
-      )}
+      ) : null}
+
+      {previewImage ? (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPreviewImage(null);
+          }}
+        >
+          <DialogContent className="sm:max-w-2xl bg-card text-card-foreground border-border">
+            <DialogHeader>
+              <DialogTitle className="text-base font-semibold text-foreground">
+                {previewImage.title}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="overflow-hidden rounded-xl border border-border bg-secondary">
+              <img
+                src={previewImage.src}
+                alt={previewImage.title}
+                className="max-h-[70vh] w-full object-contain"
+              />
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </main>
   );
 }

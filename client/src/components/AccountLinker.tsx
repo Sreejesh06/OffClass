@@ -1,229 +1,567 @@
-import { useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, CheckCircle, Warning, Clock, ArrowsClockwise } from '@phosphor-icons/react';
-import { SiGithub, SiCodeforces, SiHackthebox, SiTryhackme, SiLeetcode, SiGeeksforgeeks } from 'react-icons/si';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Link2,
+  Pencil,
+  RefreshCw,
+  X,
+} from 'lucide-react';
+import {
+  SiGithub,
+  SiCodeforces,
+  SiHackthebox,
+  SiTryhackme,
+  SiLeetcode,
+  SiGeeksforgeeks,
+} from 'react-icons/si';
 import { api } from '../lib/api';
-
-const getPlatformIcon = (id: string) => {
-  switch(id) {
-    case 'GITHUB': return <div className="w-8 h-8 rounded-lg bg-[#181717]/10 text-[#181717] flex items-center justify-center"><SiGithub size={18} /></div>;
-    case 'CODEFORCES': return <div className="w-8 h-8 rounded-lg bg-[#1F8ACB]/10 text-[#1F8ACB] flex items-center justify-center"><SiCodeforces size={18} /></div>;
-    case 'HTB': return <div className="w-8 h-8 rounded-lg bg-[#9FEF00]/20 text-[#9FEF00] flex items-center justify-center"><SiHackthebox size={18} /></div>;
-    case 'THM': return <div className="w-8 h-8 rounded-lg bg-[#212C42]/10 text-[#212C42] flex items-center justify-center"><SiTryhackme size={18} /></div>;
-    case 'LEETCODE': return <div className="w-8 h-8 rounded-lg bg-[#FFA116]/10 text-[#FFA116] flex items-center justify-center"><SiLeetcode size={18} /></div>;
-    case 'GFG': return <div className="w-8 h-8 rounded-lg bg-[#2F8D46]/10 text-[#2F8D46] flex items-center justify-center"><SiGeeksforgeeks size={18} /></div>;
-    default: return <div className="w-8 h-8 rounded-lg bg-muted text-muted-foreground flex items-center justify-center"><Link size={18} weight="bold" /></div>;
-  }
-};
+import { cn } from '@/lib/cn';
 
 type SyncState = 'NOT_LINKED' | 'SYNCING' | 'STALE' | 'FAILED' | 'UP_TO_DATE';
 
-interface PlatformLink {
+export interface PlatformLink {
   id: string;
   name: string;
   state: SyncState;
+  externalHandle?: string;
   lastSync?: string;
   errorDetail?: string;
   requiresPublicProfile?: boolean;
 }
 
+export interface AccountLinkerProps {
+  activePlatform?: string;
+  onSelectPlatform?: (platformId: string) => void;
+  onSyncedPlatformsChange?: (syncedIds: string[]) => void;
+}
+
+interface PlatformMeta {
+  id: string;
+  name: string;
+  placeholder: string;
+  label: string;
+  helper: string;
+  requiresPublicProfile?: boolean;
+}
+
+const PLATFORM_META: readonly PlatformMeta[] = [
+  {
+    id: 'GITHUB',
+    name: 'GitHub',
+    label: 'GitHub username',
+    placeholder: 'e.g. octocat',
+    helper: 'Enter your public GitHub handle without "@" or https://github.com/.',
+  },
+  {
+    id: 'HTB',
+    name: 'HackTheBox',
+    label: 'Numeric HackTheBox User ID',
+    placeholder: 'e.g. 142512',
+    helper:
+      'Open your HTB profile URL (app.hackthebox.com/users/142512) and copy the numeric ID. Set Profile Visibility to Public in HTB Account Settings.',
+    requiresPublicProfile: true,
+  },
+  {
+    id: 'CODEFORCES',
+    name: 'Codeforces',
+    label: 'Codeforces handle',
+    placeholder: 'e.g. tourist',
+    helper: 'Enter your exact Codeforces handle to sync contest rating and rated solves.',
+  },
+  {
+    id: 'THM',
+    name: 'TryHackMe',
+    label: 'TryHackMe username',
+    placeholder: 'e.g. cyberwolf',
+    helper: 'Enter the username from your public profile URL (tryhackme.com/p/<username>).',
+  },
+  {
+    id: 'LEETCODE',
+    name: 'LeetCode',
+    label: 'LeetCode username',
+    placeholder: 'e.g. neal_wu',
+    helper: 'Enter your LeetCode username from leetcode.com/u/<username>.',
+  },
+  {
+    id: 'GFG',
+    name: 'GeeksforGeeks',
+    label: 'GeeksforGeeks handle',
+    placeholder: 'e.g. sandeepjain',
+    helper: 'Enter your GeeksforGeeks profile handle to sync coding score and problem count.',
+  },
+];
+
+function getPlatformIcon(id: string) {
+  switch (id) {
+    case 'GITHUB':
+      return (
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground">
+          <SiGithub size={17} />
+        </div>
+      );
+    case 'CODEFORCES':
+      return (
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#1F8ACB]/25 bg-[#1F8ACB]/10 text-[#1F8ACB]">
+          <SiCodeforces size={17} />
+        </div>
+      );
+    case 'HTB':
+      return (
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/12 text-emerald-600 dark:text-[#9FEF00]">
+          <SiHackthebox size={17} />
+        </div>
+      );
+    case 'THM':
+      return (
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground">
+          <SiTryhackme size={17} />
+        </div>
+      );
+    case 'LEETCODE':
+      return (
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#FFA116]/30 bg-[#FFA116]/12 text-[#D97706] dark:text-[#FFA116]">
+          <SiLeetcode size={17} />
+        </div>
+      );
+    case 'GFG':
+      return (
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#2F8D46]/30 bg-[#2F8D46]/12 text-[#2F8D46] dark:text-emerald-400">
+          <SiGeeksforgeeks size={17} />
+        </div>
+      );
+    default:
+      return (
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-muted-foreground">
+          <Link2 size={17} />
+        </div>
+      );
+  }
+}
+
+interface RawLinkRecord {
+  provider: string;
+  externalHandle: string;
+}
+
+interface RawSyncRecord {
+  provider: string;
+  status: string;
+  lastSyncedAt?: string;
+  lastError?: string;
+}
+
 const fetchSyncStatus = async (): Promise<PlatformLink[]> => {
   const [linksRes, syncsRes] = await Promise.all([
     api.get('/integrations/links'),
-    api.get('/integrations/sync/status')
+    api.get('/integrations/sync/status'),
   ]);
-  const links = linksRes.data.links || [];
-  const syncs = syncsRes.data.syncs || [];
+  const links: RawLinkRecord[] = linksRes.data.links || [];
+  const syncs: RawSyncRecord[] = syncsRes.data.syncs || [];
 
-  const basePlatforms = [
-    { id: 'GITHUB', name: 'GitHub' },
-    { id: 'CODEFORCES', name: 'Codeforces' },
-    { id: 'HTB', name: 'HackTheBox', requiresPublicProfile: true },
-    { id: 'THM', name: 'TryHackMe' },
-    { id: 'LEETCODE', name: 'LeetCode' },
-    { id: 'GFG', name: 'GeeksforGeeks' },
-  ];
+  return PLATFORM_META.map((p) => {
+    const link = links.find((l) => l.provider === p.id);
+    const sync = syncs.find((s) => s.provider === p.id);
 
-  return basePlatforms.map(p => {
-    const link = links.find((l: any) => l.provider === p.id);
-    const sync = syncs.find((s: any) => s.provider === p.id);
+    if (!link) {
+      return {
+        id: p.id,
+        name: p.name,
+        requiresPublicProfile: p.requiresPublicProfile,
+        state: 'NOT_LINKED',
+      };
+    }
 
-    if (!link) return { ...p, state: 'NOT_LINKED' };
-    
     if (sync?.status === 'PENDING' || sync?.status === 'SYNCING') {
-      return { ...p, state: 'SYNCING' };
+      return {
+        id: p.id,
+        name: p.name,
+        externalHandle: link.externalHandle,
+        requiresPublicProfile: p.requiresPublicProfile,
+        state: 'SYNCING',
+      };
     }
-    
+
     if (sync?.status === 'FAILED') {
-      return { ...p, state: 'FAILED', errorDetail: sync.lastError || 'Sync failed.' };
+      return {
+        id: p.id,
+        name: p.name,
+        externalHandle: link.externalHandle,
+        requiresPublicProfile: p.requiresPublicProfile,
+        state: 'FAILED',
+        errorDetail: sync.lastError || 'Sync failed. Verify handle and public visibility.',
+      };
     }
 
-    if (sync?.status === 'COMPLETED') {
-       return { ...p, state: 'UP_TO_DATE', lastSync: new Date(sync.lastSyncedAt).toLocaleString() };
+    if (sync?.status === 'COMPLETED' && sync.lastSyncedAt) {
+      return {
+        id: p.id,
+        name: p.name,
+        externalHandle: link.externalHandle,
+        requiresPublicProfile: p.requiresPublicProfile,
+        state: 'UP_TO_DATE',
+        lastSync: new Date(sync.lastSyncedAt).toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      };
     }
 
-    // Default if linked but no sync record yet
-    return { ...p, state: 'STALE', lastSync: 'Never' };
+    return {
+      id: p.id,
+      name: p.name,
+      externalHandle: link.externalHandle,
+      requiresPublicProfile: p.requiresPublicProfile,
+      state: 'STALE',
+      lastSync: 'Pending initial run',
+    };
   });
 };
 
-export function AccountLinker() {
-  const [linkingPlatform, setLinkingPlatform] = useState<string | null>(null);
+function extractApiError(err: unknown, fallback: string): string {
+  if (typeof err === 'object' && err !== null) {
+    const maybeAxios = err as { response?: { data?: { error?: string } }; message?: string };
+    if (maybeAxios.response?.data?.error) return maybeAxios.response.data.error;
+    if (maybeAxios.message) return maybeAxios.message;
+  }
+  return fallback;
+}
+
+export function AccountLinker({
+  activePlatform,
+  onSelectPlatform,
+  onSyncedPlatformsChange,
+}: AccountLinkerProps = {}) {
+  const [expandedPlatform, setExpandedPlatform] = useState<string | null>(null);
+  const [handleInputs, setHandleInputs] = useState<Record<string, string>>({});
+  const [inlineErrors, setInlineErrors] = useState<Record<string, string>>({});
+  const [syncingPlatformId, setSyncingPlatformId] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const { data: platforms, isLoading, refetch } = useQuery({
     queryKey: ['platform-links'],
     queryFn: fetchSyncStatus,
     refetchOnWindowFocus: true,
-    staleTime: 1000 * 60 * 5, 
+    staleTime: 1000 * 60 * 5,
   });
 
-  const linkMutation = useMutation({
-    mutationFn: async (platformId: string) => {
-      const promptMsg = platformId === 'HTB'
-        ? 'Enter your HackTheBox numeric User ID (from your HTB profile URL, e.g. 142512):'
-        : `Enter your ${platformId} handle:`;
-      const handle = prompt(promptMsg);
-      if (!handle) throw new Error('Handle is required');
+  useEffect(() => {
+    if (!platforms || !onSyncedPlatformsChange) return;
+    const synced = platforms
+      .filter((p) => p.state !== 'NOT_LINKED')
+      .map((p) => p.id);
+    onSyncedPlatformsChange(synced);
+  }, [platforms, onSyncedPlatformsChange]);
 
-      await api.post('/integrations/link', { provider: platformId, externalHandle: handle.trim() });
+  const linkMutation = useMutation({
+    mutationFn: async ({
+      platformId,
+      handle,
+    }: {
+      platformId: string;
+      handle: string;
+    }) => {
+      const cleaned = handle.trim();
+      if (!cleaned) {
+        throw new Error('Please enter a valid handle or user ID.');
+      }
+      if (platformId === 'HTB' && !/^\d+$/.test(cleaned)) {
+        throw new Error(
+          'HackTheBox requires your numeric User ID (e.g. 142512 from app.hackthebox.com/users/142512).',
+        );
+      }
+      await api.post('/integrations/link', {
+        provider: platformId,
+        externalHandle: cleaned,
+      });
       await api.post(`/integrations/sync/${platformId}`);
     },
-    onSuccess: () => {
-      refetch();
-      queryClient.invalidateQueries({ queryKey: ['profile'] });
-      setLinkingPlatform(null);
+    onSuccess: (_data, variables) => {
+      setInlineErrors((prev) => {
+        const next = { ...prev };
+        delete next[variables.platformId];
+        return next;
+      });
+      setExpandedPlatform(null);
+      void refetch();
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
     },
-    onError: (err: any) => {
-      const msg = err?.response?.data?.error || err?.message || "Failed to link account";
-      alert(msg);
-      setLinkingPlatform(null);
-    }
+    onError: (err: unknown, variables) => {
+      const msg = extractApiError(err, 'Failed to link account. Check the handle and try again.');
+      setInlineErrors((prev) => ({ ...prev, [variables.platformId]: msg }));
+    },
   });
 
   const syncMutation = useMutation({
     mutationFn: async (platformId: string) => {
+      setSyncingPlatformId(platformId);
       await api.post(`/integrations/sync/${platformId}`);
     },
-    onSuccess: () => {
-      refetch();
-      queryClient.invalidateQueries({ queryKey: ['profile'] });
+    onSuccess: (_data, platformId) => {
+      setSyncingPlatformId(null);
+      setInlineErrors((prev) => {
+        const next = { ...prev };
+        delete next[platformId];
+        return next;
+      });
+      void refetch();
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
     },
-    onError: (err: any) => {
-      const msg = err?.response?.data?.error || "Failed to sync account";
-      alert(msg);
-    }
+    onError: (err: unknown, platformId) => {
+      setSyncingPlatformId(null);
+      const msg = extractApiError(err, 'Failed to trigger sync. Please retry shortly.');
+      setInlineErrors((prev) => ({ ...prev, [platformId]: msg }));
+    },
   });
 
-  const handleLink = (platformId: string) => {
-    setLinkingPlatform(platformId);
-    linkMutation.mutate(platformId);
+  const openEditor = (platform: PlatformLink) => {
+    onSelectPlatform?.(platform.id);
+    setInlineErrors((prev) => {
+      const next = { ...prev };
+      delete next[platform.id];
+      return next;
+    });
+    setHandleInputs((prev) => ({
+      ...prev,
+      [platform.id]: prev[platform.id] ?? platform.externalHandle ?? '',
+    }));
+    setExpandedPlatform((curr) => (curr === platform.id ? null : platform.id));
   };
 
-  const handleSync = (platformId: string) => {
-    syncMutation.mutate(platformId);
+  const handleFormSubmit = (e: FormEvent, platformId: string) => {
+    e.preventDefault();
+    const rawValue = handleInputs[platformId] ?? '';
+    linkMutation.mutate({ platformId, handle: rawValue });
   };
 
-  const renderStatus = (platform: PlatformLink) => {
-    switch (platform.state) {
-      case 'UP_TO_DATE':
-        return (
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
-              <CheckCircle size={16} className="text-emerald-500" weight="fill" />
-              <span>Synced {platform.lastSync}</span>
-            </div>
-            <button 
-              onClick={() => handleSync(platform.id)}
-              disabled={syncMutation.isPending}
-              className="text-xs px-3 py-1 rounded-md border border-border text-muted-foreground hover:bg-muted/50 disabled:opacity-50 transition-colors"
-            >
-              Sync
-            </button>
-          </div>
-        );
-      case 'STALE':
-        return (
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
-              <Clock size={16} />
-              <span>Last updated {platform.lastSync}</span>
-            </div>
-            <button 
-              onClick={() => handleSync(platform.id)}
-              disabled={syncMutation.isPending}
-              className="text-xs px-3 py-1 rounded-md border border-border/80 text-muted-foreground hover:bg-muted/50 font-medium disabled:opacity-50 transition-colors"
-            >
-              Sync Now
-            </button>
-          </div>
-        );
-      case 'FAILED':
-        return (
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 text-rose-500 text-xs">
-              <Warning size={16} weight="fill" />
-              <span className="max-w-[120px] truncate" title={platform.errorDetail}>{platform.errorDetail || 'Sync failed.'}</span>
-            </div>
-            <button 
-              onClick={() => handleSync(platform.id)}
-              disabled={syncMutation.isPending}
-              className="text-xs px-3 py-1 rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-50 transition-colors"
-            >
-              Retry
-            </button>
-          </div>
-        );
-      case 'SYNCING':
-        return (
-          <div className="flex items-center gap-1.5 text-blue-500 text-xs">
-            <ArrowsClockwise size={16} className="animate-spin" />
-            <span>Syncing right now...</span>
-          </div>
-        );
-      case 'NOT_LINKED':
-      default:
-        return (
-          <button 
-            onClick={() => handleLink(platform.id)}
-            disabled={linkingPlatform === platform.id}
-            className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg border border-border text-muted-foreground bg-card text-card-foreground hover:bg-muted/50 hover:border-border/80 disabled:opacity-50 transition-all shadow-sm"
-          >
-            <Link size={14} weight="bold" />
-            {linkingPlatform === platform.id ? 'Linking...' : 'Link'}
-          </button>
-        );
-    }
-  };
+  if (isLoading) {
+    return (
+      <div className="py-8 text-center font-mono text-xs text-muted-foreground">
+        Loading platform telemetry connectors…
+      </div>
+    );
+  }
 
   return (
-    <div className="w-full">
-      {isLoading ? (
-        <div className="py-8 text-center text-gray-400">Loading sync status...</div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {platforms?.map(platform => (
-            <div key={platform.id} className="flex flex-col gap-2">
-              <div className={`flex items-center justify-between gap-3 p-3 rounded-2xl border ${platform.state === 'FAILED' ? 'border-rose-200 bg-rose-50/50' : 'border-gray-100 bg-muted/50/50'} shadow-sm`}>
-                <div className="flex items-center gap-3">
-                  {getPlatformIcon(platform.id)}
-                  <span className="font-bold text-foreground text-sm">{platform.name}</span>
-                </div>
-                <div>
-                  {renderStatus(platform)}
+    <div className="w-full flex flex-col gap-2.5">
+      {platforms?.map((platform) => {
+        const meta =
+          PLATFORM_META.find((m) => m.id === platform.id) ?? PLATFORM_META[0]!;
+        const isExpanded = expandedPlatform === platform.id;
+        const isHighlighted =
+          activePlatform?.toUpperCase() === platform.id.toUpperCase();
+        const isSavingThis =
+          linkMutation.isPending &&
+          linkMutation.variables?.platformId === platform.id;
+        const isSyncingThis =
+          platform.state === 'SYNCING' || syncingPlatformId === platform.id;
+        const errorMessage = inlineErrors[platform.id] || (platform.state === 'FAILED' ? platform.errorDetail : undefined);
+
+        return (
+          <div
+            key={platform.id}
+            onClick={() => onSelectPlatform?.(platform.id)}
+            className={cn(
+              'rounded-2xl border bg-card p-3.5 transition-[border-color,background-color] duration-150 ease-[var(--ease-out)]',
+              platform.state === 'FAILED'
+                ? 'border-rose-500/35 bg-rose-500/[0.03]'
+                : isHighlighted || isExpanded
+                  ? 'border-[#FF5400]/55'
+                  : 'border-border hover-fine:hover:border-foreground/20',
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                {getPlatformIcon(platform.id)}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-foreground">
+                      {platform.name}
+                    </span>
+                    {platform.externalHandle ? (
+                      <span className="rounded-md border border-border bg-secondary/70 px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums">
+                        {platform.id === 'HTB'
+                          ? `ID #${platform.externalHandle}`
+                          : `@${platform.externalHandle}`}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {/* Status subline */}
+                  <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    {isSyncingThis ? (
+                      <>
+                        <RefreshCw size={12} className="animate-spin text-[#FF5400]" />
+                        <span className="text-[#FF5400] font-medium">Syncing telemetry…</span>
+                      </>
+                    ) : platform.state === 'UP_TO_DATE' ? (
+                      <>
+                        <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+                        <span className="font-mono text-[11px] tabular-nums">
+                          Synced {platform.lastSync}
+                        </span>
+                      </>
+                    ) : platform.state === 'STALE' ? (
+                      <>
+                        <Clock size={13} className="text-amber-500 shrink-0" />
+                        <span className="font-mono text-[11px] tabular-nums">
+                          {platform.lastSync}
+                        </span>
+                      </>
+                    ) : platform.state === 'FAILED' ? (
+                      <>
+                        <AlertCircle size={13} className="text-rose-500 shrink-0" />
+                        <span className="text-rose-600 dark:text-rose-400">
+                          Sync attention required
+                        </span>
+                      </>
+                    ) : (
+                      <span>Not linked yet</span>
+                    )}
+                  </div>
                 </div>
               </div>
-              
-              {/* Inline HTB Instruction */}
-              {platform.id === 'HTB' && platform.state === 'NOT_LINKED' && linkingPlatform === 'HTB' && (
-                <div className="text-xs text-rose-600 p-3 bg-rose-50 rounded-xl border border-rose-100">
-                  <strong>Important:</strong> Set your HTB profile to Public in Account Settings, or your stats won't sync.
-                </div>
-              )}
+
+              {/* Right-side actions */}
+              <div
+                className="flex items-center gap-2"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {platform.state !== 'NOT_LINKED' && (
+                  <button
+                    type="button"
+                    onClick={() => syncMutation.mutate(platform.id)}
+                    disabled={isSyncingThis || syncMutation.isPending}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 text-xs font-semibold text-foreground transition-[transform,background-color,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      size={12}
+                      className={cn(isSyncingThis && 'animate-spin')}
+                    />
+                    <span>{platform.state === 'FAILED' ? 'Retry' : 'Sync'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => openEditor(platform)}
+                  className={cn(
+                    'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-[transform,background-color,color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                    isExpanded
+                      ? 'border border-border bg-secondary text-foreground'
+                      : platform.state === 'NOT_LINKED'
+                        ? 'bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] hover-fine:hover:opacity-90'
+                        : 'border border-border bg-card text-muted-foreground hover-fine:hover:text-foreground hover-fine:hover:bg-secondary/50',
+                  )}
+                >
+                  {isExpanded ? (
+                    <>
+                      <X size={13} />
+                      <span>Close</span>
+                    </>
+                  ) : platform.state === 'NOT_LINKED' ? (
+                    <>
+                      <Link2 size={13} />
+                      <span>Link</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pencil size={12} />
+                      <span>Update</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
-          ))}
-        </div>
-      )}
+
+            {/* Inline error banner (no window.alert!) */}
+            {errorMessage && !isExpanded ? (
+              <div className="mt-2.5 flex items-start justify-between gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                <div className="flex items-start gap-2">
+                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                  <span>{errorMessage}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEditor(platform);
+                  }}
+                  className="shrink-0 font-semibold underline underline-offset-2 cursor-pointer"
+                >
+                  Edit handle
+                </button>
+              </div>
+            ) : null}
+
+            {/* Inline Expandable Handle Form (replaces window.prompt!) */}
+            {isExpanded ? (
+              <form
+                onSubmit={(e) => handleFormSubmit(e, platform.id)}
+                onClick={(e) => e.stopPropagation()}
+                className="mt-3 border-t border-border pt-3 space-y-2.5"
+              >
+                <div
+                  className={cn(
+                    'rounded-xl border px-3 py-2 text-xs leading-relaxed',
+                    meta.requiresPublicProfile
+                      ? 'border-[#FF5400]/30 bg-[#FF5400]/[0.07] text-foreground'
+                      : 'border-border bg-secondary/45 text-muted-foreground',
+                  )}
+                >
+                  <span className="font-semibold text-foreground">{meta.label}: </span>
+                  {meta.helper}
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={handleInputs[platform.id] ?? ''}
+                    onChange={(e) =>
+                      setHandleInputs((prev) => ({
+                        ...prev,
+                        [platform.id]: e.target.value,
+                      }))
+                    }
+                    placeholder={meta.placeholder}
+                    aria-label={meta.label}
+                    className="h-9 flex-1 rounded-xl border border-border bg-background px-3 font-mono text-xs text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20"
+                  />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedPlatform(null)}
+                      disabled={isSavingThis}
+                      className="h-9 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSavingThis || !(handleInputs[platform.id] ?? '').trim()}
+                      className="h-9 rounded-xl bg-[#FF5400] px-4 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSavingThis ? 'Linking & syncing…' : 'Save & sync'}
+                    </button>
+                  </div>
+                </div>
+
+                {inlineErrors[platform.id] ? (
+                  <div className="flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                    <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                    <span>{inlineErrors[platform.id]}</span>
+                  </div>
+                ) : null}
+              </form>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }
