@@ -1,14 +1,17 @@
-import React, { useState, useRef } from 'react';
+import { useState, useRef, type ChangeEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { X, Check, UploadSimple } from '@phosphor-icons/react';
+import { Check, Upload } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
+import { UserIcon } from '@/components/icons/huge';
 import { api } from '../lib/api';
+import { cn } from '@/lib/cn';
 
-interface AvatarModalProps {
+export interface AvatarModalProps {
   currentAvatar: string | null;
   onClose: () => void;
 }
 
-const AVATAR_SEEDS = ["Felix", "Aneka", "Oliver", "Zoe", "Leo", "Mia", "Noah", "Ava"];
+const AVATAR_SEEDS = ['Felix', 'Aneka', 'Oliver', 'Zoe', 'Leo', 'Mia', 'Noah', 'Ava'];
 
 export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
   const [selected, setSelected] = useState<string | null>(currentAvatar);
@@ -21,13 +24,13 @@ export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
       await api.patch('/users/me/avatar', { avatar });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['profile'] });
-      queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      void queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
       onClose();
-    }
+    },
   });
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -38,10 +41,9 @@ export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
       img.onload = () => {
         const canvas = document.createElement('canvas');
         const MAX_SIZE = 150;
-        let width = img.width;
-        let height = img.height;
+        const width = img.width;
+        const height = img.height;
 
-        // Crop to square
         const minDim = Math.min(width, height);
         const sx = (width - minDim) / 2;
         const sy = (height - minDim) / 2;
@@ -64,96 +66,120 @@ export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
   const isBase64 = selected?.startsWith('data:image');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-card text-card-foreground w-full max-w-md rounded-[2rem] shadow-xl overflow-hidden flex flex-col">
-        <div className="p-6 border-b border-border flex items-center justify-between">
-          <div>
-            <h2 className="text-xl font-black text-foreground font-display">Choose Avatar</h2>
-            <p className="text-sm text-muted-foreground font-sans mt-1">Select your operative identity</p>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-md p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border">
+        <DialogHeader className="px-6 py-4 border-b border-border bg-card">
+          <div className="flex items-center gap-3">
+            <div className="flex size-9 items-center justify-center rounded-xl border border-[#FF5400]/25 bg-[#FF5400]/10 text-[#FF5400]">
+              <UserIcon size={18} />
+            </div>
+            <div>
+              <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
+                Operative Avatar
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                Upload a custom square portrait or choose a department avatar seed.
+              </DialogDescription>
+            </div>
           </div>
-          <button 
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-muted/50 flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          >
-            <X weight="bold" />
-          </button>
-        </div>
+        </DialogHeader>
 
-        <div className="p-6 overflow-y-auto">
-          {/* Custom Upload Section */}
-          <div className="mb-6">
-            <input 
-              type="file" 
-              accept="image/*" 
-              className="hidden" 
-              ref={fileInputRef} 
+        <div className="p-6 overflow-y-auto space-y-5">
+          <div>
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              ref={fileInputRef}
               onChange={handleFileUpload}
             />
             <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isProcessing}
-              className="w-full py-3 px-4 border-2 border-dashed border-border rounded-xl text-sm font-bold text-muted-foreground hover:border-orange-500 hover:text-orange-500 transition-colors flex items-center justify-center gap-2"
+              className="w-full rounded-xl border-2 border-dashed border-border bg-secondary/25 py-3 px-4 text-xs font-semibold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400] hover-fine:hover:text-[#FF5400] flex items-center justify-center gap-2 cursor-pointer"
             >
-              <UploadSimple size={20} />
-              {isProcessing ? 'Processing...' : 'Upload Custom Picture'}
+              <Upload size={16} />
+              <span>{isProcessing ? 'Cropping portrait…' : 'Upload custom photo'}</span>
             </button>
-            
-            {isBase64 && (
+
+            {isBase64 ? (
               <div className="mt-4 flex flex-col items-center">
-                <p className="text-xs text-muted-foreground mb-2">Uploaded Picture:</p>
-                <div className="relative w-24 h-24 rounded-full overflow-hidden border-4 border-orange-500 shadow-md">
-                   <img src={selected || undefined} alt="Custom avatar" className="w-full h-full object-cover" />
-                   <div className="absolute top-1 right-1 w-5 h-5 bg-orange-500 rounded-full flex items-center justify-center text-white">
-                    <Check size={12} weight="bold" />
-                  </div>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
+                  Selected Portrait
+                </span>
+                <div className="relative size-20 rounded-full overflow-hidden border-2 border-[#FF5400]">
+                  <img
+                    src={selected || undefined}
+                    alt="Custom avatar"
+                    className="size-full object-cover"
+                  />
+                  <span className="absolute bottom-0.5 right-0.5 flex size-5 items-center justify-center rounded-full bg-[#FF5400] text-white">
+                    <Check size={11} strokeWidth={2.8} />
+                  </span>
                 </div>
               </div>
-            )}
+            ) : null}
           </div>
 
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-3">Or choose a preset</p>
-          <div className="grid grid-cols-4 gap-4">
-            {AVATAR_SEEDS.map((seed) => (
-              <button
-                key={seed}
-                onClick={() => setSelected(seed)}
-                className={`relative group rounded-2xl border-2 overflow-hidden transition-all duration-200 ${
-                  selected === seed ? 'border-orange-500 shadow-md transform scale-105' : 'border-border hover:border-border/80'
-                }`}
-              >
-                <div className="bg-muted/50 pt-2 px-2 aspect-square">
-                  <img 
-                    src={`https://api.dicebear.com/7.x/adventurer/svg?seed=${seed}&backgroundColor=transparent`}
-                    alt={seed}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                {selected === seed && (
-                  <div className="absolute top-1 right-1 w-5 h-5 bg-orange-500 rounded-full flex items-center justify-center text-white">
-                    <Check size={12} weight="bold" />
-                  </div>
-                )}
-              </button>
-            ))}
+          <div>
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-2.5">
+              Or Select Preset Seed
+            </p>
+            <div className="grid grid-cols-4 gap-3">
+              {AVATAR_SEEDS.map((seed) => {
+                const isSelected = selected === seed;
+                return (
+                  <button
+                    key={seed}
+                    type="button"
+                    onClick={() => setSelected(seed)}
+                    className={cn(
+                      'relative overflow-hidden rounded-2xl border-2 p-1.5 cursor-pointer transition-[transform,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                      isSelected
+                        ? 'border-[#FF5400] bg-[#FF5400]/[0.06]'
+                        : 'border-border bg-secondary/35 hover-fine:hover:border-foreground/30',
+                    )}
+                  >
+                    <div className="aspect-square overflow-hidden rounded-xl">
+                      <img
+                        src={`https://api.dicebear.com/7.x/adventurer/svg?seed=${seed}&backgroundColor=transparent`}
+                        alt={seed}
+                        className="size-full object-cover"
+                      />
+                    </div>
+                    {isSelected ? (
+                      <span className="absolute top-1.5 right-1.5 flex size-4 items-center justify-center rounded-full bg-[#FF5400] text-white">
+                        <Check size={10} strokeWidth={2.8} />
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        <div className="p-6 bg-muted/30 border-t border-border flex justify-end gap-3">
-          <button 
+        <div className="px-6 py-4 bg-secondary/35 border-t border-border flex justify-end gap-2.5">
+          <button
+            type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-xl font-bold text-muted-foreground hover:bg-muted transition-colors text-sm"
+            className="h-9 rounded-full border border-border bg-card px-4 text-xs font-semibold text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground cursor-pointer"
           >
             Cancel
           </button>
-          <button 
-            onClick={() => { if (selected) mutation.mutate(selected); }}
+          <button
+            type="button"
+            onClick={() => {
+              if (selected) mutation.mutate(selected);
+            }}
             disabled={!selected || selected === currentAvatar || mutation.isPending}
-            className="px-5 py-2.5 rounded-xl font-bold text-white bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm flex items-center gap-2"
+            className="h-9 rounded-full bg-[#FF5400] px-5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
-            {mutation.isPending ? 'Saving...' : 'Save Avatar'}
+            {mutation.isPending ? 'Saving…' : 'Save avatar'}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,50 +1,116 @@
-import React, { useState, useRef } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link2, Calendar, Tag, Shield, Send, ArrowLeft, Image, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { api } from "../lib/api";
-import { useAuth } from "../contexts/AuthContext";
-import { OpportunityTypeEnum } from "shared";
-import type { House, OpportunityType } from "shared";
-import { cn } from "../lib/utils";
+import { useState, useRef, type ChangeEvent, type FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Calendar,
+  Check,
+  ChevronDown,
+  Image as ImageIcon,
+  Link2,
+  Send,
+  X,
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Compass01Icon } from '@/components/icons/huge';
+import { api } from '../lib/api';
+import type { House, OpportunityType } from 'shared';
+import { cn } from '../lib/utils';
 
-const OPPORTUNITY_TYPES: OpportunityType[] = [
-  "BUG_BOUNTY", "HACKATHON", "CTF", "INTERNSHIP", 
-  "WORKSHOP", "CERT_DISCOUNT", "OTHER"
+const OPPORTUNITY_TYPES: { value: OpportunityType; label: string }[] = [
+  { value: 'BUG_BOUNTY', label: 'Bug Bounty' },
+  { value: 'HACKATHON', label: 'Hackathon' },
+  { value: 'CTF', label: 'Capture The Flag (CTF)' },
+  { value: 'INTERNSHIP', label: 'Internship / Placement' },
+  { value: 'WORKSHOP', label: 'Workshop / Training' },
+  { value: 'CERT_DISCOUNT', label: 'Certification Voucher / Discount' },
+  { value: 'OTHER', label: 'Other Dispatch' },
 ];
 
-const HOUSES: House[] = ["RED", "BLUE", "GREEN", "PURPLE"];
+const HOUSE_OPTIONS: {
+  id: House;
+  label: string;
+  dot: string;
+  activeClass: string;
+}[] = [
+  {
+    id: 'RED',
+    label: 'Red House',
+    dot: 'var(--house-red)',
+    activeClass:
+      'border-rose-500/45 bg-rose-500/12 text-rose-700 dark:text-rose-300',
+  },
+  {
+    id: 'BLUE',
+    label: 'Blue House',
+    dot: 'var(--house-blue)',
+    activeClass:
+      'border-blue-500/45 bg-blue-500/12 text-blue-700 dark:text-blue-300',
+  },
+  {
+    id: 'GREEN',
+    label: 'Green House',
+    dot: 'var(--house-green)',
+    activeClass:
+      'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+  },
+  {
+    id: 'PURPLE',
+    label: 'Purple House',
+    dot: 'var(--house-purple)',
+    activeClass:
+      'border-purple-500/45 bg-purple-500/12 text-purple-700 dark:text-purple-300',
+  },
+];
+
+const ALL_HOUSES: House[] = ['RED', 'BLUE', 'GREEN', 'PURPLE'];
 
 export function OpportunityCompose() {
-  const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [externalUrl, setExternalUrl] = useState("");
-  const [type, setType] = useState<OpportunityType>("OTHER");
-  const [targetHouses, setTargetHouses] = useState<Set<House>>(new Set(HOUSES));
-  const [deadline, setDeadline] = useState("");
-  const [error, setError] = useState("");
+
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [externalUrl, setExternalUrl] = useState('');
+  const [type, setType] = useState<OpportunityType>('CTF');
+  const [targetHouses, setTargetHouses] = useState<Set<House>>(
+    new Set(ALL_HOUSES),
+  );
+  const [deadline, setDeadline] = useState('');
+  const [error, setError] = useState('');
   const [image, setImage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const createMutation = useMutation({
-    mutationFn: async (data: any) => {
-      const res = await api.post("/opportunities", data);
+    mutationFn: async (payload: {
+      title: string;
+      description: string;
+      externalUrl: string;
+      type: OpportunityType;
+      image: string | null;
+      targetHouses: House[];
+      deadline: string | null;
+    }) => {
+      const res = await api.post('/opportunities', payload);
       return res.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["opportunities"] });
-      navigate("/opportunities");
+      void queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+      navigate('/opportunities');
     },
-    onError: (err: any) => {
-      setError(err.response?.data?.error || "Failed to post opportunity");
-    }
+    onError: (err: unknown) => {
+      const msg =
+        typeof err === 'object' &&
+        err !== null &&
+        'response' in err &&
+        typeof (err as { response?: { data?: { error?: string } } }).response?.data?.error === 'string'
+          ? (err as { response: { data: { error: string } } }).response.data.error
+          : 'Failed to post opportunity';
+      setError(msg);
+    },
   });
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -74,29 +140,30 @@ export function OpportunityCompose() {
     const next = new Set(targetHouses);
     if (next.has(house)) next.delete(house);
     else next.add(house);
-    
-    if (next.size === 0) return; // Prevent deselecting all
+
+    if (next.size === 0) return;
     setTargetHouses(next);
   };
 
-  const handleSubmit = () => {
-    setError("");
-    if (!title || !description || !externalUrl) {
-      setError("Please fill in title, description, and external URL");
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!title.trim() || !description.trim() || !externalUrl.trim()) {
+      setError('Please fill in headline, mission details, and external URL.');
       return;
     }
 
     try {
-      new URL(externalUrl);
+      new URL(externalUrl.trim());
     } catch {
-      setError("Please provide a valid full URL (e.g. https://google.com)");
+      setError('Please provide a valid full URL (e.g. https://ctftime.org/…).');
       return;
     }
 
     createMutation.mutate({
-      title,
-      description,
-      externalUrl,
+      title: title.trim(),
+      description: description.trim(),
+      externalUrl: externalUrl.trim(),
       type,
       image,
       targetHouses: Array.from(targetHouses),
@@ -104,165 +171,249 @@ export function OpportunityCompose() {
     });
   };
 
+  const inputClass =
+    'w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20';
+
   return (
-    <div className="max-w-4xl mx-auto p-4 md:p-8 flex flex-col gap-6 font-sans">
-      <button 
-        onClick={() => navigate("/opportunities")}
-        className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors font-bold text-sm w-fit"
+    <div className="mx-auto max-w-3xl px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-5 font-sans">
+      <button
+        type="button"
+        onClick={() => navigate('/opportunities')}
+        className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
       >
-        <ArrowLeft size={16} /> Back to Headquarters
+        <ArrowLeft size={14} />
+        <span>Back to Headquarters</span>
       </button>
 
-      <div className="bg-card border-2 border-border shadow-lg rounded-3xl p-6 md:p-10 flex flex-col gap-8">
-        <div className="flex flex-col gap-2 border-b border-border pb-6">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-blue-500/10 text-blue-500 rounded-2xl">
-              <Shield size={28} />
-            </div>
-            <h1 className="font-black text-2xl md:text-3xl text-foreground m-0">Post an Opportunity</h1>
+      <form
+        onSubmit={handleSubmit}
+        className="rounded-2xl border border-border bg-card p-6 sm:p-8 flex flex-col gap-6 text-card-foreground"
+      >
+        <div className="flex items-start gap-3.5 border-b border-border pb-5">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-[#FF5400]/25 bg-[#FF5400]/10 text-[#FF5400]">
+            <Compass01Icon size={22} />
           </div>
-          <p className="text-muted-foreground font-medium text-sm md:text-base ml-14">
-            Broadcast a new bounty, CTF, or event to the department.
-          </p>
+          <div>
+            <h1 className="font-display-condensed text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground leading-none">
+              Post an Opportunity
+            </h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              Broadcast a CTF, bug bounty, internship, or workshop to department houses.
+            </p>
+          </div>
         </div>
-        
-        {error && (
-          <div className="bg-red-50 text-red-500 text-sm font-bold p-3 rounded-xl border border-red-200">
-            {error}
+
+        {error ? (
+          <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3.5 text-xs font-medium text-rose-700 dark:text-rose-300">
+            <AlertCircle size={15} className="mt-0.5 shrink-0" />
+            <span>{error}</span>
           </div>
-        )}
+        ) : null}
 
-        <div className="flex flex-col gap-6">
-          {/* Headline */}
-          <div className="flex flex-col gap-2">
-            <label className="text-sm font-bold text-foreground">Headline</label>
-            <input 
-              type="text" 
-              placeholder="Give it a catchy title..." 
-              value={title} 
-              onChange={e => setTitle(e.target.value)}
-              className="w-full bg-background border-2 border-border focus:border-blue-500 rounded-xl px-4 py-3 font-bold text-lg text-foreground outline-none transition-colors"
-            />
-          </div>
+        {/* Headline */}
+        <div className="space-y-1.5">
+          <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+            Headline *
+          </label>
+          <input
+            type="text"
+            placeholder="e.g. Google CTF 2026 Qualifiers — Forming 4-Operative Squad"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className={`${inputClass} font-semibold`}
+          />
+        </div>
 
-          <div className="flex flex-col gap-2">
-            <label className="text-sm font-bold text-foreground">Mission Details</label>
-            <textarea 
-              placeholder="What are the details?" 
-              value={description} 
-              onChange={e => setDescription(e.target.value)}
-              className="w-full bg-background border-2 border-border focus:border-blue-500 rounded-xl px-4 py-3 text-sm text-foreground outline-none transition-colors min-h-[160px] resize-y"
-            />
-          </div>
+        {/* Mission Details */}
+        <div className="space-y-1.5">
+          <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+            Mission Brief &amp; Eligibility *
+          </label>
+          <textarea
+            placeholder="Share scope, prerequisites, team size, prize pool, or faculty coordinator notes…"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className={`${inputClass} min-h-[140px] resize-y leading-relaxed`}
+          />
+        </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="flex flex-col gap-2">
-              <label className="text-sm font-bold text-foreground">External URL</label>
-              <div className="relative">
-                <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-5 h-5" />
-                <input 
-                  type="url" 
-                  placeholder="https://..." 
-                  value={externalUrl} 
-                  onChange={e => setExternalUrl(e.target.value)}
-                  className="w-full bg-background border-2 border-border focus:border-blue-500 rounded-xl py-2.5 pl-10 pr-4 text-sm font-medium outline-none transition-colors"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <label className="text-sm font-bold text-foreground">Deadline (Optional)</label>
-              <div className="relative">
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-5 h-5" />
-                <input 
-                  type="date" 
-                  value={deadline} 
-                  onChange={e => setDeadline(e.target.value)}
-                  className="w-full bg-background border-2 border-border focus:border-blue-500 rounded-xl py-2.5 pl-10 pr-4 text-sm font-medium outline-none transition-colors text-foreground"
-                />
-              </div>
+        {/* External URL + Deadline */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+              Official Registration / Brief URL *
+            </label>
+            <div className="relative">
+              <Link2
+                size={15}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
+              <input
+                type="url"
+                placeholder="https://…"
+                value={externalUrl}
+                onChange={(e) => setExternalUrl(e.target.value)}
+                className={`${inputClass} pl-9 font-mono text-xs`}
+              />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-2">
-            <div className="flex flex-col gap-3">
-              <label className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Tag className="w-4 h-4" /> Category
-              </label>
-              <select 
-                value={type} 
-                onChange={e => setType(e.target.value as OpportunityType)}
-                className="w-full bg-background border-2 border-border focus:border-blue-500 rounded-xl px-4 py-2.5 text-sm font-bold text-foreground outline-none transition-colors appearance-none"
+          <div className="space-y-1.5">
+            <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+              Registration Deadline (Optional)
+            </label>
+            <div className="relative">
+              <Calendar
+                size={15}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
+              <input
+                type="date"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+                className={`${inputClass} pl-9 font-mono text-xs tabular-nums`}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Category Select (with visible chevron!) + Target Houses */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="space-y-1.5">
+            <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+              Category
+            </label>
+            <div className="relative">
+              <select
+                value={type}
+                onChange={(e) => setType(e.target.value as OpportunityType)}
+                className={`${inputClass} appearance-none pr-10 font-medium cursor-pointer`}
               >
-                {OPPORTUNITY_TYPES.map(t => (
-                  <option key={t} value={t}>{t.replace("_", " ")}</option>
+                {OPPORTUNITY_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
                 ))}
               </select>
+              <ChevronDown
+                size={16}
+                className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
             </div>
+          </div>
 
-            <div className="flex flex-col gap-3">
-              <label className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Shield className="w-4 h-4" /> Target Houses
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+                Target Houses ({targetHouses.size}/4)
               </label>
-              <div className="flex flex-wrap gap-2">
-                {HOUSES.map(h => {
-                  const isSelected = targetHouses.has(h);
-                  return (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => toggleHouse(h)}
-                      className={cn(
-                        "px-3 py-1.5 rounded-lg text-xs font-bold transition-all border",
-                        isSelected 
-                          ? "bg-foreground text-background border-foreground shadow-sm" 
-                          : "bg-background text-muted-foreground border-border hover:bg-muted"
-                      )}
-                    >
-                      {h}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Image Upload */}
-          <div className="flex flex-col gap-2">
-            <label className="text-sm font-bold text-foreground">Add Cover Photo</label>
-            {image ? (
-              <div className="relative w-full max-w-sm rounded-2xl overflow-hidden border-4 border-border shadow-md">
-                <img src={image} className="w-full object-cover" />
-                <button 
-                  onClick={() => setImage(null)} 
-                  className="absolute top-2 right-2 bg-black/60 text-white p-2 rounded-full hover:bg-black backdrop-blur-sm transition-colors"
+              {targetHouses.size < 4 ? (
+                <button
+                  type="button"
+                  onClick={() => setTargetHouses(new Set(ALL_HOUSES))}
+                  className="font-mono text-[11px] font-semibold text-[#FF5400] hover-fine:hover:underline cursor-pointer"
                 >
-                  <X size={16} strokeWidth={3} />
+                  Select all
                 </button>
-              </div>
-            ) : (
-              <button 
-                onClick={() => fileInputRef.current?.click()} 
-                className="w-full md:w-fit flex items-center justify-center gap-2 text-sm font-bold text-muted-foreground hover:text-foreground transition-colors bg-muted/30 border-2 border-border border-dashed hover:border-foreground/30 px-6 py-8 rounded-2xl"
-              >
-                <Image size={24} /> Upload Image...
-              </button>
-            )}
-            <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageUpload} className="hidden" />
-          </div>
-
-          <div className="pt-6 mt-4 border-t border-border flex justify-end">
-            <button 
-              onClick={handleSubmit} 
-              disabled={createMutation.isPending || !title || !description || !externalUrl}
-              className="w-full md:w-auto flex justify-center items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-8 py-3.5 rounded-xl font-black shadow-lg shadow-blue-500/20 hover:shadow-blue-500/40 disabled:opacity-50 transition-all active:scale-95 text-lg"
-            >
-              <Send className="w-5 h-5" />
-              {createMutation.isPending ? "Posting..." : "Post Opportunity"}
-            </button>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {HOUSE_OPTIONS.map((h) => {
+                const isSelected = targetHouses.has(h.id);
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => toggleHouse(h.id)}
+                    className={cn(
+                      'inline-flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer transition-[transform,background-color,color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.98]',
+                      isSelected
+                        ? h.activeClass
+                        : 'border-border bg-secondary/35 text-muted-foreground hover-fine:hover:bg-secondary hover-fine:hover:text-foreground',
+                    )}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="size-2 rounded-full"
+                        style={{ backgroundColor: h.dot }}
+                      />
+                      <span>{h.label}</span>
+                    </span>
+                    {isSelected ? <Check size={13} strokeWidth={2.5} /> : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
+
+        {/* Optional Cover Image */}
+        <div className="space-y-2">
+          <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+            Cover Banner (Optional)
+          </label>
+          {image ? (
+            <div className="relative max-w-md overflow-hidden rounded-2xl border border-border bg-secondary">
+              <img
+                src={image}
+                alt="Opportunity cover preview"
+                className="max-h-56 w-full object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => setImage(null)}
+                aria-label="Remove cover image"
+                className="absolute top-2.5 right-2.5 inline-flex size-8 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white transition-colors duration-150 hover-fine:hover:bg-black"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border-2 border-dashed border-border bg-secondary/25 px-5 py-4 text-xs font-semibold text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/55 hover-fine:hover:text-foreground"
+            >
+              <ImageIcon size={17} className="text-[#FF5400]" />
+              <span>Upload cover banner (JPEG / PNG)</span>
+            </button>
+          )}
+          <input
+            type="file"
+            accept="image/*"
+            ref={fileInputRef}
+            onChange={handleImageUpload}
+            className="hidden"
+          />
+        </div>
+
+        {/* Submit Footer */}
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-border pt-5">
+          <button
+            type="button"
+            onClick={() => navigate('/opportunities')}
+            className="h-10 rounded-full border border-border bg-card px-5 text-xs font-semibold text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={
+              createMutation.isPending ||
+              !title.trim() ||
+              !description.trim() ||
+              !externalUrl.trim()
+            }
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[#FF5400] px-6 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Send size={14} />
+            <span>
+              {createMutation.isPending ? 'Publishing…' : 'Publish opportunity'}
+            </span>
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

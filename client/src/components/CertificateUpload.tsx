@@ -1,7 +1,9 @@
-import { useState, useRef } from 'react';
-import { UploadSimple, CheckCircle, XCircle } from '@phosphor-icons/react';
+import { useState, useRef, type ChangeEvent } from 'react';
+import { AlertCircle, CheckCircle2, Upload } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { FileCheckIcon } from '@/components/icons/huge';
 import { api } from '../lib/api';
+import { cn } from '@/lib/cn';
 
 type UploadStatus = 'idle' | 'presigning' | 'uploading' | 'verifying' | 'success' | 'error';
 
@@ -13,7 +15,7 @@ export function CertificateUpload() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
 
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -22,33 +24,31 @@ export function CertificateUpload() {
     setStatus('idle');
     setProgress(0);
 
-    // 1. Client-side validation
     if (file.size > 5 * 1024 * 1024) {
       setErrorMsg('File must be under 5MB.');
       return;
     }
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
-      setErrorMsg('Invalid format. File must be PDF or JPG/PNG only.');
+      setErrorMsg('Invalid format. File must be PDF, JPG, or PNG only.');
       return;
     }
 
     try {
       setStatus('presigning');
-      
+
       const presignRes = await api.post('/integrations/certs/presign', {
         name: file.name,
-        mimeType: file.type
+        mimeType: file.type,
       });
       const { uploadUrl, fileKey } = presignRes.data;
 
       setStatus('uploading');
 
-      // Direct upload to MinIO using XMLHttpRequest for progress
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.upload.addEventListener('progress', (e) => {
-          if (e.lengthComputable) {
-            setProgress(Math.floor((e.loaded / e.total) * 100));
+        xhr.upload.addEventListener('progress', (ev) => {
+          if (ev.lengthComputable) {
+            setProgress(Math.floor((ev.loaded / ev.total) * 100));
           }
         });
         xhr.addEventListener('load', () => {
@@ -58,87 +58,113 @@ export function CertificateUpload() {
             reject(new Error('Upload to storage failed.'));
           }
         });
-        xhr.addEventListener('error', () => reject(new Error('Network error during upload.')));
+        xhr.addEventListener('error', () =>
+          reject(new Error('Network error during upload.')),
+        );
         xhr.open('PUT', uploadUrl);
-        // MinIO might require explicit Content-Type matching what we signed
         xhr.setRequestHeader('Content-Type', file.type);
         xhr.send(file);
       });
 
       setStatus('verifying');
-      
+
       await api.post('/integrations/certs/verify', { fileKey });
 
       setStatus('success');
-      setSuccessMsg(`Successfully uploaded ${file.name}. It is now displayed on your profile.`);
+      setSuccessMsg(
+        `Uploaded "${file.name}". It is now queued for verification and visible on your dossier.`,
+      );
       if (fileInputRef.current) fileInputRef.current.value = '';
-      queryClient.invalidateQueries({ queryKey: ['profile'] });
-      
-    } catch (err: any) {
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+    } catch (err: unknown) {
       setStatus('error');
-      setErrorMsg(err.message || 'An unexpected error occurred during upload. Please try again.');
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'An unexpected error occurred during upload. Please try again.';
+      setErrorMsg(message);
     }
   };
 
+  const isBusy = status === 'uploading' || status === 'presigning' || status === 'verifying';
+
   return (
     <div className="w-full flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground leading-relaxed">
+        Upload official cybersecurity or engineering certifications to earn verified credentials. Max <span className="font-mono font-semibold text-foreground tabular-nums">5MB</span> — PDF, JPG, or PNG.
+      </p>
 
-      <p style={{ margin: 0, fontSize: '0.875rem' }}>Upload certifications to earn points. Max 5MB, PDF/JPG/PNG only.</p>
-
-      {/* Upload Zone */}
-      <div 
-        onClick={() => status !== 'uploading' && status !== 'presigning' && fileInputRef.current?.click()}
-        className={`border-2 border-dashed rounded-xl p-8 text-center flex flex-col items-center gap-4 transition-colors ${
-          status === 'uploading' || status === 'presigning' 
-            ? 'cursor-wait bg-muted/50 border-border' 
-            : 'cursor-pointer border-border/80 hover:bg-muted/50 bg-card text-card-foreground'
-        }`}
+      <button
+        type="button"
+        disabled={isBusy}
+        onClick={() => !isBusy && fileInputRef.current?.click()}
+        className={cn(
+          'w-full rounded-2xl border-2 border-dashed p-8 text-center flex flex-col items-center gap-3 transition-[border-color,background-color] duration-150 ease-[var(--ease-out)] outline-none focus-visible:ring-2 focus-visible:ring-[#FF5400]/40',
+          isBusy
+            ? 'cursor-wait border-border bg-secondary/40'
+            : 'cursor-pointer border-border bg-secondary/25 hover-fine:hover:border-[#FF5400]/55 hover-fine:hover:bg-secondary/55',
+        )}
       >
-        <input 
-          type="file" 
-          ref={fileInputRef} 
-          onChange={handleFileSelect} 
-          accept=".pdf,image/jpeg,image/png" 
-          style={{ display: 'none' }}
+        <input
+          type="file"
+          ref={fileInputRef}
+          onChange={handleFileSelect}
+          accept=".pdf,image/jpeg,image/png"
+          className="hidden"
         />
-        
+
         {status === 'idle' || status === 'error' || status === 'success' ? (
           <>
-            <UploadSimple size={32} className="text-gray-400" />
-            <span className="font-semibold text-muted-foreground">Click to select file</span>
+            <div className="flex size-12 items-center justify-center rounded-2xl border border-border bg-card text-[#FF5400]">
+              <Upload size={22} />
+            </div>
+            <div className="space-y-1">
+              <span className="block text-sm font-semibold text-foreground">
+                Select certificate file to upload
+              </span>
+              <span className="block font-mono text-[11px] text-muted-foreground">
+                PDF · JPEG · PNG (up to 5 MB)
+              </span>
+            </div>
           </>
         ) : (
-          <div className="w-full max-w-xs flex flex-col gap-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">
-                {status === 'presigning' ? 'Preparing upload...' : status === 'verifying' ? 'Verifying with server...' : 'Uploading...'}
+          <div className="w-full max-w-xs flex flex-col gap-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-foreground flex items-center gap-2">
+                <FileCheckIcon size={15} className="text-[#FF5400]" />
+                {status === 'presigning'
+                  ? 'Requesting signed vault slot…'
+                  : status === 'verifying'
+                    ? 'Registering digest with server…'
+                    : 'Uploading to vault…'}
               </span>
-              <span className="font-mono text-blue-600 font-medium">{progress}%</span>
+              <span className="font-mono font-semibold text-[#FF5400] tabular-nums">
+                {progress}%
+              </span>
             </div>
-            <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
-              <div 
-                className="h-full bg-blue-500 transition-all duration-200 ease-out" 
-                style={{ width: `${progress}%` }} 
+            <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
+              <div
+                className="h-full w-full origin-left rounded-full bg-[#FF5400] transition-transform duration-150 ease-[var(--ease-out)]"
+                style={{ transform: `scaleX(${Math.min(1, Math.max(0, progress / 100))})` }}
               />
             </div>
           </div>
         )}
-      </div>
+      </button>
 
-      {/* Status Messages */}
-      {errorMsg && (
-        <div className="flex items-center gap-2 text-sm text-rose-600 p-3 bg-rose-50 rounded-lg border border-rose-100">
-          <XCircle size={20} weight="fill" />
+      {errorMsg ? (
+        <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
           <span>{errorMsg}</span>
         </div>
-      )}
+      ) : null}
 
-      {successMsg && (
-        <div className="flex items-center gap-2 text-sm text-emerald-600 p-3 bg-emerald-50 rounded-lg border border-emerald-100">
-          <CheckCircle size={20} weight="fill" />
+      {successMsg ? (
+        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           <span>{successMsg}</span>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

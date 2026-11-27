@@ -1,17 +1,36 @@
-import { useState } from "react";
-import { Gift, CheckCircle, XCircle, Store, Coins, Loader2, Plus, Edit, Trash2 } from "lucide-react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
-import { useAuth } from "../contexts/AuthContext";
-import { cn } from "../lib/utils";
-import type { House } from "../../../shared/src/schemas/user";
-
-// Shadcn UI Components
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "../components/ui/card";
-import { Badge } from "../components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../components/ui/dialog";
-import { Button } from "../components/ui/button";
-import { ManagePerkModal } from "../components/ManagePerkModal";
+import { useState, useMemo } from 'react';
+import {
+  CheckCircle2,
+  Edit3,
+  Gift,
+  Loader2,
+  Lock,
+  Plus,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
+import { cn } from '../lib/utils';
+import type { House } from '../../../shared/src/schemas/user';
+import {
+  GraphPaperBackground,
+  HoldToConfirmButton,
+  ProgressRingCard,
+  Two26ActionPill,
+} from '@/components/opensourceui';
+import { Award01Icon, SparklesIcon } from '@/components/icons/huge';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '../components/ui/dialog';
+import { Button } from '../components/ui/button';
+import { ManagePerkModal } from '../components/ManagePerkModal';
 
 interface Perk {
   id: string;
@@ -22,18 +41,11 @@ interface Perk {
   isActive: boolean;
 }
 
-const HOUSE_GRADIENTS: Record<House, string> = {
-  RED: "from-red-900 to-red-950 text-red-50",
-  BLUE: "from-blue-900 to-blue-950 text-blue-50",
-  GREEN: "from-emerald-900 to-emerald-950 text-emerald-50",
-  PURPLE: "from-purple-900 to-purple-950 text-purple-50",
-};
-
-const HOUSE_ACCENTS: Record<House, string> = {
-  RED: "text-red-500",
-  BLUE: "text-blue-500",
-  GREEN: "text-emerald-500",
-  PURPLE: "text-purple-500",
+const HOUSE_META: Record<House, { label: string; cssVar: string; hex: string }> = {
+  RED: { label: 'Red House', cssVar: 'var(--house-red)', hex: '#E11D48' },
+  BLUE: { label: 'Blue House', cssVar: 'var(--house-blue)', hex: '#2563EB' },
+  GREEN: { label: 'Green House', cssVar: 'var(--house-green)', hex: '#059669' },
+  PURPLE: { label: 'Purple House', cssVar: 'var(--house-purple)', hex: '#7C3AED' },
 };
 
 export function Redeem() {
@@ -42,45 +54,81 @@ export function Redeem() {
   const [selectedPerk, setSelectedPerk] = useState<Perk | null>(null);
   const [isManageModalOpen, setIsManageModalOpen] = useState(false);
   const [perkToEdit, setPerkToEdit] = useState<Perk | null>(null);
-  const [status, setStatus] = useState<'idle' | 'confirm' | 'processing' | 'success' | 'error'>('idle');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [status, setStatus] = useState<
+    'idle' | 'confirm' | 'processing' | 'success' | 'error'
+  >('idle');
+  const [idempotencyKey, setIdempotencyKey] = useState<string>('');
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/perks/${id}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['perks'] });
-    }
+      setConfirmDeleteId(null);
+      void queryClient.invalidateQueries({ queryKey: ['perks'] });
+    },
   });
-  const [idempotencyKey, setIdempotencyKey] = useState<string>('');
 
   const { data: catalogueData, isLoading } = useQuery({
     queryKey: ['perks'],
     queryFn: async () => {
       const res = await api.get('/perks');
-      return res.data;
-    }
+      return res.data as { items?: Perk[] };
+    },
   });
 
-  const CATALOGUE: Perk[] = catalogueData?.items || [];
+  const catalogue: Perk[] = useMemo(
+    () => catalogueData?.items ?? [],
+    [catalogueData?.items],
+  );
   const userPoints = user?.points || 0;
-  const userHouse = user?.house as House;
+  const userHouse = user?.house as House | undefined;
+  const houseMeta = userHouse ? HOUSE_META[userHouse] : null;
+  const isStaff = user?.role === 'ADMIN' || user?.role === 'TEACHER';
+
+  const unlockStats = useMemo(() => {
+    const inStockItems = catalogue.filter(
+      (p) => p.quantityRemaining === null || p.quantityRemaining > 0,
+    );
+    if (inStockItems.length === 0) {
+      return { unlockedCount: 0, totalCount: 0, ratioPct: 0, nextTarget: null as Perk | null };
+    }
+    const unlockedCount = inStockItems.filter((p) => userPoints >= p.cost).length;
+    const lockedSorted = inStockItems
+      .filter((p) => userPoints < p.cost)
+      .sort((a, b) => a.cost - b.cost);
+    const ratioPct = Math.round((unlockedCount / inStockItems.length) * 100);
+    return {
+      unlockedCount,
+      totalCount: inStockItems.length,
+      ratioPct,
+      nextTarget: lockedSorted[0] ?? null,
+    };
+  }, [catalogue, userPoints]);
 
   const redeemMutation = useMutation({
-    mutationFn: async ({ id, idempotencyKey }: { id: string, idempotencyKey: string }) => {
-      await api.post(`/perks/${id}/redeem`, { idempotencyKey });
+    mutationFn: async ({
+      id,
+      idempotencyKey: key,
+    }: {
+      id: string;
+      idempotencyKey: string;
+    }) => {
+      await api.post(`/perks/${id}/redeem`, { idempotencyKey: key });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['perks'] });
-      queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
-      queryClient.invalidateQueries({ queryKey: ['ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['perks'] });
+      void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
+      void queryClient.invalidateQueries({ queryKey: ['ledger'] });
       setStatus('success');
     },
     onError: () => {
       setStatus('error');
-    }
+    },
   });
 
   const handleSelect = (perk: Perk) => {
-    const isAvailable = perk.quantityRemaining === null || perk.quantityRemaining > 0;
+    const isAvailable =
+      perk.quantityRemaining === null || perk.quantityRemaining > 0;
     if (!isAvailable || userPoints < perk.cost) return;
     setSelectedPerk(perk);
     setStatus('confirm');
@@ -101,206 +149,490 @@ export function Redeem() {
   const isOpen = status !== 'idle';
 
   return (
-    <div className="max-w-7xl mx-auto p-4 md:p-8 flex flex-col gap-8">
-      
-      {/* Hero Banner */}
-      <div className={cn(
-        "w-full rounded-3xl p-8 md:p-12 shadow-xl relative overflow-hidden flex flex-col lg:flex-row lg:items-end justify-between gap-6 min-h-[200px]",
-        "bg-gradient-to-br",
-        userHouse ? HOUSE_GRADIENTS[userHouse] : "from-gray-800 to-gray-900 text-white"
-      )}>
-        <div className="absolute top-0 right-0 -mt-10 -mr-10 opacity-10">
-          <Store size={300} />
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex flex-col gap-7 font-sans">
+      {/* ── Studio Header & Endowed Progress Summary ──────────────────────── */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <GraphPaperBackground
+          cellSize={28}
+          className="lg:col-span-8 rounded-2xl border border-border bg-card p-6 sm:p-8 flex flex-col justify-between gap-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/70 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+              <SparklesIcon size={14} className="text-[#FF5400]" />
+              Department Perks &amp; Academic Privileges
+            </span>
+
+            {isStaff ? (
+              <Two26ActionPill
+                variant="ink"
+                size="sm"
+                icon={<Plus size={14} strokeWidth={2.5} />}
+                onClick={() => {
+                  setPerkToEdit(null);
+                  setIsManageModalOpen(true);
+                }}
+              >
+                Add perk
+              </Two26ActionPill>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+            <div className="space-y-2 max-w-xl">
+              <h1 className="font-display-condensed text-4xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-none">
+                Perks &amp; Bounties Store
+              </h1>
+              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+                Redeem earned term points for CTF priority slots, on-duty academic passes, digital profile badges, and placement referrals. Every redemption is logged on the department ledger.
+              </p>
+            </div>
+
+            <div className="shrink-0 rounded-2xl border border-border bg-secondary/55 px-5 py-4 sm:text-right">
+              <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                Available Balance
+              </span>
+              <div className="mt-1 flex sm:justify-end items-baseline gap-1.5">
+                <span
+                  className="font-display-condensed text-4xl font-extrabold tabular-nums"
+                  style={{ color: houseMeta?.cssVar ?? '#FF5400' }}
+                >
+                  {userPoints.toLocaleString()}
+                </span>
+                <span className="font-mono text-xs font-semibold text-muted-foreground">
+                  pts
+                </span>
+              </div>
+            </div>
+          </div>
+        </GraphPaperBackground>
+
+        <div className="lg:col-span-4 flex">
+          <ProgressRingCard
+            compact
+            className="flex flex-col justify-center"
+            title="Catalogue Unlocked"
+            subtitle={
+              unlockStats.nextTarget
+                ? `${Math.max(0, unlockStats.nextTarget.cost - userPoints).toLocaleString()} pts away from "${unlockStats.nextTarget.name}"`
+                : unlockStats.totalCount > 0
+                  ? 'Every active department perk is unlocked!'
+                  : 'Checking active perks…'
+            }
+            progress={unlockStats.ratioPct}
+            valueText={`${unlockStats.unlockedCount}/${unlockStats.totalCount}`}
+            progressLabel="Unlocked"
+            ringStartColor="#FF5400"
+            ringEndColor={houseMeta?.hex ?? '#FF7A33'}
+            stages={
+              unlockStats.nextTarget
+                ? [
+                    {
+                      label: `Next: ${unlockStats.nextTarget.name}`,
+                      value: Math.min(
+                        100,
+                        Math.round(
+                          (userPoints / Math.max(1, unlockStats.nextTarget.cost)) *
+                            100,
+                        ),
+                      ),
+                      displayValue: `${Math.min(
+                        100,
+                        Math.round(
+                          (userPoints / Math.max(1, unlockStats.nextTarget.cost)) *
+                            100,
+                        ),
+                      )}%`,
+                      color: 'bg-[#FF5400]',
+                    },
+                  ]
+                : []
+            }
+          />
         </div>
-        <div className="relative z-10 flex flex-col gap-2">
-          <h1 className="text-4xl md:text-5xl font-black tracking-tight">Redemption Store</h1>
-          <p className="text-white/80 text-lg md:text-xl font-medium max-w-xl">
-            Exchange your hard-earned points for exclusive perks, priority placements, and digital badges.
+      </section>
+
+      {/* ── Catalogue Grid ────────────────────────────────────────────────── */}
+      {isLoading ? (
+        <div className="py-16 text-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 font-mono text-xs text-muted-foreground">
+            <Loader2 size={14} className="animate-spin text-[#FF5400]" />
+            Loading perks catalogue…
+          </span>
+        </div>
+      ) : catalogue.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-border bg-card py-16 px-6 text-center">
+          <p className="text-sm font-medium text-muted-foreground">
+            No perks have been published to the catalogue yet.
           </p>
         </div>
-        
-        <div className="relative z-10 bg-black/20 text-white backdrop-blur-md border border-white/20 rounded-2xl p-6 flex flex-col items-end min-w-[200px]">
-          <span className="text-white/80 text-sm uppercase tracking-wider font-bold mb-1">Available Balance</span>
-          <div className="flex items-center gap-2">
-            <Coins size={32} className="text-yellow-400" />
-            <span className="font-mono text-4xl font-black text-white">{userPoints}</span>
-          </div>
-        </div>
-        {(user?.role === 'ADMIN' || user?.role === 'TEACHER') && (
-          <Button 
-            variant="secondary" 
-            className="absolute top-6 right-6 font-bold z-20"
-            onClick={() => {
-              setPerkToEdit(null);
-              setIsManageModalOpen(true);
-            }}
-          >
-            <Plus className="w-5 h-5 mr-2" />
-            Add Perk
-          </Button>
-        )}
-      </div>
-
-      {isLoading ? (
-        <div className="flex justify-center py-20 text-muted-foreground">
-          <div className="flex items-center gap-2 animate-pulse">
-            <Store size={24} />
-            <span className="font-semibold text-lg">Loading catalogue...</span>
-          </div>
-        </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-          {CATALOGUE.map(perk => {
-            const isAvailable = perk.quantityRemaining === null || perk.quantityRemaining > 0;
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {catalogue.map((perk) => {
+            const isAvailable =
+              perk.quantityRemaining === null || perk.quantityRemaining > 0;
             const canAfford = userPoints >= perk.cost;
             const disabled = !isAvailable || !canAfford;
+            const unlockPct =
+              perk.cost <= 0
+                ? 100
+                : Math.min(100, Math.round((userPoints / perk.cost) * 100));
+            const pointsNeeded = Math.max(0, perk.cost - userPoints);
+            const isLowStock =
+              perk.quantityRemaining !== null &&
+              perk.quantityRemaining > 0 &&
+              perk.quantityRemaining <= 5;
+            const isConfirmingDelete = confirmDeleteId === perk.id;
 
             return (
-              <Card 
-                key={perk.id} 
+              <article
+                key={perk.id}
                 className={cn(
-                  "flex flex-col relative transition-all duration-300",
-                  !disabled && "hover:-translate-y-1 hover:shadow-lg hover:border-primary/50",
-                  disabled && "opacity-75 grayscale-[0.2]"
+                  'flex flex-col justify-between rounded-2xl border bg-card p-6 text-card-foreground transition-[transform,border-color,box-shadow] duration-150 ease-[var(--ease-out)]',
+                  canAfford && isAvailable
+                    ? 'border-border hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-[#FF5400]/50 shadow-[0_1px_3px_rgba(13,13,13,0.04)]'
+                    : 'border-border bg-card',
                 )}
               >
-                {!isAvailable && (
-                  <Badge variant="destructive" className="absolute top-4 right-4 z-10">
-                    Out of Stock
-                  </Badge>
-                )}
-                <CardHeader>
-                  <div className="flex justify-between items-start">
-                    <CardTitle className="text-xl leading-tight pr-12">{perk.name}</CardTitle>
-                    
-                  </div>
-                  <CardDescription className="flex items-center gap-2 mt-2">
-                    <span className={cn(
-                      "font-mono font-bold text-lg",
-                      canAfford ? (userHouse ? HOUSE_ACCENTS[userHouse] : "text-primary") : "text-destructive"
-                    )}>
-                      {perk.cost} pts
-                    </span>
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex-1">
-                  <p className="text-muted-foreground text-sm leading-relaxed">{perk.description}</p>
-                </CardContent>
-                <CardFooter className="flex flex-col items-stretch gap-3">
-                  {perk.quantityRemaining !== null && isAvailable && (
-                    <div className="text-xs font-medium text-muted-foreground self-start">
-                      {perk.quantityRemaining} remaining
-                    </div>
-                  )}
-                  <div className="flex gap-2 w-full">
-                    <Button
-                      onClick={() => handleSelect(perk)}
-                      disabled={disabled}
-                      className="flex-1 font-bold"
-                      variant={canAfford && isAvailable ? "default" : "secondary"}
-                      size="lg"
+                <div>
+                  {/* Top Row: Cost Pill + Stock Badge */}
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-bold tabular-nums',
+                        canAfford && isAvailable
+                          ? 'border-[#FF5400]/30 bg-[#FF5400]/10 text-[#FF5400]'
+                          : 'border-border bg-secondary text-foreground',
+                      )}
                     >
-                      <Gift className="w-5 h-5 mr-2" />
-                      {isAvailable ? (canAfford ? "Redeem" : "Insufficient") : "Sold Out"}
-                    </Button>
-                    {(user?.role === 'ADMIN' || user?.role === 'TEACHER') && (
-                      <>
-                        <Button size="lg" variant="secondary" className="px-3" onClick={() => {
-                          setPerkToEdit(perk);
-                          setIsManageModalOpen(true);
-                        }}>
-                          <Edit className="h-5 w-5" />
-                        </Button>
-                        <Button size="lg" variant="destructive" className="px-3" onClick={() => {
-                          if (confirm('Are you sure you want to delete this perk?')) deleteMutation.mutate(perk.id);
-                        }}>
-                          <Trash2 className="h-5 w-5" />
-                        </Button>
-                      </>
+                      <Award01Icon size={14} />
+                      {perk.cost.toLocaleString()} pts
+                    </span>
+
+                    {!isAvailable ? (
+                      <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                        Out of stock
+                      </span>
+                    ) : perk.quantityRemaining === null ? (
+                      <span className="rounded-full border border-border bg-secondary/60 px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+                        Open stock
+                      </span>
+                    ) : (
+                      <span
+                        className={cn(
+                          'rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums',
+                          isLowStock
+                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                            : 'border-border bg-secondary/60 text-muted-foreground',
+                        )}
+                      >
+                        {perk.quantityRemaining.toLocaleString()} remaining
+                      </span>
                     )}
                   </div>
-                </CardFooter>
-              </Card>
+
+                  {/* Title & Description */}
+                  <h2 className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
+                    {perk.name}
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                    {perk.description}
+                  </p>
+                </div>
+
+                {/* Bottom: Endowed Progress Meter + CTA */}
+                <div className="mt-6 pt-4 border-t border-border space-y-3.5">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
+                      <span className="text-muted-foreground">
+                        {!isAvailable ? (
+                          'Inventory exhausted'
+                        ) : canAfford ? (
+                          <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                            {userPoints.toLocaleString()} / {perk.cost.toLocaleString()} pts · Unlocked
+                          </span>
+                        ) : (
+                          <span>
+                            <strong className="text-foreground">
+                              {userPoints.toLocaleString()}
+                            </strong>{' '}
+                            / {perk.cost.toLocaleString()} pts ·{' '}
+                            <span className="text-[#FF5400] font-semibold">
+                              {pointsNeeded.toLocaleString()} pts to unlock
+                            </span>
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-semibold text-foreground">
+                        {unlockPct}%
+                      </span>
+                    </div>
+
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+                      <div
+                        className={cn(
+                          'h-full w-full origin-left rounded-full transition-transform duration-200 ease-[var(--ease-out)]',
+                          !isAvailable
+                            ? 'bg-muted-foreground/30'
+                            : canAfford
+                              ? 'bg-emerald-500'
+                              : 'bg-[#FF5400]',
+                        )}
+                        style={{ transform: `scaleX(${unlockPct / 100})` }}
+                      />
+                    </div>
+                  </div>
+
+                  {isConfirmingDelete && isStaff ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/[0.06] p-2.5">
+                      <HoldToConfirmButton
+                        label="Hold to delete"
+                        holdingLabel="Keep holding…"
+                        confirmedLabel="Deleted"
+                        holdDurationMs={1200}
+                        variant="destructive"
+                        disabled={deleteMutation.isPending}
+                        onConfirm={() => deleteMutation.mutate(perk.id)}
+                        className="h-9 px-3.5 text-xs flex-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="h-9 rounded-full border border-border bg-card px-3 text-xs font-semibold text-muted-foreground hover-fine:hover:text-foreground cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSelect(perk)}
+                        disabled={disabled}
+                        className={cn(
+                          'inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold transition-[transform,background-color,color,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                          canAfford && isAvailable
+                            ? 'cursor-pointer bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] hover-fine:hover:opacity-90'
+                            : 'cursor-not-allowed border border-border bg-secondary/65 text-muted-foreground',
+                        )}
+                      >
+                        {!isAvailable ? (
+                          <span>Out of stock</span>
+                        ) : canAfford ? (
+                          <>
+                            <Gift size={15} />
+                            <span>Redeem perk</span>
+                          </>
+                        ) : (
+                          <>
+                            <Lock size={14} />
+                            <span className="tabular-nums">
+                              {pointsNeeded.toLocaleString()} more pts needed
+                            </span>
+                          </>
+                        )}
+                      </button>
+
+                      {isStaff ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPerkToEdit(perk);
+                              setIsManageModalOpen(true);
+                            }}
+                            aria-label={`Edit ${perk.name}`}
+                            className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
+                          >
+                            <Edit3 size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(perk.id)}
+                            aria-label={`Delete ${perk.name}`}
+                            className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors duration-150 hover-fine:hover:border-rose-500/35 hover-fine:hover:bg-rose-500/10 hover-fine:hover:text-rose-500"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              </article>
             );
           })}
         </div>
       )}
 
-      {/* Redemption Dialog */}
+      {/* ── Redemption Confirmation & 3-Step Fulfillment Dialog ───────────── */}
       <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && handleReset()}>
-        <DialogContent className="sm:max-w-md">
-          {status === 'confirm' && selectedPerk && (
+        <DialogContent className="sm:max-w-md bg-card text-card-foreground border-border">
+          {status === 'confirm' && selectedPerk ? (
             <>
               <DialogHeader>
-                <DialogTitle className="text-2xl font-black">Confirm Redemption</DialogTitle>
-                <DialogDescription className="text-base pt-2">
-                  You are about to spend <strong className="font-mono text-destructive">{selectedPerk.cost}</strong> points on <strong className="text-foreground">{selectedPerk.name}</strong>.
+                <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
+                  Confirm Perk Redemption
+                </DialogTitle>
+                <DialogDescription className="pt-1 text-sm text-muted-foreground">
+                  Spend{' '}
+                  <strong className="font-mono font-semibold text-[#FF5400] tabular-nums">
+                    {selectedPerk.cost.toLocaleString()} pts
+                  </strong>{' '}
+                  on <strong className="text-foreground">{selectedPerk.name}</strong>.
                 </DialogDescription>
               </DialogHeader>
-              <DialogFooter className="gap-3 mt-6">
-                <Button variant="outline" onClick={handleReset} className="flex-1 font-bold">
+
+              {/* Balance Summary */}
+              <div className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-secondary/45 p-3 font-mono text-xs tabular-nums">
+                <div>
+                  <span className="block text-[10px] uppercase text-muted-foreground">
+                    Balance
+                  </span>
+                  <span className="font-bold text-foreground">
+                    {userPoints.toLocaleString()} pts
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase text-muted-foreground">
+                    Cost
+                  </span>
+                  <span className="font-bold text-rose-600 dark:text-rose-400">
+                    -{selectedPerk.cost.toLocaleString()} pts
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase text-muted-foreground">
+                    After
+                  </span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                    {(userPoints - selectedPerk.cost).toLocaleString()} pts
+                  </span>
+                </div>
+              </div>
+
+              {/* 3-Step Fulfillment Timeline */}
+              <div className="rounded-xl border border-border bg-secondary/25 p-4 space-y-3">
+                <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                  3-Step Fulfillment Pipeline
+                </span>
+                <ol className="space-y-2.5 text-xs">
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[#FF5400] font-mono text-[10px] font-bold text-white tabular-nums">
+                      1
+                    </span>
+                    <div>
+                      <span className="font-semibold text-foreground">
+                        Points reserved on ledger
+                      </span>
+                      <p className="text-muted-foreground">
+                        Atomic deduction protected by idempotency key so double-spends cannot occur.
+                      </p>
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-border bg-card font-mono text-[10px] font-bold text-foreground tabular-nums">
+                      2
+                    </span>
+                    <div>
+                      <span className="font-semibold text-foreground">
+                        Faculty queue review
+                      </span>
+                      <p className="text-muted-foreground">
+                        Department faculty sign off on academic passes, CTF slots, or inventory.
+                      </p>
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-border bg-card font-mono text-[10px] font-bold text-foreground tabular-nums">
+                      3
+                    </span>
+                    <div>
+                      <span className="font-semibold text-foreground">
+                        Approved &amp; fulfilled
+                      </span>
+                      <p className="text-muted-foreground">
+                        Status updates in your notifications &amp; permanent audit log.
+                      </p>
+                    </div>
+                  </li>
+                </ol>
+              </div>
+
+              <DialogFooter className="gap-2">
+                <Button variant="outline" onClick={handleReset} className="flex-1">
                   Cancel
                 </Button>
-                <Button onClick={handleConfirm} className="flex-1 font-bold">
-                  Confirm
+                <Button onClick={handleConfirm} className="flex-1 bg-[#FF5400] text-white hover-fine:hover:bg-[#E04800]">
+                  Confirm redemption
                 </Button>
               </DialogFooter>
             </>
-          )}
+          ) : null}
 
-          {status === 'processing' && (
-            <div className="flex flex-col items-center justify-center py-12 gap-6 text-center">
-              <Loader2 className="h-12 w-12 text-primary animate-spin" />
-              <div className="flex flex-col gap-2">
-                <DialogTitle className="text-xl">Processing transaction...</DialogTitle>
-                <div className="font-mono text-xs text-muted-foreground">ID: {idempotencyKey}</div>
+          {status === 'processing' ? (
+            <div className="flex flex-col items-center justify-center py-10 gap-4 text-center">
+              <Loader2 className="size-10 text-[#FF5400] animate-spin" />
+              <div className="space-y-1">
+                <DialogTitle className="font-display-condensed text-2xl font-extrabold text-foreground">
+                  Recording Ledger Transaction…
+                </DialogTitle>
+                <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                  Idempotency ID: {idempotencyKey}
+                </div>
               </div>
             </div>
-          )}
+          ) : null}
 
-          {status === 'success' && selectedPerk && (
-            <div className="flex flex-col items-center text-center py-6 gap-6">
-              <div className="w-20 h-20 bg-green-50 rounded-full flex items-center justify-center">
-                <CheckCircle className="h-12 w-12 text-green-500" />
+          {status === 'success' && selectedPerk ? (
+            <div className="flex flex-col items-center text-center py-6 gap-4">
+              <div className="flex size-14 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="size-8" />
               </div>
-              <div className="flex flex-col gap-2">
-                <DialogTitle className="text-2xl font-black">Redemption Successful</DialogTitle>
-                <DialogDescription className="text-base pt-2">
-                  Your request for <strong className="text-foreground">{selectedPerk.name}</strong> has been logged in the ledger and sent for fulfillment.
+              <div className="space-y-1.5">
+                <DialogTitle className="font-display-condensed text-2xl font-extrabold text-foreground">
+                  Redemption Queued
+                </DialogTitle>
+                <DialogDescription className="text-sm text-muted-foreground">
+                  Your request for{' '}
+                  <strong className="text-foreground">{selectedPerk.name}</strong>{' '}
+                  has been recorded on the ledger and routed to the faculty fulfillment queue.
                 </DialogDescription>
               </div>
-              <Button onClick={handleReset} className="w-full font-bold mt-4" size="lg">
-                Close
+              <Button onClick={handleReset} className="w-full mt-2">
+                Done
               </Button>
             </div>
-          )}
+          ) : null}
 
-          {status === 'error' && (
-            <div className="flex flex-col items-center text-center py-6 gap-6">
-              <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center">
-                <XCircle className="h-12 w-12 text-red-500" />
+          {status === 'error' ? (
+            <div className="flex flex-col items-center text-center py-6 gap-4">
+              <div className="flex size-14 items-center justify-center rounded-full border border-rose-500/30 bg-rose-500/12 text-rose-600 dark:text-rose-400">
+                <XCircle className="size-8" />
               </div>
-              <div className="flex flex-col gap-2">
-                <DialogTitle className="text-2xl font-black">Transaction Failed</DialogTitle>
-                <DialogDescription className="text-base pt-2">
-                  There was an issue processing your request. Your points have not been deducted.
+              <div className="space-y-1.5">
+                <DialogTitle className="font-display-condensed text-2xl font-extrabold text-foreground">
+                  Transaction Aborted
+                </DialogTitle>
+                <DialogDescription className="text-sm text-muted-foreground">
+                  We could not complete this redemption. Zero points were deducted from your balance.
                 </DialogDescription>
               </div>
-              <div className="flex gap-3 w-full mt-4">
-                <Button variant="outline" onClick={handleReset} className="flex-1 font-bold">
+              <div className="flex gap-2.5 w-full mt-2">
+                <Button variant="outline" onClick={handleReset} className="flex-1">
                   Cancel
                 </Button>
-                <Button variant="destructive" onClick={handleConfirm} className="flex-1 font-bold">
+                <Button variant="destructive" onClick={handleConfirm} className="flex-1">
                   Retry
                 </Button>
               </div>
             </div>
-          )}
+          ) : null}
         </DialogContent>
       </Dialog>
-      <ManagePerkModal 
-        isOpen={isManageModalOpen} 
-        onClose={() => setIsManageModalOpen(false)} 
+
+      <ManagePerkModal
+        isOpen={isManageModalOpen}
+        onClose={() => setIsManageModalOpen(false)}
         perk={perkToEdit}
       />
     </div>

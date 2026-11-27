@@ -1,36 +1,60 @@
-import React from 'react';
-import { X, ShieldCheck } from '@phosphor-icons/react';
+import { useState } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
 import { AccountLinker } from './AccountLinker';
+import { IsometricSyncEngine } from '@/components/isometric';
+import { Layers01Icon } from '@/components/icons/huge';
 
-interface IntegrationsModalProps {
+export interface IntegrationsModalProps {
   onClose: () => void;
 }
 
 export function IntegrationsModal({ onClose }: IntegrationsModalProps) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-card text-card-foreground rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh] border border-gray-100">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-card text-card-foreground/90 backdrop-blur-md z-10">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <ShieldCheck size={18} weight="fill" />
-            </div>
-            <h2 className="text-lg font-bold text-foreground font-display">Manage Integrations</h2>
-          </div>
-          <button 
-            onClick={onClose}
-            className="p-1.5 text-muted-foreground hover:text-foreground dark:hover:text-white hover:bg-muted/80 rounded-full transition-colors"
-          >
-            <X size={18} weight="bold" />
-          </button>
-        </div>
+  const [activePlatform, setActivePlatform] = useState<string>('GITHUB');
+  const [syncedPlatforms, setSyncedPlatforms] = useState<string[]>([]);
 
-        {/* Content */}
-        <div className="p-5 overflow-y-auto">
-          <AccountLinker />
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-3xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border">
+        <DialogHeader className="px-6 py-4 border-b border-border bg-card shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="flex size-9 items-center justify-center rounded-xl border border-[#FF5400]/25 bg-[#FF5400]/10 text-[#FF5400]">
+              <Layers01Icon size={18} />
+            </div>
+            <div>
+              <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
+                Proof-of-Work Telemetry Integrations
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                Link public coding &amp; cyber range handles to verify real output on your dossier.
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+          <IsometricSyncEngine
+            activePlatform={activePlatform}
+            onSelectPlatform={setActivePlatform}
+            syncedPlatforms={syncedPlatforms}
+          />
+
+          <div>
+            <div className="mb-2.5 flex items-center justify-between">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+                Platform Connectors
+              </span>
+              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                {syncedPlatforms.length} / 6 linked
+              </span>
+            </div>
+            <AccountLinker
+              activePlatform={activePlatform}
+              onSelectPlatform={setActivePlatform}
+              onSyncedPlatformsChange={setSyncedPlatforms}
+            />
+          </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
