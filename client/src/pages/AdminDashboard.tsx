@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  FileSpreadsheet,
   Image as ImageIcon,
   RotateCcw,
 } from "lucide-react";
@@ -50,12 +51,14 @@ import {
   AdminRubricTab,
   type RubricItem,
 } from "../components/AdminRubricTab";
+import { AdminImportTab } from "../components/AdminImportTab";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../lib/api";
 
 type AdminTabId =
   | "fulfillment"
   | "approvals"
+  | "import"
   | "discipline"
   | "moderation"
   | "risk"
@@ -327,6 +330,29 @@ export function AdminDashboard() {
     : Array.isArray(approvalsData)
       ? approvalsData
       : [];
+
+  // Bulk approval of imported achievements (the endpoint already accepts a list of ids).
+  const [selectedApprovalIds, setSelectedApprovalIds] = useState<Set<string>>(new Set());
+  const toggleApproval = (id: string) =>
+    setSelectedApprovalIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const bulkApproveMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      await api.post("/admin/approve", { items: ids, action: "approve" });
+    },
+    onSuccess: () => {
+      setSelectedApprovalIds(new Set());
+      queryClient.invalidateQueries({ queryKey: ["admin-approvals"] });
+    },
+  });
+
+  const achievementApprovalIds = approvals
+    .filter((a) => a.type.toUpperCase() === "ACHIEVEMENT")
+    .map((a) => a.id);
 
   const approveMutation = useMutation({
     mutationFn: async ({ id, approved }: { id: string; approved: boolean }) => {
@@ -651,6 +677,13 @@ export function AdminDashboard() {
       count: approvals.length,
       urgent: approvals.length > 0,
       icon: <CheckIcon size={15} />,
+    },
+    {
+      id: "import",
+      label: "Import sheet",
+      count: 0,
+      urgent: false,
+      icon: <FileSpreadsheet size={15} />,
     },
     {
       id: "discipline",
@@ -1122,9 +1155,41 @@ export function AdminDashboard() {
                   Verify uploaded certificates, competition placements, and house transfer petitions.
                 </p>
               </div>
-              <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
-                {approvals.length} awaiting review
-              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                {achievementApprovalIds.length > 0 ? (
+                  <>
+                    <label className="flex items-center gap-1.5 text-xs text-foreground">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all achievements"
+                        checked={
+                          achievementApprovalIds.length > 0 &&
+                          achievementApprovalIds.every((id) => selectedApprovalIds.has(id))
+                        }
+                        onChange={(e) =>
+                          setSelectedApprovalIds(
+                            e.target.checked ? new Set(achievementApprovalIds) : new Set(),
+                          )
+                        }
+                      />
+                      Select all achievements
+                    </label>
+                    <button
+                      type="button"
+                      disabled={selectedApprovalIds.size === 0 || bulkApproveMutation.isPending}
+                      onClick={() => bulkApproveMutation.mutate([...selectedApprovalIds])}
+                      className="inline-flex cursor-pointer items-center rounded-lg bg-[#FF5400] px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {bulkApproveMutation.isPending
+                        ? "Approving…"
+                        : `Approve selected (${selectedApprovalIds.size})`}
+                    </button>
+                  </>
+                ) : null}
+                <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
+                  {approvals.length} awaiting review
+                </span>
+              </div>
             </div>
 
             {loadingApprovals ? (
@@ -1155,6 +1220,9 @@ export function AdminDashboard() {
                 <table className="w-full border-collapse text-left">
                   <thead>
                     <tr className="border-b border-border bg-secondary/30">
+                      <th className="w-8 px-4 py-3">
+                        <span className="sr-only">Select</span>
+                      </th>
                       <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
                         Student
                       </th>
@@ -1187,6 +1255,16 @@ export function AdminDashboard() {
                           key={a.id}
                           className="border-b border-border last:border-b-0 transition-colors duration-100 hover-fine:hover:bg-secondary/35"
                         >
+                          <td className="px-4 py-3.5">
+                            {a.type.toUpperCase() === "ACHIEVEMENT" ? (
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${a.studentName}: ${a.description}`}
+                                checked={selectedApprovalIds.has(a.id)}
+                                onChange={() => toggleApproval(a.id)}
+                              />
+                            ) : null}
+                          </td>
                           <td className="px-4 py-3.5">
                             <div className="flex flex-col gap-1">
                               {studentId ? (
@@ -1690,6 +1768,13 @@ export function AdminDashboard() {
                 </table>
               </div>
             )}
+          </div>
+        ) : null}
+
+        {/* IMPORT PARTICIPATION SHEET */}
+        {activeTab === "import" ? (
+          <div className="p-5 sm:p-6">
+            <AdminImportTab />
           </div>
         ) : null}
 
