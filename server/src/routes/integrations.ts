@@ -8,6 +8,7 @@ import {
   fetchObjectMetadata,
 } from "../lib/minio.js";
 import { getQueue } from "../lib/queue.js";
+import { processSyncJob } from "../workers/syncWorker.js";
 import { prisma } from "../lib/db.js";
 import { fileTypeFromBuffer } from "file-type";
 import type { Provider } from "@prisma/client";
@@ -200,6 +201,20 @@ router.post("/sync/:provider", requireAuth, async (req: Request, res: Response):
         });
         return;
       }
+    }
+
+    const jobData = { userId, provider, handle: link.externalHandle };
+
+    // Serverless deployments run no queue worker: do the sync inside this request.
+    if (process.env.DISABLE_INLINE_WORKER === "true") {
+      try {
+        await processSyncJob({ data: jobData });
+        res.json({ message: `${provider} synced` });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Sync failed";
+        res.status(502).json({ error: `Could not sync ${provider}: ${message}` });
+      }
+      return;
     }
 
     const queue = getQueue(provider);

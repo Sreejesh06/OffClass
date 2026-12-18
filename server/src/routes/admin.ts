@@ -13,90 +13,10 @@ import {
 } from "../lib/leaderboard.js";
 import { redis } from "../lib/redis.js";
 import { recalculateHouseScores } from "../lib/scoring.js";
-import {
-  anchorCertificateHash,
-  computeAchievementHash,
-  computeCertificateHash,
-  mintAchievementSBT,
-} from "../lib/blockchain.js";
 
 const router: IRouter = Router();
 
-/**
- * Fire-and-forget asynchronous on-chain notarization for an approved achievement.
- * Never blocks the HTTP response or throws if blockchain keys/RPC are unconfigured.
- */
-function scheduleAchievementNotarization(
-  achievement: {
-    id: string;
-    userId: string;
-    title: string;
-    category: string;
-    pointsAwarded: number | null;
-  },
-  walletAddress?: string | null
-): void {
-  setImmediate(async () => {
-    try {
-      const digest = computeAchievementHash(achievement);
-      const txHash = await anchorCertificateHash(
-        digest,
-        walletAddress,
-        achievement.id
-      );
-      if (txHash) {
-        await prisma.achievement.update({
-          where: { id: achievement.id },
-          data: { blockchainTxHash: txHash, isAnchored: true },
-        });
-      }
 
-      if (walletAddress) {
-        const categoryToId: Record<string, number> = {
-          HACKATHON: 1,
-          CTF: 2,
-          COMPETITION: 3,
-          PUBLICATION: 4,
-          OTHER: 5,
-        };
-        const sbtId = categoryToId[achievement.category] || 5;
-        const sbtTx = await mintAchievementSBT(walletAddress, sbtId);
-        if (sbtTx && !txHash) {
-          await prisma.achievement.update({
-            where: { id: achievement.id },
-            data: { blockchainTxHash: sbtTx, isAnchored: true },
-          });
-        }
-      }
-    } catch (err) {
-      console.warn("[admin] Async achievement notarization skipped/failed:", err);
-    }
-  });
-}
-
-function scheduleCertificateNotarization(
-  cert: { id: string; fileKey: string },
-  walletAddress?: string | null
-): void {
-  setImmediate(async () => {
-    try {
-      const digest = computeCertificateHash(cert);
-      const txHash = await anchorCertificateHash(
-        digest,
-        walletAddress,
-        cert.id
-      );
-      if (txHash) {
-        await prisma.certificate.update({
-          where: { id: cert.id },
-          data: { blockchainTxHash: txHash, isAnchored: true },
-        });
-      }
-    } catch (err) {
-      console.warn("[admin] Async certificate notarization skipped/failed:", err);
-    }
-  });
-}
 
 // Scoped export endpoint for students
 router.get(
@@ -263,7 +183,6 @@ router.post(
             })
             .catch(() => {});
 
-          scheduleCertificateNotarization(cert, certUser.walletAddress);
         } else {
           await logAction(reviewerId, "CERTIFICATE_REJECTED", "CERTIFICATE", cert.id);
           prisma.notification
@@ -393,16 +312,6 @@ router.post(
             })
             .catch((e) => console.error("Notification failed:", e));
 
-          scheduleAchievementNotarization(
-            {
-              id: a.id,
-              userId: a.userId,
-              title: a.title,
-              category: a.category,
-              pointsAwarded: pointsToAward,
-            },
-            aUser.walletAddress
-          );
         } else {
           await logAction(
             reviewerId,
@@ -423,11 +332,9 @@ router.post(
       }
 
       if (action === "approve") {
-        setImmediate(() =>
-          recalculateHouseScores().catch((err) =>
+        await recalculateHouseScores().catch((err) =>
             console.error("Recalculate house scores error:", err)
-          )
-        );
+          );
       }
 
       res.json({ message: "Processed approvals successfully" });
@@ -535,11 +442,9 @@ router.post(
       }
 
       if (action === "approve") {
-        setImmediate(() =>
-          recalculateHouseScores().catch((err) =>
+        await recalculateHouseScores().catch((err) =>
             console.error("Recalculate error:", err)
-          )
-        );
+          );
       }
 
       res.json({ message: `House transfer request ${action}d successfully` });
@@ -659,23 +564,10 @@ router.post(
           );
         }
 
-        // Non-blocking Polygon Amoy hash notarization (works even when student has no personal EVM wallet)
-        scheduleAchievementNotarization(
-          {
-            id: achievement.id,
-            userId: achievement.userId,
-            title: achievement.title,
-            category: achievement.category,
-            pointsAwarded: points,
-          },
-          aUser?.walletAddress
-        );
 
-        setImmediate(() =>
-          recalculateHouseScores().catch((err) =>
+        await recalculateHouseScores().catch((err) =>
             console.error("Recalculate house scores error:", err)
-          )
-        );
+          );
       }
 
       await logAction(
@@ -978,9 +870,7 @@ router.post(
         })
         .catch((e) => console.error("Discipline notification error:", e));
 
-      setImmediate(() =>
-        recalculateHouseScores(termName || "Current").catch(console.error)
-      );
+      await recalculateHouseScores(termName || "Current").catch(console.error);
 
       res.json({ success: true, record });
     } catch {
@@ -1050,9 +940,7 @@ router.post(
         affectedStudents: students.length,
       });
 
-      setImmediate(() =>
-        recalculateHouseScores(termName).catch(console.error)
-      );
+      await recalculateHouseScores(termName).catch(console.error);
 
       res.json({
         success: true,

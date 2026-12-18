@@ -7,6 +7,8 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "job:sync": "tsx src/jobs/syncAll.ts",
+    "job:anchor": "tsx src/jobs/anchorPending.ts",
     "typecheck": "tsc --noEmit",
     "dev": "tsx watch src/index.ts",
     "dev:worker": "tsx watch src/workers/syncWorker.ts",

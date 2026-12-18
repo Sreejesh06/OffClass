@@ -42,7 +42,8 @@ const SCORE_KEYS: Record<string, string> = {
   github: "score",
 };
 
-export const processSyncJob = async (job: Job<SyncJobData>) => {
+/** Only job.data is read, so callers without a queue (serverless, nightly job) pass { data }. */
+export const processSyncJob = async (job: Pick<Job<SyncJobData>, "data">) => {
   const { userId, provider, handle } = job.data;
   const key = provider.toLowerCase();
 

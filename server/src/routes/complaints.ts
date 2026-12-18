@@ -10,10 +10,12 @@ import { z } from "zod";
 import crypto from "crypto";
 import { notifyAdminsAndTeachers } from "../lib/notifications.js";
 import rateLimit from "express-rate-limit";
+import { RedisRateLimitStore } from "../lib/rateLimitStore.js";
 
 const router: IRouter = Router();
 
 const statusLimiter = rateLimit({
+  store: new RedisRateLimitStore({ prefix: "complaint-status" }),
   windowMs: 15 * 60 * 1000,
   max: 30,
   message: { error: "Too many tracking status checks, please try again later." },

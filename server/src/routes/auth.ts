@@ -18,6 +18,7 @@ import { sendEmail } from "../lib/mailer.js";
 import { logAction } from "../lib/audit.js";
 import { z } from "zod";
 import rateLimit from "express-rate-limit";
+import { RedisRateLimitStore } from "../lib/rateLimitStore.js";
 import type { House } from "@prisma/client";
 
 const router: IRouter = Router();
@@ -34,6 +35,7 @@ function getFrontendBaseUrl(): string {
 
 // Strict limiter specifically targeting brute-force sensitive endpoints
 const authLimiter = rateLimit({
+  store: new RedisRateLimitStore({ prefix: "auth" }),
   windowMs: 15 * 60 * 1000,
   max: 15,
   message: {
