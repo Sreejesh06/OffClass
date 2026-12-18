@@ -27,11 +27,12 @@ jobs:
     - name: Install dependencies
       run: pnpm install --frozen-lockfile
       
-    - name: Typecheck Server
-      run: pnpm --filter server exec tsc --noEmit
-      
     - name: Generate Prisma Client
       run: pnpm --filter server exec prisma generate
+
+    # Typecheck needs the generated client: without it every Prisma type is missing.
+    - name: Typecheck Server
+      run: pnpm --filter server exec tsc --noEmit
       
     - name: Build Server
       run: pnpm --filter server run build
