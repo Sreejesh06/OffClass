@@ -18,7 +18,7 @@ function isRouteActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function StudioNavPill({
+function BarNavLink({
   href,
   label,
   isActive,
@@ -32,43 +32,19 @@ function StudioNavPill({
       to={href}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "group relative inline-flex items-center gap-1.5 rounded-full border bg-card/95 backdrop-blur-md px-2.5 xl:px-4 py-1.5 xl:py-2 text-xs xl:text-sm font-medium whitespace-nowrap transition-[transform,scale,background-color,color,border-color,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:border-primary",
+        "relative inline-flex items-center px-2.5 xl:px-3 py-1.5 rounded-full text-xs xl:text-[13.5px] whitespace-nowrap transition-[color,background-color] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
         isActive
-          ? "border-[#FF5400]/45 text-foreground shadow-2xs"
-          : "border-border text-foreground/80 hover-fine:hover:border-foreground/20 hover-fine:hover:text-foreground"
+          ? "font-semibold text-foreground bg-secondary/75"
+          : "font-medium text-muted-foreground hover-fine:hover:text-foreground hover-fine:hover:bg-secondary/50"
       )}
     >
+      <span>{label}</span>
       {isActive && (
         <span
-          className="size-1.5 shrink-0 rounded-full bg-[#FF5400]"
           aria-hidden="true"
+          className="pointer-events-none absolute inset-x-3 bottom-0.5 h-[2px] rounded-full bg-[#FF5400]"
         />
       )}
-      <span className="relative pb-0.5">
-        {label}
-        {/* Two26 signature playful squiggle underline */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 64 6"
-          fill="none"
-          preserveAspectRatio="none"
-          className="pointer-events-none absolute -bottom-0.5 left-0 h-[4px] w-full text-[#FF5400]"
-        >
-          <path
-            d="M1 3.5C9 1 17 5.5 25 3C33 0.5 41 5.5 49 3C55 1.2 59.5 4.2 63 2.8"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            pathLength={1}
-            className={cn(
-              "transition-[stroke-dashoffset,opacity] duration-200 ease-[var(--ease-out)]",
-              isActive
-                ? "opacity-100 [stroke-dasharray:1] [stroke-dashoffset:0]"
-                : "opacity-0 [stroke-dasharray:1] [stroke-dashoffset:1] hover-fine:group-hover:opacity-100 hover-fine:group-hover:[stroke-dashoffset:0]"
-            )}
-          />
-        </svg>
-      </span>
     </Link>
   );
 }
@@ -93,7 +69,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [isMobileMenuOpen]);
 
-  const leftItems: NavItem[] = [
+  const primaryItems: NavItem[] = [
     { label: "Home", href: "/" },
     { label: "Houses", href: "/houses" },
     { label: "Leaderboard", href: "/leaderboard" },
@@ -101,7 +77,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
     { label: "Verify", href: "/verify" },
   ];
 
-  const rightAuthItems: NavItem[] = user
+  const memberItems: NavItem[] = user
     ? [
         { label: "HQ", href: "/opportunities" },
         { label: "Redeem", href: "/redeem" },
@@ -142,77 +118,78 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
     <>
       <header
         className={cn(
-          "fixed top-0 inset-x-0 z-50 px-3 sm:px-5 xl:px-8 pt-3 pb-2 pointer-events-none",
+          "fixed top-0 inset-x-0 z-50 px-3 sm:px-5 pt-3 pb-2 pointer-events-none",
           className
         )}
         {...props}
       >
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2">
-          {/* Mobile (<lg) Left Square Toggle Button (two26.studio signature) */}
-          <div className="flex lg:hidden items-center pointer-events-auto">
+        <div className="pointer-events-auto mx-auto flex max-w-6xl items-center justify-between gap-2 rounded-full border border-border/80 bg-card/88 backdrop-blur-md px-2.5 sm:px-3.5 py-1.5 shadow-[0_8px_28px_-12px_rgba(0,0,0,0.22)]">
+          {/* Left: Mobile Toggle + Brand Lockup */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen((prev) => !prev)}
               aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={isMobileMenuOpen}
               aria-controls="cryptid-mobile-drawer"
-              className="inline-flex size-10 items-center justify-center rounded-lg border-2 border-[#FF5400] bg-[var(--canvas-blush)] text-foreground shadow-2xs transition-[transform,scale,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              className="inline-flex lg:hidden size-8 items-center justify-center rounded-full border border-border bg-secondary/75 text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
-              {isMobileMenuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+              {isMobileMenuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
             </button>
+
+            <Link
+              to="/"
+              aria-label="Cryptid Home"
+              title={hasHouse ? `Active house: ${house.toUpperCase()}` : "Cryptid — SECE Cybersecurity"}
+              className="group inline-flex items-center rounded-full px-1.5 py-0.5 transition-opacity duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            >
+              <CryptidLogo
+                variant="full"
+                size="sm"
+                houseDot={hasHouse ? "var(--accent-house)" : null}
+              />
+            </Link>
           </div>
 
-          {/* Desktop (lg+) Left Floating Pill Nav */}
+          {/* Center: Desktop Primary Navigation */}
           <nav
             aria-label="Primary navigation"
-            className="hidden lg:flex items-center gap-1 xl:gap-1.5 pointer-events-auto"
+            className="hidden lg:flex items-center gap-0.5 xl:gap-1"
           >
-            {leftItems.map((item) => (
-              <StudioNavPill
+            {primaryItems.map((item) => (
+              <BarNavLink
                 key={item.href}
                 href={item.href}
                 label={item.label}
                 isActive={isRouteActive(location.pathname, item.href)}
               />
             ))}
-          </nav>
 
-          {/* Center Brand Lockup: The Cipher Seal + Crimson Pro Wordmark */}
-          <div className="flex items-center justify-center shrink-0 pointer-events-auto">
-            <Link
-              to="/"
-              aria-label="Cryptid Home"
-              title={hasHouse ? `Active house: ${house.toUpperCase()}` : "Cryptid — SECE Cybersecurity"}
-              className="group inline-flex items-center rounded-full border border-border bg-card/95 backdrop-blur-md px-3.5 py-1.5 shadow-2xs transition-[transform,border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-[1px] hover-fine:hover:border-[#FF5400]/45 active:translate-y-[0.5px] active:scale-[0.975] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-            >
-              <CryptidLogo
-                variant="full"
-                size="md"
-                houseDot={hasHouse ? "var(--accent-house)" : null}
-              />
-            </Link>
-          </div>
-
-          {/* Desktop (lg+) Right Nav + Controls + Signature Two26 CTA Pill */}
-          <div className="hidden lg:flex items-center gap-1 xl:gap-1.5 pointer-events-auto">
-            {rightAuthItems.length > 0 && (
-              <nav aria-label="Member navigation" className="flex items-center gap-1 xl:gap-1.5">
-                {rightAuthItems.map((item) => (
-                  <StudioNavPill
+            {memberItems.length > 0 && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="mx-1.5 h-4 w-px bg-border"
+                />
+                {memberItems.map((item) => (
+                  <BarNavLink
                     key={item.href}
                     href={item.href}
                     label={item.label}
                     isActive={isRouteActive(location.pathname, item.href)}
                   />
                 ))}
-              </nav>
+              </>
             )}
+          </nav>
 
+          {/* Right: Theme Toggle, Notifications, Account Action */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={toggleDarkMode}
-              aria-label={isDarkMode ? "Switch to light studio theme" : "Switch to dark obsidian theme"}
-              className="inline-flex size-8 xl:size-9 items-center justify-center rounded-full border border-border bg-card/95 backdrop-blur-md text-foreground transition-[transform,scale,background-color,color,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:border-foreground/20 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:border-primary"
+              aria-label={isDarkMode ? "Switch to light theme" : "Switch to dark theme"}
+              className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
             >
               {isDarkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
@@ -222,28 +199,28 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
             {!user ? (
               <Link
                 to="/login"
-                className="group inline-flex items-center gap-2.5 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-4 pr-1.5 py-1.5 text-xs xl:text-sm font-semibold whitespace-nowrap shadow-2xs transition-[transform,scale,opacity,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
+                className="group inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-3.5 pr-1 py-1 text-xs xl:text-[13px] font-semibold whitespace-nowrap transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
               >
                 <span>Sign in</span>
-                <span className="inline-flex size-7 items-center justify-center rounded-full bg-[#FF5400] text-white transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:translate-x-0.5 hover-fine:group-hover:-translate-y-0.5">
-                  <ArrowUpRight className="size-4 stroke-[2.25]" aria-hidden="true" />
+                <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#FF5400] text-white transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:translate-x-0.5 hover-fine:group-hover:-translate-y-0.5">
+                  <ArrowUpRight className="size-3.5 stroke-[2.25]" aria-hidden="true" />
                 </span>
               </Link>
             ) : (
-              <div className="flex items-center gap-1 xl:gap-1.5">
+              <div className="flex items-center gap-1">
                 <Link
                   to="/profile"
                   aria-current={isRouteActive(location.pathname, "/profile") ? "page" : undefined}
-                  className="group inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-3.5 pr-1.5 py-1.5 text-xs xl:text-sm font-semibold whitespace-nowrap shadow-2xs transition-[transform,scale,opacity,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
+                  className="group inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-3 pr-1 py-1 text-xs xl:text-[13px] font-semibold whitespace-nowrap transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
                 >
                   <span
-                    className="size-2 rounded-full shrink-0"
+                    className="size-1.5 rounded-full shrink-0"
                     style={{ backgroundColor: "var(--accent-house)" }}
                     aria-hidden="true"
                   />
                   <span>Dossier</span>
-                  <span className="inline-flex size-7 items-center justify-center rounded-full bg-[#FF5400] text-white transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:translate-x-0.5 hover-fine:group-hover:-translate-y-0.5">
-                    <ArrowUpRight className="size-4 stroke-[2.25]" aria-hidden="true" />
+                  <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#FF5400] text-white transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:translate-x-0.5 hover-fine:group-hover:-translate-y-0.5">
+                    <ArrowUpRight className="size-3.5 stroke-[2.25]" aria-hidden="true" />
                   </span>
                 </Link>
 
@@ -252,53 +229,17 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
                   onClick={() => logout()}
                   aria-label="Sign out"
                   title="Sign out"
-                  className="inline-flex size-8 xl:size-9 items-center justify-center rounded-full border border-border bg-card/95 backdrop-blur-md text-muted-foreground transition-[transform,scale,background-color,color,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground hover-fine:hover:border-foreground/20 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                  className="hidden lg:inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
                 >
-                  <LogOut className="size-3.5 xl:size-4" />
+                  <LogOut className="size-3.5" />
                 </button>
               </div>
-            )}
-          </div>
-
-          {/* Mobile (<lg) Right Quick Controls */}
-          <div className="flex lg:hidden items-center gap-1.5 pointer-events-auto">
-            <button
-              type="button"
-              onClick={toggleDarkMode}
-              aria-label={isDarkMode ? "Switch to light studio theme" : "Switch to dark obsidian theme"}
-              className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-card/95 backdrop-blur-md text-foreground transition-[transform,scale,background-color,color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
-            >
-              {isDarkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
-            </button>
-
-            <NotificationBell />
-
-            {!user ? (
-              <Link
-                to="/login"
-                className="group inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-3.5 pr-1 py-1 text-xs font-semibold whitespace-nowrap transition-[transform,scale,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
-              >
-                <span>Sign in</span>
-                <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#FF5400] text-white">
-                  <ArrowUpRight className="size-3.5 stroke-[2.25]" aria-hidden="true" />
-                </span>
-              </Link>
-            ) : (
-              <Link
-                to="/profile"
-                className="group inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-3 pr-1 py-1 text-xs font-semibold whitespace-nowrap transition-[transform,scale,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
-              >
-                <span>Dossier</span>
-                <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#FF5400] text-white">
-                  <ArrowUpRight className="size-3.5 stroke-[2.25]" aria-hidden="true" />
-                </span>
-              </Link>
             )}
           </div>
         </div>
       </header>
 
-      {/* Mobile (<lg) Drawer Sheet — 260ms var(--ease-drawer) */}
+      {/* Mobile Navigation Sheet */}
       <AnimatePresence>
         {isMobileMenuOpen && (
           <>
@@ -308,7 +249,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
               exit={{ opacity: 0 }}
               transition={{ duration: prefersReducedMotion ? 0.01 : 0.2, ease: [0.23, 1, 0.32, 1] }}
               onClick={() => setIsMobileMenuOpen(false)}
-              className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] lg:hidden"
+              className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] lg:hidden"
               aria-hidden="true"
             />
             <motion.div
@@ -316,13 +257,13 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
               role="dialog"
               aria-label="Mobile navigation"
               data-lenis-prevent=""
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -16 }}
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -14 }}
               animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -16 }}
-              transition={{ duration: prefersReducedMotion ? 0.01 : 0.26, ease: [0.32, 0.72, 0, 1] }}
-              className="fixed inset-x-3 top-16 z-50 max-h-[calc(100vh-5rem)] overflow-y-auto rounded-3xl border border-border bg-background p-4 shadow-xl lg:hidden"
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -14 }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.24, ease: [0.32, 0.72, 0, 1] }}
+              className="fixed inset-x-3 top-16 z-50 max-h-[calc(100vh-5rem)] overflow-y-auto rounded-2xl border border-border bg-card p-4 shadow-xl lg:hidden"
             >
-              <nav aria-label="Mobile navigation links" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <nav aria-label="Mobile navigation links" className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 {mobileItems.map((item) => {
                   const active = isRouteActive(location.pathname, item.href);
                   return (
@@ -332,15 +273,15 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
                       aria-current={active ? "page" : undefined}
                       onClick={() => setIsMobileMenuOpen(false)}
                       className={cn(
-                        "flex items-center justify-between rounded-full border px-4 py-2.5 text-sm font-semibold transition-[transform,scale,background-color,border-color,color] duration-150 ease-[var(--ease-out)] active:scale-[0.98]",
+                        "flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-[background-color,border-color,color] duration-150 ease-[var(--ease-out)] active:scale-[0.98]",
                         active
-                          ? "border-[#FF5400] bg-[var(--canvas-blush)] text-foreground"
-                          : "border-border bg-card text-foreground/85"
+                          ? "border-[#FF5400]/40 bg-secondary font-semibold text-foreground"
+                          : "border-transparent bg-transparent text-foreground/85 hover-fine:hover:bg-secondary/60"
                       )}
                     >
                       <span className="flex items-center gap-2">
                         {active && (
-                          <span className="size-2 rounded-full bg-[#FF5400]" aria-hidden="true" />
+                          <span className="size-1.5 rounded-full bg-[#FF5400]" aria-hidden="true" />
                         )}
                         {item.label}
                       </span>
@@ -365,7 +306,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
                         setIsMobileMenuOpen(false);
                         logout();
                       }}
-                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-[transform,scale,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
+                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-secondary px-4 py-2 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
                     >
                       <LogOut className="size-3.5" />
                       Sign out
@@ -373,21 +314,21 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
                   </>
                 ) : (
                   <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <span className="font-mono text-[11px] text-muted-foreground">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                       SECE Cybersecurity
                     </span>
                     <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                       <Link
                         to="/signup"
                         onClick={() => setIsMobileMenuOpen(false)}
-                        className="inline-flex items-center justify-center whitespace-nowrap rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-[transform,scale,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
+                        className="inline-flex items-center justify-center whitespace-nowrap rounded-full border border-border bg-secondary px-4 py-2 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
                       >
                         Create account
                       </Link>
                       <Link
                         to="/login"
                         onClick={() => setIsMobileMenuOpen(false)}
-                        className="inline-flex items-center justify-between sm:justify-center gap-2 whitespace-nowrap rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-4 pr-1.5 py-1.5 text-xs font-semibold transition-[transform,scale,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
+                        className="inline-flex items-center justify-between sm:justify-center gap-2 whitespace-nowrap rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-4 pr-1.5 py-1.5 text-xs font-semibold transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
                       >
                         <span className="whitespace-nowrap">Sign in</span>
                         <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[#FF5400] text-white">

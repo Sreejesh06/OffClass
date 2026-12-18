@@ -17,15 +17,11 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
-import { HOUSE_PALETTE } from "@/lib/houses";
 import {
   CopyButton,
   CryptidStrobeSpinner,
-  SegmentedToggleButton,
   TerminalLogCard,
   ThermalReceipt,
-  Two26StickerPill,
-  type SegmentedOptionItem,
   type TerminalLogLine,
 } from "@/components/opensourceui";
 import { IsometricAirgapDiode } from "@/components/isometric";
@@ -73,27 +69,18 @@ const computePoW = async (seed: string, difficulty: number): Promise<string> => 
   }
 };
 
-const TAB_OPTIONS: readonly SegmentedOptionItem[] = [
-  { value: "submit", label: "Submit anonymous report", accentColor: "#FF5400" },
-  {
-    value: "lookup",
-    label: "Check tracking key",
-    accentColor: HOUSE_PALETTE.green.color,
-  },
-];
-
 const STRIPPED_ITEMS = [
-  "✗ IP Address",
-  "✗ Session / JWT",
-  "✗ Student ID",
-  "✗ Exact Timestamp",
+  "IP Address",
+  "Session / JWT",
+  "Student ID",
+  "Exact Timestamp",
 ] as const;
 
 const SENT_ITEMS = [
-  "✓ Category",
-  "✓ Coarsened Day",
-  "✓ Report Text",
-  "✓ Local Browser SHA-256 PoW",
+  "Category",
+  "Coarsened Day",
+  "Report Text",
+  "Local Browser SHA-256 PoW",
 ] as const;
 
 interface CategoryOption {
@@ -332,52 +319,89 @@ export function Complaints() {
   const coarsenedToday = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 sm:px-6 py-6 md:py-10 font-sans space-y-8">
-      {/* Header & Segmented Toggle */}
-      <header className="flex flex-col items-start justify-between gap-6 border-b border-border pb-8 xl:flex-row xl:items-end">
-        <div className="min-w-0 space-y-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Two26StickerPill
-              tone="blush"
-              tilt="left"
-              icon={<SecurityLockIcon size={14} className="text-[#FF5400]" />}
-            >
-              Zero-Knowledge Grievance Channel
-            </Two26StickerPill>
-            {isLoggedIn ? (
-              <span
-                style={{
-                  borderColor:
-                    "color-mix(in srgb, var(--house-green) 32%, transparent)",
-                  backgroundColor:
-                    "color-mix(in srgb, var(--house-green) 10%, transparent)",
-                  color: "var(--house-green)",
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold"
-              >
-                <CheckIcon size={13} />
-                Auth session detected in browser → stripped from outbound request
+    <div className="mx-auto max-w-5xl space-y-8 px-4 py-4 font-sans sm:px-6 md:py-8">
+      {/* Dark Obsidian Architectural Grievance Header */}
+      <header className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0B0A09] px-6 py-9 text-[#F4EFEA] sm:px-10 md:py-12">
+        <img
+          src="/assets/bg/hero-bg.jpg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[72%_58%] opacity-58"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/96 via-[#0B0A09]/82 to-[#0B0A09]/48"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/92 via-[#0B0A09]/36 to-[#0B0A09]/68"
+        />
+
+        <div className="relative z-10">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
+                Zero-Knowledge Grievance Channel &middot; Client-Side PoW
               </span>
-            ) : null}
+              {isLoggedIn ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#6DB898]/35 bg-[#6DB898]/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#6DB898]">
+                  <CheckIcon size={12} />
+                  Session stripped from outbound request
+                </span>
+              ) : null}
+            </div>
+
+            <h1 className="font-display-condensed text-4xl font-bold leading-[0.98] tracking-[-0.026em] text-[#F4EFEA] sm:text-5xl md:text-6xl">
+              Speak up{" "}
+              <span className="italic text-[#F4EFEA]/85">anonymously.</span>
+            </h1>
+
+            <p className="max-w-[60ch] font-sans text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
+              Raise grading disputes, house fairness issues, conduct concerns,
+              or platform bugs. Built to be unlinked from your identity at the
+              network and database layers&mdash;not merely hidden in the UI.
+            </p>
           </div>
 
-          <h1 className="font-display-condensed text-5xl font-bold tracking-tight text-foreground sm:text-6xl md:text-7xl">
-            Speak up <span className="italic text-[#FF5400]">anonymously</span>.
-          </h1>
-          <p className="max-w-[60ch] text-sm sm:text-base leading-relaxed text-muted-foreground text-pretty">
-            Raise grading disputes, house fairness issues, conduct concerns, or
-            platform bugs. Built to be mathematically unlinked from your
-            identity—not merely hidden in the UI.
-          </p>
-        </div>
+          <div className="mt-8 flex flex-col gap-3 border-t border-white/12 pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              role="tablist"
+              aria-label="Switch between filing a report and checking a tracking key"
+              className="flex flex-wrap items-center gap-2"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "submit"}
+                onClick={() => setActiveTab("submit")}
+                className={`cursor-pointer rounded-full px-4 py-1.5 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
+                  activeTab === "submit"
+                    ? "bg-[#F4EFEA] text-[#100F0E]"
+                    : "border border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]"
+                }`}
+              >
+                Submit anonymous report
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "lookup"}
+                onClick={() => setActiveTab("lookup")}
+                className={`cursor-pointer rounded-full px-4 py-1.5 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
+                  activeTab === "lookup"
+                    ? "bg-[#F4EFEA] text-[#100F0E]"
+                    : "border border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]"
+                }`}
+              >
+                Check tracking key
+              </button>
+            </div>
 
-        <SegmentedToggleButton
-          options={TAB_OPTIONS}
-          value={activeTab}
-          onValueChange={(val) => setActiveTab(val as "submit" | "lookup")}
-          aria-label="Switch between filing a report and checking a tracking key"
-          className="shrink-0"
-        />
+            <span className="font-mono text-[11px] text-[#D6CFC7]">
+              No login required &middot; Unrecoverable 8-char key
+            </span>
+          </div>
+        </div>
       </header>
 
       <noscript>
@@ -423,81 +447,59 @@ export function Complaints() {
           }
         />
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div
-            style={{
-              borderColor:
-                "color-mix(in srgb, var(--house-red) 28%, transparent)",
-              backgroundColor:
-                "color-mix(in srgb, var(--house-red) 5%, var(--card))",
-            }}
-            className="rounded-2xl border p-4 sm:p-5"
-          >
+        <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card md:grid-cols-2 md:divide-x md:divide-y-0">
+          <div className="p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-xs font-bold tracking-wider text-[var(--house-red)] uppercase">
                 Stripped / Never Stored
               </span>
-              <span
-                style={{
-                  borderColor:
-                    "color-mix(in srgb, var(--house-red) 28%, transparent)",
-                  backgroundColor:
-                    "color-mix(in srgb, var(--house-red) 11%, transparent)",
-                  color: "var(--house-red)",
-                }}
-                className="rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold"
-              >
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Dropped at Airgap
               </span>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <ul className="mt-3 flex flex-wrap gap-2">
               {STRIPPED_ITEMS.map((item) => (
-                <span
+                <li
                   key={item}
-                  className="inline-flex items-center rounded-full border border-border bg-background/85 px-3 py-1 font-mono text-xs font-medium text-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/50 px-2.5 py-1 font-mono text-xs font-medium text-foreground"
                 >
-                  {item}
-                </span>
+                  <span
+                    aria-hidden="true"
+                    className="text-[var(--house-red)]"
+                  >
+                    &times;
+                  </span>
+                  <span>{item}</span>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
 
-          <div
-            style={{
-              borderColor:
-                "color-mix(in srgb, var(--house-green) 28%, transparent)",
-              backgroundColor:
-                "color-mix(in srgb, var(--house-green) 5%, var(--card))",
-            }}
-            className="rounded-2xl border p-4 sm:p-5"
-          >
+          <div className="p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-xs font-bold tracking-wider text-[var(--house-green)] uppercase">
                 Sent to Faculty Queue
               </span>
-              <span
-                style={{
-                  borderColor:
-                    "color-mix(in srgb, var(--house-green) 28%, transparent)",
-                  backgroundColor:
-                    "color-mix(in srgb, var(--house-green) 11%, transparent)",
-                  color: "var(--house-green)",
-                }}
-                className="rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold"
-              >
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Zero PII Payload
               </span>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <ul className="mt-3 flex flex-wrap gap-2">
               {SENT_ITEMS.map((item) => (
-                <span
+                <li
                   key={item}
-                  className="inline-flex items-center rounded-full border border-border bg-background/85 px-3 py-1 font-mono text-xs font-medium text-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/50 px-2.5 py-1 font-mono text-xs font-medium text-foreground"
                 >
-                  {item}
-                </span>
+                  <span
+                    aria-hidden="true"
+                    className="text-[var(--house-green)]"
+                  >
+                    &#10003;
+                  </span>
+                  <span>{item}</span>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
         </div>
       </section>
@@ -523,9 +525,9 @@ export function Complaints() {
                 >
                   <ShieldCheckIcon size={24} />
                 </span>
-                <h2 className="font-display-condensed text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
-                  Report <span className="italic text-[#FF5400]">filed</span> —
-                  zero identity stored.
+                <h2 className="font-display-condensed text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+                  Report <span className="italic">filed</span> &mdash; zero
+                  identity stored.
                 </h2>
                 <p className="max-w-lg text-sm text-muted-foreground">
                   Because Cryptid stores zero account or session metadata with
@@ -859,8 +861,7 @@ export function Complaints() {
         >
           <div className="space-y-1.5">
             <h2 className="font-display-condensed text-3xl font-bold tracking-tight text-foreground">
-              Check your <span className="italic text-[#FF5400]">tracking</span>{" "}
-              key.
+              Check your <span className="italic">tracking</span> key.
             </h2>
             <p className="text-sm text-muted-foreground">
               Enter your 8-character tracking key to view faculty resolution

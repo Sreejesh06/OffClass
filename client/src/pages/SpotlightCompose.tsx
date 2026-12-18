@@ -6,10 +6,10 @@ import { ArrowLeft, ImagePlus, Link2, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { getHousePalette } from '@/lib/houses';
+import { AestheticBackground } from '@/components/AestheticBackground';
 import {
   CryptidStrobeSpinner,
   Two26ActionPill,
-  Two26StickerPill,
 } from '@/components/opensourceui';
 import {
   Award01Icon,
@@ -118,27 +118,34 @@ export function SpotlightCompose() {
     }
   };
 
-  // Clean Two26 Studio Unauthorized Fallback
+  // Unauthorized Fallback
   if (!isAuthorized) {
     return (
       <div className="mx-auto my-12 max-w-lg px-4 font-sans">
-        <div className="flex flex-col items-center rounded-[28px] border border-border bg-card p-8 text-center shadow-sm sm:p-10">
-          <span className="mb-4 inline-flex size-13 items-center justify-center rounded-2xl bg-[#FF5400]/12 text-[#FF5400]">
-            <LockKeyholeIcon size={24} />
-          </span>
-          <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#FF5400]">
-            Faculty &amp; Admin Access Required
-          </span>
-          <h1 className="mt-2 font-display-condensed text-4xl font-bold text-foreground">
-            Publishing <span className="italic text-[#FF5400]">restricted</span>.
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Only verified teachers and department administrators can publish official spotlight entries to the Hall of Fame.
-          </p>
-          <div className="mt-6">
-            <Two26ActionPill to="/hall-of-fame" variant="ink" size="md">
-              Back to Spotlight
-            </Two26ActionPill>
+        <div className="overflow-hidden rounded-[28px] border border-border bg-card text-center shadow-sm">
+          <div className="relative overflow-hidden border-b border-white/10 bg-[#0B0A09] px-8 py-8 text-[#F4EFEA]">
+            <AestheticBackground variant="hero" />
+            <div className="relative z-10 flex flex-col items-center">
+              <span className="mb-3 inline-flex size-12 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.08] text-[#FF7A38]">
+                <LockKeyholeIcon size={22} />
+              </span>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
+                Faculty &amp; Admin Access Required
+              </span>
+              <h1 className="mt-2 font-display-condensed text-4xl font-bold text-[#F4EFEA]">
+                Publishing <span className="italic text-[#F4EFEA]/85">restricted</span>.
+              </h1>
+            </div>
+          </div>
+          <div className="p-8">
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Only verified teachers and department administrators can publish official spotlight entries to the Hall of Fame.
+            </p>
+            <div className="mt-6">
+              <Two26ActionPill to="/hall-of-fame" variant="ink" size="md">
+                Back to Spotlight
+              </Two26ActionPill>
+            </div>
           </div>
         </div>
       </div>
@@ -167,24 +174,26 @@ export function SpotlightCompose() {
       </Link>
 
       <div className="overflow-hidden rounded-[28px] border border-border bg-card text-card-foreground shadow-[0_14px_38px_-18px_rgba(13,13,13,0.12)]">
-        {/* Editorial Header */}
-        <div className="border-b border-border bg-[var(--canvas-blush)] px-6 py-7 sm:px-10 sm:py-9">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Two26StickerPill
-              tone="ink"
-              tilt="left"
-              icon={<TrophyIcon size={13} className="text-[#FF5400]" />}
-            >
-              Spotlight Editorial
-            </Two26StickerPill>
+        {/* Architectural Obsidian Editorial Header */}
+        <header className="relative overflow-hidden border-b border-white/10 bg-[#0B0A09] px-6 py-8 text-[#F4EFEA] sm:px-10 sm:py-10">
+          <AestheticBackground variant="hero" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/72 via-[#0B0A09]/38 to-transparent"
+          />
+          <div className="relative z-10 space-y-3">
+            <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
+              <TrophyIcon size={14} className="text-[#FF7A38]" />
+              SECE Cybersecurity &middot; Hall of Fame Editorial
+            </span>
+            <h1 className="font-display-condensed text-4xl sm:text-5xl font-bold leading-[1.0] tracking-[-0.024em] text-[#F4EFEA]">
+              Publish a department <span className="italic text-[#F4EFEA]/85">victory</span>.
+            </h1>
+            <p className="max-w-[58ch] text-sm sm:text-base leading-relaxed text-[#D6CFC7]">
+              Record a major CTF placement, hackathon win, or research milestone on the public Hall of Fame and link participating student dossiers.
+            </p>
           </div>
-          <h1 className="mt-3 font-display-condensed text-4xl sm:text-5xl font-bold text-foreground">
-            Publish a department <span className="italic text-[#FF5400]">victory</span>.
-          </h1>
-          <p className="mt-2 max-w-[58ch] text-sm sm:text-base text-foreground/80">
-            Record a major CTF placement, hackathon win, or research milestone on the public Hall of Fame and link participating student dossiers.
-          </p>
-        </div>
+        </header>
 
         {/* Form Body */}
         <div className="space-y-6 p-6 sm:p-10">

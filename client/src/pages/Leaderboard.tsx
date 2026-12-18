@@ -1,27 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Minus } from "lucide-react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  Minus,
+} from "lucide-react";
 import type { House } from "../components/ThemeProvider";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../lib/api";
 import {
   HOUSE_IDS,
+  HOUSE_LIST,
   HOUSE_PALETTE,
   normalizeHouseId,
   type HouseId,
   type HousePaletteEntry,
 } from "@/lib/houses";
+import { CryptidCipherLoader, SpotlightBar } from "@/components/opensourceui";
 import {
-  CryptidCipherLoader,
-  SegmentedToggleButton,
-  SpotlightBar,
-  Two26ActionPill,
-  Two26StickerPill,
-  type SegmentedOptionItem,
-} from "@/components/opensourceui";
-import {
-  ArrowUpRight01Icon,
   Award01Icon,
   ChartLineIcon,
   TrophyIcon,
@@ -49,14 +48,6 @@ interface HallOfFameHouseStanding {
   multiplier?: number;
 }
 
-const SEGMENT_OPTIONS: readonly SegmentedOptionItem[] = [
-  { value: "overall", label: "Overall", accentColor: "#FF5400" },
-  { value: "red", label: "Red", accentColor: HOUSE_PALETTE.red.color },
-  { value: "blue", label: "Blue", accentColor: HOUSE_PALETTE.blue.color },
-  { value: "green", label: "Green", accentColor: HOUSE_PALETTE.green.color },
-  { value: "purple", label: "Purple", accentColor: HOUSE_PALETTE.purple.color },
-];
-
 function matchHouseId(raw: string | null | undefined): HouseId | null {
   const direct = normalizeHouseId(raw);
   if (direct) return direct;
@@ -69,7 +60,9 @@ function matchHouseId(raw: string | null | undefined): HouseId | null {
   return null;
 }
 
-function getHouseEntry(raw: string | null | undefined): HousePaletteEntry | null {
+function getHouseEntry(
+  raw: string | null | undefined,
+): HousePaletteEntry | null {
   const id = matchHouseId(raw);
   return id ? HOUSE_PALETTE[id] : null;
 }
@@ -86,7 +79,8 @@ function RankDeltaBadge({ diff }: Readonly<{ diff: number }>) {
       <span
         style={{
           borderColor: "color-mix(in srgb, var(--house-green) 28%, transparent)",
-          backgroundColor: "color-mix(in srgb, var(--house-green) 11%, transparent)",
+          backgroundColor:
+            "color-mix(in srgb, var(--house-green) 11%, transparent)",
           color: "var(--house-green)",
         }}
         className="inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
@@ -100,7 +94,8 @@ function RankDeltaBadge({ diff }: Readonly<{ diff: number }>) {
       <span
         style={{
           borderColor: "color-mix(in srgb, var(--house-red) 28%, transparent)",
-          backgroundColor: "color-mix(in srgb, var(--house-red) 11%, transparent)",
+          backgroundColor:
+            "color-mix(in srgb, var(--house-red) 11%, transparent)",
           color: "var(--house-red)",
         }}
         className="inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
@@ -132,7 +127,7 @@ function PodiumCard({
     return (
       <div
         aria-hidden
-        className="hidden min-h-[300px] w-full rounded-3xl border border-dashed border-border/60 bg-card/40 md:block"
+        className="hidden min-h-[300px] w-full rounded-2xl border border-dashed border-border/60 bg-card/40 md:block"
       />
     );
   }
@@ -144,39 +139,36 @@ function PodiumCard({
 
   return (
     <article
-      style={
-        meta
-          ? {
-              borderColor: `color-mix(in srgb, ${meta.color} 26%, var(--border))`,
-              backgroundColor: `color-mix(in srgb, ${meta.color} 7%, var(--card))`,
-            }
-          : undefined
-      }
-      className={`group relative flex w-full flex-col justify-between overflow-hidden rounded-3xl border border-border bg-card p-6 transition-[transform,border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-1 motion-reduce:transition-none ${
-        isFirst
-          ? "min-h-[360px] shadow-[0_16px_38px_-14px_rgba(13,13,13,0.16)] md:-translate-y-2"
-          : "min-h-[330px] shadow-[0_8px_24px_-12px_rgba(13,13,13,0.10)]"
+      className={`group relative flex w-full flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card p-6 transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-foreground/25 motion-reduce:transition-none ${
+        isFirst ? "min-h-[348px] md:-translate-y-2" : "min-h-[320px]"
       }`}
     >
+      {/* Top Mineral Accent Line */}
+      <div
+        aria-hidden="true"
+        style={{ backgroundColor: meta?.color ?? "#FF5400" }}
+        className="pointer-events-none absolute inset-x-0 top-0 h-[3px]"
+      />
+
       {/* Condensed Rank Watermark */}
       <span
         aria-hidden
-        className="font-display-condensed pointer-events-none absolute top-4 right-5 text-7xl font-bold text-foreground/[0.06] tabular-nums select-none dark:text-foreground/[0.08]"
+        className="font-display-condensed pointer-events-none absolute top-4 right-5 text-7xl font-bold text-foreground/[0.05] tabular-nums select-none dark:text-foreground/[0.07]"
       >
         0{position}
       </span>
 
-      {/* Top Row: Rank Badge + Trophy/Medal */}
+      {/* Top Row: Rank Badge + Delta */}
       <div className="relative z-10 flex items-center justify-between gap-2">
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-xs font-bold tabular-nums ${
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-xs font-semibold tabular-nums ${
             isFirst
-              ? "border-[#FF5400]/35 bg-[#FF5400]/12 text-[#FF5400]"
-              : "border-border bg-background/80 text-foreground"
+              ? "border-primary/35 bg-primary/10 text-primary"
+              : "border-border bg-secondary/70 text-foreground"
           }`}
         >
           {isFirst ? (
-            <TrophyIcon size={14} className="text-[#FF5400]" />
+            <TrophyIcon size={14} className="text-primary" />
           ) : (
             <Award01Icon size={14} className="text-muted-foreground" />
           )}
@@ -184,7 +176,7 @@ function PodiumCard({
         </span>
 
         {isCurrentUser ? (
-          <span className="rounded-full bg-[#FF5400] px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white uppercase">
+          <span className="rounded-full bg-primary px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-primary-foreground uppercase">
             You
           </span>
         ) : (
@@ -194,7 +186,7 @@ function PodiumCard({
 
       {/* Avatar + Identity */}
       <div className="relative z-10 mt-5 flex flex-col items-center text-center">
-        <div className="relative size-20 shrink-0 rounded-full border-2 border-border bg-background p-1 shadow-xs">
+        <div className="relative size-20 shrink-0 rounded-full border-2 border-border bg-background p-1">
           <img
             src={getAvatar(entry.id, entry.avatar)}
             alt={entry.name}
@@ -202,7 +194,7 @@ function PodiumCard({
           />
         </div>
 
-        <h3 className="mt-4 max-w-full truncate px-2 text-lg font-bold tracking-tight text-foreground">
+        <h3 className="mt-4 max-w-full truncate px-2 font-sans text-lg font-bold tracking-tight text-foreground">
           {entry.name}
         </h3>
 
@@ -230,17 +222,17 @@ function PodiumCard({
       </div>
 
       {/* Points & Share of Leader */}
-      <div className="relative z-10 mt-6 grid grid-cols-2 gap-2 rounded-2xl border border-border/80 bg-background/75 p-3 text-center">
+      <div className="relative z-10 mt-6 grid grid-cols-2 divide-x divide-border border-y border-border py-3 text-center">
         <div>
-          <p className="text-[11px] font-medium text-muted-foreground">
+          <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
             Term points
           </p>
           <p className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
             {entry.points.toLocaleString()}
           </p>
         </div>
-        <div className="border-l border-border/70">
-          <p className="text-[11px] font-medium text-muted-foreground">
+        <div>
+          <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
             Pace vs #1
           </p>
           <p className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
@@ -251,10 +243,10 @@ function PodiumCard({
 
       <Link
         to={`/profile/${entry.id}`}
-        className="relative z-10 mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground transition-[transform,background-color,border-color,color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:bg-secondary/70 active:scale-[0.98] motion-reduce:transition-none"
+        className="relative z-10 mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-sans text-xs font-semibold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary/70 active:scale-[0.98] motion-reduce:transition-none"
       >
         <span>Inspect dossier</span>
-        <ArrowUpRight01Icon size={14} className="text-[#FF5400]" />
+        <ArrowUpRight size={14} aria-hidden="true" />
       </Link>
     </article>
   );
@@ -299,7 +291,10 @@ export function Leaderboard() {
   useEffect(() => {
     let active = true;
     const triggerSheetSync = async () => {
-      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState !== "visible"
+      ) {
         return;
       }
       try {
@@ -308,7 +303,9 @@ export function Leaderboard() {
         );
         if (active && res.data?.changed) {
           void queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
-          void queryClient.invalidateQueries({ queryKey: ["hero-hall-of-fame"] });
+          void queryClient.invalidateQueries({
+            queryKey: ["hero-hall-of-fame"],
+          });
         }
       } catch {
         // Non-blocking background refresh
@@ -360,11 +357,20 @@ export function Leaderboard() {
         if (key) {
           metaByHouse[key] = {
             points: Number(item.points) || 0,
-            rawPoints: item.rawPoints !== undefined ? Number(item.rawPoints) : undefined,
-            memberCount: item.memberCount !== undefined ? Number(item.memberCount) : undefined,
+            rawPoints:
+              item.rawPoints !== undefined ? Number(item.rawPoints) : undefined,
+            memberCount:
+              item.memberCount !== undefined
+                ? Number(item.memberCount)
+                : undefined,
             avgPointsPerMember:
-              item.avgPointsPerMember !== undefined ? Number(item.avgPointsPerMember) : undefined,
-            multiplier: item.multiplier !== undefined ? Number(item.multiplier) : undefined,
+              item.avgPointsPerMember !== undefined
+                ? Number(item.avgPointsPerMember)
+                : undefined,
+            multiplier:
+              item.multiplier !== undefined
+                ? Number(item.multiplier)
+                : undefined,
           };
         }
       }
@@ -394,7 +400,7 @@ export function Leaderboard() {
     };
   }, [hallOfFameData, activeTab, rawEntries]);
 
-  // Psychological Goal-Gradient Standing for logged-in student
+  // Goal-Gradient Standing for logged-in student
   const currentUserStanding = useMemo(() => {
     if (!user) return null;
     const inFiltered = allEntries.some((e) => e.id === user.id);
@@ -415,7 +421,9 @@ export function Leaderboard() {
           99,
           Math.max(
             8,
-            Math.round((myEntry.points / Math.max(aboveEntry.points + 1, 1)) * 100),
+            Math.round(
+              (myEntry.points / Math.max(aboveEntry.points + 1, 1)) * 100,
+            ),
           ),
         )
       : 100;
@@ -430,13 +438,11 @@ export function Leaderboard() {
     };
   }, [user, allEntries, rawEntries]);
 
-  // Podium logic: top 3
   const top1 = allEntries[0] || null;
   const top2 = allEntries[1] || null;
   const top3 = allEntries[2] || null;
   const maxPoints = top1?.points || 1;
 
-  // List logic: 4 onwards unless filtering by search
   const remainingEntries = searchQuery.trim() ? allEntries : allEntries.slice(3);
   const totalPages = Math.max(1, Math.ceil(remainingEntries.length / perPage));
   const safePage = Math.min(page, totalPages);
@@ -463,72 +469,170 @@ export function Leaderboard() {
   const showLoading = isLoading && !isError;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 md:py-10 font-sans space-y-8">
-      {/* Studio Display Header */}
-      <header className="flex flex-col items-start justify-between gap-6 border-b border-border pb-8 lg:flex-row lg:items-end">
-        <div className="space-y-3">
-          <Two26StickerPill
-            tone="blush"
-            tilt="left"
-            icon={<TrophyIcon size={14} className="text-[#FF5400]" />}
-          >
-            Seasonal Ledger • Resets Each Term
-          </Two26StickerPill>
-          <h1 className="font-display-condensed text-5xl font-bold tracking-tight text-foreground sm:text-6xl md:text-7xl">
-            Inter-house <span className="italic text-[#FF5400]">standings</span>.
-          </h1>
-          <p className="max-w-[60ch] text-sm sm:text-base leading-relaxed text-muted-foreground text-pretty">
-            Every point is backed by synced commits, competitive ratings, CTF
-            solves, or faculty-verified credentials across all four SECE
-            specialization houses.
-          </p>
-        </div>
-
-        <div className="flex w-full flex-col gap-3 sm:w-auto sm:items-end">
-          <SegmentedToggleButton
-            options={SEGMENT_OPTIONS}
-            value={activeTab}
-            onValueChange={(val) => handleTabChange(val as House | "overall")}
-            aria-label="Filter standings by specialization house"
+    <div className="mx-auto max-w-6xl space-y-8 px-4 py-4 font-sans sm:px-6 md:py-8">
+      {/* Dark Obsidian Architectural Header */}
+      <header className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0B0A09] px-6 py-9 text-[#F4EFEA] sm:px-10 md:py-12">
+        {/* Fluted-Glass Color Gradient Backdrop (Active House or 4-House Quartet) */}
+        {activeHouseMeta ? (
+          <img
+            src={activeHouseMeta.artwork}
+            alt=""
+            aria-hidden="true"
+            style={{ objectPosition: activeHouseMeta.artworkPosition }}
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-82"
           />
-        </div>
-      </header>
+        ) : (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 grid grid-cols-4 opacity-62"
+          >
+            {HOUSE_LIST.map((house) => (
+              <div
+                key={house.id}
+                className="relative h-full w-full overflow-hidden"
+              >
+                <img
+                  src={house.artwork}
+                  alt=""
+                  style={{ objectPosition: house.artworkPosition }}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            ))}
+          </div>
+        )}
 
-      {/* Live 4-House Cup Standings Bar */}
-      <section
-        aria-label="4-House Cup Standings"
-        className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-[0_2px_10px_rgba(13,13,13,0.04)] space-y-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex size-8 items-center justify-center rounded-full bg-[#FF5400]/12 text-[#FF5400]">
-              <TrophyIcon size={16} />
-            </span>
-            <div>
-              <h2 className="text-sm font-bold tracking-tight text-foreground">
-                4-House Cup Standings
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Roster-balanced standings — weighted by house size so smaller
-                houses compete fairly
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/94 via-[#0B0A09]/66 to-[#0B0A09]/22"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/90 via-[#0B0A09]/22 to-[#0B0A09]/40"
+        />
+
+        <div className="relative z-10">
+          <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
+            <div className="max-w-2xl space-y-3">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
+                Seasonal Ledger &middot; Resets Each Term
               </p>
+              <h1 className="font-display-condensed text-4xl font-bold leading-[0.98] tracking-[-0.026em] text-[#F4EFEA] sm:text-5xl md:text-6xl">
+                Inter-house{" "}
+                <span className="italic text-[#F4EFEA]/85">standings.</span>
+              </h1>
+              <p className="max-w-[58ch] font-sans text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
+                Every point is backed by synced GitHub commits, competitive
+                ratings, CTF solves, or faculty-verified credentials across all
+                four specialization houses.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to="/houses"
+                className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-4 py-2 font-sans text-xs font-semibold text-[#F4EFEA] transition-colors duration-150 hover-fine:hover:border-white/35 hover-fine:hover:bg-white/12 motion-reduce:transition-none"
+              >
+                <span>Explore 4 houses</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+              <Link
+                to="/hall-of-fame"
+                className="inline-flex items-center gap-2 rounded-full bg-[#F4EFEA] px-4 py-2 font-sans text-xs font-semibold text-[#100F0E] transition-opacity duration-150 hover-fine:hover:opacity-90 motion-reduce:transition-none"
+              >
+                <span>Hall of Fame</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
-            <span className="rounded-full border border-border bg-secondary px-3 py-1 font-medium text-muted-foreground">
-              Department pool:{" "}
-              <strong className="font-bold text-foreground">
-                {houseCup.totalPoints.toLocaleString()} pts
-              </strong>
-            </span>
+          {/* House Filter Tabs & Live Department Pool */}
+          <div className="mt-8 flex flex-col gap-4 border-t border-white/12 pt-5 md:flex-row md:items-center md:justify-between">
+            <div
+              role="tablist"
+              aria-label="Filter standings by specialization house"
+              className="flex flex-wrap items-center gap-2"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "overall"}
+                onClick={() => handleTabChange("overall")}
+                className={`cursor-pointer rounded-full px-3.5 py-1.5 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
+                  activeTab === "overall"
+                    ? "bg-[#F4EFEA] text-[#100F0E]"
+                    : "border border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]"
+                }`}
+              >
+                Overall
+              </button>
+
+              {HOUSE_LIST.map((house) => {
+                const isSelected = activeTab === house.id;
+                return (
+                  <button
+                    key={house.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => handleTabChange(house.id)}
+                    style={{
+                      borderColor: isSelected ? house.darkHex : undefined,
+                    }}
+                    className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
+                      isSelected
+                        ? "bg-white/12 text-[#F4EFEA]"
+                        : "border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-2 rounded-[2px]"
+                      style={{ backgroundColor: house.darkHex }}
+                    />
+                    <span>{house.shortName}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-[#D6CFC7] tabular-nums">
+              <span>
+                Department pool:{" "}
+                <strong className="font-semibold text-[#F4EFEA]">
+                  {houseCup.totalPoints.toLocaleString()} pts
+                </strong>
+              </span>
+              <span>Roster-normalized Cup</span>
+            </div>
           </div>
         </div>
+      </header>
 
-        {/* Proportional 4-House Cup Bar */}
+      {/* Live 4-House Cup Standings Strip (Hairline Divided) */}
+      <section
+        aria-label="4-House Cup Standings"
+        className="overflow-hidden rounded-2xl border border-border bg-card"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
+          <div>
+            <h2 className="font-sans text-sm font-bold tracking-tight text-foreground">
+              4-House Cup Standings
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Weighted proportionally by house roster size so every house
+              competes fairly.
+            </p>
+          </div>
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+            Click a house to filter roster
+          </span>
+        </div>
+
+        {/* Proportional 4-House Bar */}
         <div
           aria-hidden
-          className="flex h-2.5 w-full gap-1 overflow-hidden rounded-full bg-secondary p-0.5"
+          className="flex h-1.5 w-full gap-0.5 bg-secondary"
         >
           {houseCup.sorted.map((house) => {
             const share =
@@ -542,18 +646,18 @@ export function Leaderboard() {
                   width: `${share}%`,
                   backgroundColor: house.color,
                 }}
-                className={`h-full rounded-full transition-[width,opacity] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${
+                className={`h-full transition-[width,opacity] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${
                   activeTab === "overall" || activeTab === house.id
                     ? "opacity-100"
-                    : "opacity-35"
+                    : "opacity-30"
                 }`}
               />
             );
           })}
         </div>
 
-        {/* 4 House Cards with Exact Deficit from #1 */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Hairline 4-House Standings Cells */}
+        <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
           {houseCup.sorted.map((house, idx) => {
             const isSelected = activeTab === house.id;
             const deficit = houseCup.leaderPoints - house.points;
@@ -572,31 +676,24 @@ export function Leaderboard() {
                 style={
                   isSelected
                     ? {
-                        borderColor: `color-mix(in srgb, ${house.color} 28%, var(--border))`,
                         backgroundColor: `color-mix(in srgb, ${house.color} 8%, var(--card))`,
                       }
                     : undefined
                 }
-                className={`group flex cursor-pointer flex-col justify-between rounded-2xl border p-3.5 text-left transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.98] motion-reduce:transition-none ${
-                  isSelected
-                    ? ""
-                    : "border-border bg-background/60 hover-fine:hover:border-foreground/25 hover-fine:hover:bg-secondary/50"
-                }`}
+                className="group flex cursor-pointer flex-col justify-between p-4 text-left transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-reduce:transition-none sm:p-5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 text-xs font-bold text-foreground">
+                  <span className="inline-flex items-center gap-2 font-sans text-xs font-bold text-foreground">
                     <span
                       aria-hidden
                       style={{ backgroundColor: house.color }}
-                      className="size-2.5 rounded-full"
+                      className="size-2.5 rounded-[2px]"
                     />
                     {house.name}
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-                      idx === 0
-                        ? "bg-[#FF5400]/12 text-[#FF5400]"
-                        : "bg-secondary text-muted-foreground"
+                    className={`font-mono text-[11px] font-bold tabular-nums ${
+                      idx === 0 ? "text-primary" : "text-muted-foreground"
                     }`}
                   >
                     #{idx + 1}
@@ -619,77 +716,97 @@ export function Leaderboard() {
                     }`}
                   >
                     {idx === 0
-                      ? houseCup.totalPoints > 0
-                        ? leadOverSecond > 0
-                          ? `+${leadOverSecond.toLocaleString()} ahead`
-                          : "Cup leader"
+                      ? houseCup.totalPoints > 0 && leadOverSecond > 0
+                        ? `+${leadOverSecond.toLocaleString()} ahead`
                         : "Cup leader"
                       : `-${deficit.toLocaleString()} from #1`}
                   </span>
                 </div>
 
                 {house.memberCount !== undefined && house.memberCount > 0 ? (
-                  <p className="mt-1.5 m-0 font-mono text-[10px] text-muted-foreground tabular-nums">
-                    {house.memberCount} members · {(house.multiplier ?? 1).toFixed(2)}× weight ·{" "}
+                  <p className="mt-1.5 font-mono text-[10px] text-muted-foreground tabular-nums">
+                    {house.memberCount} members &middot;{" "}
+                    {(house.multiplier ?? 1).toFixed(2)}&times; &middot;{" "}
                     {(house.avgPointsPerMember ?? 0).toFixed(1)} avg
                     {house.rawPoints !== undefined
                       ? ` · raw ${house.rawPoints.toLocaleString()}`
                       : ""}
                   </p>
-                ) : null}
+                ) : (
+                  <p className="mt-1.5 font-mono text-[10px] text-muted-foreground">
+                    {house.subtitle}
+                  </p>
+                )}
               </button>
             );
           })}
         </div>
       </section>
 
-      {/* Active House Track Banner */}
+      {/* Active House Architectural Banner */}
       {activeHouseMeta ? (
-        <section
-          style={{
-            borderColor: `color-mix(in srgb, ${activeHouseMeta.color} 26%, var(--border))`,
-            backgroundColor: `color-mix(in srgb, ${activeHouseMeta.color} 7%, var(--card))`,
-          }}
-          className="flex flex-col items-start justify-between gap-4 rounded-3xl border p-5 sm:p-6 md:flex-row md:items-center"
-        >
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                style={{
-                  borderColor: activeHouseMeta.border,
-                  backgroundColor: activeHouseMeta.surface,
-                  color: activeHouseMeta.color,
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase"
-              >
-                Mascot: {activeHouseMeta.mascot}
-              </span>
-              <span className="font-mono text-xs font-medium text-muted-foreground">
-                {activeHouseMeta.subtitle} • {activeHouseMeta.pigmentName}
-              </span>
+        <section className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0B0A09] p-5 text-[#F4EFEA] sm:p-6">
+          <img
+            src={activeHouseMeta.artwork}
+            alt=""
+            aria-hidden="true"
+            style={{ objectPosition: activeHouseMeta.artworkPosition }}
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-85"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/94 via-[#0B0A09]/66 to-[#0B0A09]/20"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/78 via-transparent to-[#0B0A09]/30"
+          />
+          <div
+            aria-hidden="true"
+            style={{ backgroundColor: activeHouseMeta.darkHex }}
+            className="pointer-events-none absolute inset-y-0 left-0 w-[3px]"
+          />
+
+          <div className="relative z-10 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.14em]">
+                <span
+                  style={{ color: activeHouseMeta.darkHex }}
+                  className="font-semibold"
+                >
+                  {activeHouseMeta.code}
+                </span>
+                <span className="text-[#D6CFC7]">
+                  {activeHouseMeta.mascot} &middot; {activeHouseMeta.subtitle}
+                </span>
+              </div>
+              <h2 className="font-display-condensed text-2xl font-bold tracking-tight text-[#F4EFEA] sm:text-3xl">
+                &ldquo;{activeHouseMeta.motto}&rdquo;
+              </h2>
+              <p className="max-w-[60ch] font-sans text-xs leading-relaxed text-[#D6CFC7] sm:text-sm">
+                {activeHouseMeta.philosophy}
+              </p>
             </div>
-            <h2 className="font-display-condensed text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              &ldquo;{activeHouseMeta.motto}&rdquo;
-            </h2>
-            <p className="max-w-[62ch] text-xs sm:text-sm leading-relaxed text-muted-foreground">
-              {activeHouseMeta.philosophy}
-            </p>
+            <Link
+              to={`/houses#house-${activeHouseMeta.id}`}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#F4EFEA] px-4 py-2 font-sans text-xs font-semibold text-[#100F0E] transition-opacity duration-150 hover-fine:hover:opacity-90 motion-reduce:transition-none"
+            >
+              <span>Explore house track</span>
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </Link>
           </div>
-          <Two26ActionPill to="/houses" variant="surface" size="sm">
-            Explore house track
-          </Two26ActionPill>
         </section>
       ) : null}
 
-      {/* Psychological Goal-Gradient Strip ("Your Current Standing") */}
+      {/* Goal-Gradient Strip ("Your Current Standing") */}
       {currentUserStanding ? (
         <section
           aria-label="Your current standing"
-          className="rounded-3xl border border-[#FF5400]/35 bg-[color-mix(in_srgb,#FF5400_6%,var(--card))] p-4 sm:p-5 shadow-[0_8px_24px_-12px_rgba(255,84,0,0.18)]"
+          className="rounded-2xl border border-primary/35 bg-[color-mix(in_srgb,#FF5400_5%,var(--card))] p-4 sm:p-5"
         >
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
             <div className="flex items-center gap-3.5">
-              <div className="size-12 shrink-0 overflow-hidden rounded-full border border-[#FF5400]/40 bg-background p-0.5">
+              <div className="size-12 shrink-0 overflow-hidden rounded-full border border-primary/40 bg-background p-0.5">
                 <img
                   src={getAvatar(
                     currentUserStanding.myEntry.id,
@@ -702,7 +819,7 @@ export function Leaderboard() {
 
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] font-bold tracking-wider text-[#FF5400] uppercase">
+                  <span className="font-mono text-[11px] font-bold tracking-wider text-primary uppercase">
                     Your Current Standing
                   </span>
                   <RankDeltaBadge diff={currentUserStanding.rankMovement} />
@@ -714,7 +831,7 @@ export function Leaderboard() {
                   <span className="font-mono text-sm font-semibold text-foreground tabular-nums">
                     {currentUserStanding.myEntry.points.toLocaleString()} pts
                   </span>
-                  <span className="text-xs sm:text-sm text-muted-foreground">
+                  <span className="text-xs text-muted-foreground sm:text-sm">
                     {currentUserStanding.aboveEntry ? (
                       <>
                         Need{" "}
@@ -740,7 +857,7 @@ export function Leaderboard() {
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:min-w-[260px] lg:justify-end">
               {currentUserStanding.aboveEntry ? (
-                <div className="w-full sm:w-36 space-y-1">
+                <div className="w-full space-y-1 sm:w-36">
                   <div className="flex justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
                     <span>Next rank pace</span>
                     <span>{currentUserStanding.progressPct}%</span>
@@ -748,15 +865,19 @@ export function Leaderboard() {
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
                     <div
                       style={{ width: `${currentUserStanding.progressPct}%` }}
-                      className="h-full rounded-full bg-[#FF5400] transition-[width] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none"
+                      className="h-full rounded-full bg-primary transition-[width] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none"
                     />
                   </div>
                 </div>
               ) : null}
 
-              <Two26ActionPill to="/profile" variant="ink" size="sm">
-                Your dossier
-              </Two26ActionPill>
+              <Link
+                to="/profile"
+                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2 font-sans text-xs font-semibold text-ink-foreground transition-opacity duration-150 hover-fine:hover:opacity-90 motion-reduce:transition-none"
+              >
+                <span>Your dossier</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
             </div>
           </div>
         </section>
@@ -765,7 +886,7 @@ export function Leaderboard() {
       {/* Top 3 Podium */}
       {!searchQuery.trim() && !showLoading && allEntries.length > 0 ? (
         <section
-          aria-label="Top three operatives"
+          aria-label="Top three students"
           className="grid grid-cols-1 items-end gap-5 pt-2 md:grid-cols-3"
         >
           <div className="order-2 md:order-1">
@@ -795,46 +916,46 @@ export function Leaderboard() {
         </section>
       ) : null}
 
-      {/* KPI Strip + Spotlight Filter Bar */}
+      {/* KPI Strip + Roster Search Bar */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-center">
         <div className="grid grid-cols-3 divide-x divide-border rounded-2xl border border-border bg-card px-2 py-3.5 lg:col-span-7">
           <div className="flex items-center gap-2.5 px-3">
-            <span className="hidden size-8 shrink-0 items-center justify-center rounded-xl bg-secondary text-foreground sm:inline-flex">
+            <span className="hidden size-8 shrink-0 items-center justify-center rounded-lg bg-secondary text-foreground sm:inline-flex">
               <UserGroupIcon size={16} />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-[11px] font-medium text-muted-foreground">
+              <p className="truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 Ranked students
               </p>
-              <p className="font-mono text-base sm:text-lg font-bold text-foreground tabular-nums">
+              <p className="font-mono text-base font-bold text-foreground tabular-nums sm:text-lg">
                 {allEntries.length.toLocaleString()}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 px-3">
-            <span className="hidden size-8 shrink-0 items-center justify-center rounded-xl bg-secondary text-[#FF5400] sm:inline-flex">
+            <span className="hidden size-8 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary sm:inline-flex">
               <ChartLineIcon size={16} />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-[11px] font-medium text-muted-foreground">
+              <p className="truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 View points
               </p>
-              <p className="font-mono text-base sm:text-lg font-bold text-foreground tabular-nums">
+              <p className="font-mono text-base font-bold text-foreground tabular-nums sm:text-lg">
                 {totalVisiblePoints.toLocaleString()}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 px-3">
-            <span className="hidden size-8 shrink-0 items-center justify-center rounded-xl bg-[#FF5400]/12 text-[#FF5400] sm:inline-flex">
+            <span className="hidden size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:inline-flex">
               <TrophyIcon size={16} />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-[11px] font-medium text-muted-foreground">
+              <p className="truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 Leading house
               </p>
-              <p className="truncate font-mono text-base sm:text-lg font-bold text-foreground">
+              <p className="truncate font-mono text-base font-bold text-foreground sm:text-lg">
                 {houseCup.totalPoints > 0 && houseCup.leader
                   ? houseCup.leader.shortName
                   : activeHouseMeta
@@ -860,10 +981,10 @@ export function Leaderboard() {
         </div>
       </div>
 
-      {/* Dense Studio Standings Table */}
+      {/* Dense Standings Table */}
       <section aria-label="Full standings table">
         {showLoading ? (
-          <div className="flex flex-col items-center justify-center rounded-3xl border border-border bg-card py-20">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-border bg-card py-20">
             <CryptidCipherLoader
               size="md"
               label="Seasonal Standings"
@@ -874,7 +995,7 @@ export function Leaderboard() {
             />
           </div>
         ) : allEntries.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-border bg-card px-6 py-16 text-center">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-card px-6 py-16 text-center">
             <p className="text-base font-semibold text-foreground">
               {searchQuery.trim()
                 ? `No students matching "${searchQuery.trim()}"`
@@ -892,15 +1013,15 @@ export function Leaderboard() {
                   setSearchQuery("");
                   setPage(1);
                 }}
-                className="mt-2 inline-flex cursor-pointer items-center rounded-full border border-border bg-secondary px-4 py-2 text-xs font-semibold text-foreground transition-[transform,background-color,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.97] motion-reduce:transition-none"
+                className="mt-2 inline-flex cursor-pointer items-center rounded-full border border-border bg-secondary px-4 py-2 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 active:scale-[0.97] motion-reduce:transition-none"
               >
                 Clear filter
               </button>
             ) : null}
           </div>
         ) : paginatedData.length === 0 ? null : (
-          <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-[0_2px_10px_rgba(13,13,13,0.04)]">
-            <div className="hidden grid-cols-12 items-center border-b border-border bg-secondary/55 px-5 py-3 text-xs font-semibold text-muted-foreground md:grid">
+          <div className="overflow-hidden rounded-2xl border border-border bg-card">
+            <div className="hidden grid-cols-12 items-center border-b border-border bg-secondary/50 px-5 py-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground md:grid">
               <div className="col-span-1">Rank</div>
               <div className="col-span-5">Student</div>
               <div className="col-span-2">House</div>
@@ -920,8 +1041,8 @@ export function Leaderboard() {
                     onClick={() => navigate(`/profile/${entry.id}`)}
                     className={`group grid cursor-pointer grid-cols-1 items-center gap-3 px-4 py-3.5 transition-colors duration-150 ease-[var(--ease-out)] md:grid-cols-12 md:px-5 ${
                       isSelf
-                        ? "bg-[#FF5400]/[0.06] hover-fine:hover:bg-[#FF5400]/[0.10]"
-                        : "hover-fine:hover:bg-secondary/60"
+                        ? "bg-primary/[0.06] hover-fine:hover:bg-primary/[0.10]"
+                        : "hover-fine:hover:bg-secondary/55"
                     }`}
                   >
                     {/* Mobile + Desktop Row */}
@@ -944,12 +1065,12 @@ export function Leaderboard() {
                             <Link
                               to={`/profile/${entry.id}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="truncate text-sm font-semibold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:text-[#FF5400]"
+                              className="truncate text-sm font-semibold text-foreground transition-colors duration-150 hover-fine:hover:text-primary"
                             >
                               {entry.name}
                             </Link>
                             {isSelf ? (
-                              <span className="rounded-full bg-[#FF5400] px-2 py-0.5 font-mono text-[10px] font-bold text-white uppercase">
+                              <span className="rounded-full bg-primary px-2 py-0.5 font-mono text-[10px] font-bold text-primary-foreground uppercase">
                                 You
                               </span>
                             ) : null}
@@ -1031,7 +1152,7 @@ export function Leaderboard() {
                         to={`/profile/${entry.id}`}
                         onClick={(e) => e.stopPropagation()}
                         aria-label={`View ${entry.name}'s dossier`}
-                        className="inline-flex size-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-[transform,background-color,color,border-color] duration-150 ease-[var(--ease-out)] hover-fine:group-hover:border-[#FF5400]/50 hover-fine:group-hover:text-[#FF5400] active:scale-[0.95] motion-reduce:transition-none"
+                        className="inline-flex size-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors duration-150 hover-fine:group-hover:border-foreground/30 hover-fine:group-hover:text-foreground motion-reduce:transition-none"
                       >
                         <ArrowUpRight size={14} strokeWidth={2.2} />
                       </Link>
@@ -1054,7 +1175,7 @@ export function Leaderboard() {
             type="button"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={safePage === 1}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-4 py-2 text-xs font-semibold text-foreground transition-[transform,background-color,border-color,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 motion-reduce:transition-none"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-4 py-2 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 motion-reduce:transition-none"
           >
             <ChevronLeft size={14} strokeWidth={2.2} aria-hidden />
             Previous
@@ -1069,7 +1190,7 @@ export function Leaderboard() {
             type="button"
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={safePage === totalPages}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-4 py-2 text-xs font-semibold text-foreground transition-[transform,background-color,border-color,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 motion-reduce:transition-none"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-4 py-2 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 motion-reduce:transition-none"
           >
             Next
             <ChevronRight size={14} strokeWidth={2.2} aria-hidden />

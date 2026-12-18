@@ -1,20 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink } from 'react-router-dom';
-import { Trash2 } from 'lucide-react';
+import { ArrowUpRight, Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import {
-  AnnotatedText,
   CryptidCipherLoader,
   CryptidStrobeSpinner,
-  SegmentedToggleButton,
-  Two26ActionPill,
-  Two26StickerPill,
 } from '@/components/opensourceui';
 import {
-  Add01Icon,
-  ArrowUpRight01Icon,
   Award01Icon,
   SparklesIcon,
   TrophyIcon,
@@ -77,7 +71,6 @@ export function HallOfFame() {
   const [selectedSpotlight, setSelectedSpotlight] =
     useState<SpotlightItem | null>(null);
 
-  // Preserved GET /spotlights query (settles immediately on offline/502 instead of infinite retry)
   const { data, isLoading, isError } = useQuery<SpotlightItem[]>({
     queryKey: ['spotlights'],
     queryFn: async () => {
@@ -87,7 +80,6 @@ export function HallOfFame() {
     retry: false,
   });
 
-  // Preserved GET /spotlights/students warm cache for faculty/admin
   useQuery({
     queryKey: ['students-for-tagging'],
     queryFn: async () => {
@@ -122,7 +114,6 @@ export function HallOfFame() {
     return data.filter((s) => s.department === departmentFilter);
   }, [data, departmentFilter]);
 
-  // Preserved DELETE /spotlights/:id mutation
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
       await api.delete(`/spotlights/${id}`);
@@ -137,77 +128,98 @@ export function HallOfFame() {
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-4 font-sans sm:px-6 md:py-8">
-      {/* Two26 Selected Works Header */}
-      <header className="rounded-[32px] border border-border bg-[var(--canvas-blush)] p-6 sm:p-10 md:p-12">
-        <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
-          <div className="max-w-3xl space-y-4">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Two26StickerPill tone="ink" tilt="left" dotColor="#FF5400">
-                Department Spotlight
-              </Two26StickerPill>
-              <Two26StickerPill
-                tone="surface"
-                tilt="right"
-                icon={<TrophyIcon size={14} className="text-[#FF5400]" />}
-              >
-                Public Proof of Excellence
-              </Two26StickerPill>
+      {/* Dark Obsidian Architectural Spotlight Header */}
+      <header className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0B0A09] px-6 py-10 text-[#F4EFEA] sm:px-10 md:py-14">
+        <img
+          src="/assets/bg/hero-bg.jpg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[72%_58%] opacity-58"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/96 via-[#0B0A09]/82 to-[#0B0A09]/48"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/92 via-[#0B0A09]/36 to-[#0B0A09]/68"
+        />
+
+        <div className="relative z-10">
+          <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
+            <div className="max-w-3xl space-y-4">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
+                Department Spotlight &middot; Public Proof of Excellence
+              </p>
+
+              <h1 className="font-display-condensed text-4xl font-bold leading-[0.98] tracking-[-0.026em] text-[#F4EFEA] sm:text-5xl md:text-6xl">
+                Selected{' '}
+                <span className="italic text-[#F4EFEA]/85">victories.</span>
+              </h1>
+
+              <p className="max-w-[58ch] font-sans text-base leading-relaxed text-[#D6CFC7] sm:text-lg [text-wrap:pretty]">
+                National CTF placements, hackathon podiums, security research publications, and major student milestones across the department.
+              </p>
             </div>
 
-            <h1 className="font-display-condensed text-5xl sm:text-6xl md:text-7xl font-bold leading-[0.96] tracking-[-0.028em] text-foreground">
-              Selected{' '}
-              <AnnotatedText variant="wavy" color="#FF5400">
-                <span className="italic text-[#FF5400]">victories</span>.
-              </AnnotatedText>
-            </h1>
-
-            <p className="max-w-[58ch] text-base sm:text-lg font-medium leading-relaxed text-foreground/80 [text-wrap:pretty]">
-              National CTF placements, hackathon podiums, security research publications, and major student milestones across the department.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {canManage && (
-              <Two26ActionPill
-                to="/hall-of-fame/new"
-                variant="ink"
-                size="md"
-                icon={<Add01Icon size={15} />}
+            <div className="flex flex-wrap items-center gap-3">
+              {canManage && (
+                <RouterLink
+                  to="/hall-of-fame/new"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#F4EFEA] px-5 py-2.5 font-sans text-sm font-semibold text-[#100F0E] transition-opacity duration-150 hover-fine:hover:opacity-90 active:scale-[0.98] motion-reduce:transition-none"
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  <span>Publish victory</span>
+                </RouterLink>
+              )}
+              <RouterLink
+                to="/leaderboard"
+                className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-5 py-2.5 font-sans text-sm font-semibold text-[#F4EFEA] transition-colors duration-150 hover-fine:hover:border-white/35 hover-fine:hover:bg-white/12 motion-reduce:transition-none"
               >
-                Publish victory
-              </Two26ActionPill>
-            )}
-            <Two26ActionPill to="/leaderboard" variant="surface" size="md">
-              Live standings
-            </Two26ActionPill>
+                <span>Live standings</span>
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </RouterLink>
+            </div>
           </div>
-        </div>
 
-        {/* Department Filter Strip */}
-        <div className="mt-8 flex flex-col gap-3 border-t border-foreground/10 pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <span className="font-mono text-xs font-semibold uppercase tracking-wider text-foreground/70 tabular-nums">
-            Showing {filteredData.length} of {data?.length ?? 0} verified highlights
-          </span>
-
-          {departmentOptions.length > 1 ? (
-            <SegmentedToggleButton
-              size="sm"
-              options={departmentOptions}
-              value={departmentFilter}
-              onValueChange={(val) => setDepartmentFilter(val)}
-              aria-label="Filter spotlight by department"
-            />
-          ) : (
-            <span className="w-fit rounded-full border border-border bg-card px-3.5 py-1.5 font-mono text-xs font-semibold text-foreground tabular-nums">
-              All departments ({data?.length ?? 0})
+          {/* Department Filter Strip */}
+          <div className="mt-8 flex flex-col gap-3 border-t border-white/12 pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <span className="font-mono text-xs font-medium uppercase tracking-[0.12em] text-[#D6CFC7] tabular-nums">
+              Showing {filteredData.length} of {data?.length ?? 0} verified highlights
             </span>
-          )}
+
+            <div
+              role="tablist"
+              aria-label="Filter spotlight by department"
+              className="flex flex-wrap items-center gap-2"
+            >
+              {departmentOptions.map((opt) => {
+                const isSelected = departmentFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setDepartmentFilter(opt.value)}
+                    className={`cursor-pointer rounded-full px-3.5 py-1.5 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none tabular-nums ${
+                      isSelected
+                        ? 'bg-[#F4EFEA] text-[#100F0E]'
+                        : 'border border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]'
+                    }`}
+                  >
+                    {opt.label} ({opt.count})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </header>
 
-      {/* Two26 2-Column Selected Works Showcase Grid */}
+      {/* 2-Column Editorial Spotlight Grid */}
       {isLoading && !isError ? (
-        <div className="flex min-h-[300px] items-center justify-center rounded-[28px] border border-border bg-card px-6 py-20">
+        <div className="flex min-h-[300px] items-center justify-center rounded-3xl border border-border bg-card px-6 py-20">
           <CryptidCipherLoader
             size="lg"
             label="Department Spotlight"
@@ -218,19 +230,19 @@ export function HallOfFame() {
           />
         </div>
       ) : filteredData.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-[28px] border border-dashed border-border bg-card px-6 py-20 text-center">
-          <span className="mb-4 inline-flex size-14 items-center justify-center rounded-2xl bg-secondary text-[#FF5400]">
-            <SparklesIcon size={26} />
+        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border bg-card px-6 py-20 text-center">
+          <span className="mb-4 inline-flex size-12 items-center justify-center rounded-xl border border-border bg-secondary text-primary">
+            <SparklesIcon size={22} />
           </span>
-          <h2 className="font-display-condensed text-3xl sm:text-4xl font-bold text-foreground">
+          <h2 className="font-display-condensed text-3xl font-bold text-foreground sm:text-4xl">
             {departmentFilter === 'ALL' ? (
               <>
-                No <span className="italic text-[#FF5400]">victories</span> published yet.
+                No <span className="italic">victories</span> published yet.
               </>
             ) : (
               <>
                 No highlights in{' '}
-                <span className="italic text-[#FF5400]">{departmentFilter}</span>.
+                <span className="italic">{departmentFilter}</span>.
               </>
             )}
           </h2>
@@ -238,21 +250,21 @@ export function HallOfFame() {
             When students place in CTFs, win hackathons, or publish security research, faculty highlights appear here for recruiters and peers.
           </p>
           {departmentFilter !== 'ALL' ? (
-            <div className="mt-6">
-              <Two26ActionPill
-                variant="surface"
-                size="sm"
-                onClick={() => setDepartmentFilter('ALL')}
-              >
-                Show all departments
-              </Two26ActionPill>
-            </div>
+            <button
+              type="button"
+              onClick={() => setDepartmentFilter('ALL')}
+              className="mt-6 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-sans text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary/60 motion-reduce:transition-none"
+            >
+              Show all departments
+            </button>
           ) : canManage ? (
-            <div className="mt-6">
-              <Two26ActionPill to="/hall-of-fame/new" variant="ink" size="sm">
-                Publish the first victory
-              </Two26ActionPill>
-            </div>
+            <RouterLink
+              to="/hall-of-fame/new"
+              className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-2.5 font-sans text-xs font-semibold text-ink-foreground transition-opacity duration-150 hover-fine:hover:opacity-90 motion-reduce:transition-none"
+            >
+              <span>Publish the first victory</span>
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </RouterLink>
           ) : null}
         </div>
       ) : (
@@ -264,7 +276,7 @@ export function HallOfFame() {
             ].filter(Boolean);
             const kickerText =
               kickerParts.length > 0
-                ? kickerParts.join(' • ')
+                ? kickerParts.join(' · ')
                 : 'Department Victory';
 
             return (
@@ -280,29 +292,39 @@ export function HallOfFame() {
                 tabIndex={0}
                 role="button"
                 aria-label={`Read achievement details for ${spotlight.title}`}
-                className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-[28px] border border-border bg-card text-card-foreground shadow-[0_12px_32px_-16px_rgba(13,13,13,0.12)] outline-none transition-[transform,border-color,box-shadow] duration-180 ease-[var(--ease-out)] hover-fine:hover:-translate-y-1 hover-fine:hover:border-[#FF5400]/50 focus-visible:ring-2 focus-visible:ring-[#FF5400]/45"
+                className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground outline-none transition-[transform,border-color] duration-200 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none"
               >
                 {/* Media Frame */}
-                <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden border-b border-border bg-secondary">
+                <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden border-b border-border bg-[#0B0A09]">
                   {spotlight.image ? (
                     <img
                       src={spotlight.image}
                       alt={spotlight.title}
-                      className="h-full w-full object-cover transition-transform duration-200 ease-[var(--ease-out)] hover-fine:group-hover:scale-[1.02]"
+                      className="h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-out)] hover-fine:group-hover:scale-[1.02] motion-reduce:transform-none motion-reduce:transition-none"
                     />
                   ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--canvas-blush)]/65 p-6 text-center">
-                      <span className="inline-flex size-14 items-center justify-center rounded-2xl border border-[#FF5400]/25 bg-card text-[#FF5400]">
-                        <TrophyIcon size={28} />
+                    <div className="relative flex h-full w-full flex-col items-center justify-center gap-2.5 overflow-hidden bg-[#0B0A09] p-6 text-center text-[#F4EFEA]">
+                      <img
+                        src="/assets/bg/hero-bg.jpg"
+                        alt=""
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[72%_58%] opacity-48"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/92 via-[#0B0A09]/62 to-[#0B0A09]/70"
+                      />
+                      <span className="relative z-10 inline-flex size-12 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-[#F4EFEA]">
+                        <TrophyIcon size={24} />
                       </span>
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground tabular-nums">
+                      <span className="relative z-10 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7] tabular-nums">
                         Record #{String(index + 1).padStart(2, '0')}
                       </span>
                     </div>
                   )}
 
                   {spotlight.cashPrize && (
-                    <span className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1 font-mono text-xs font-bold text-foreground shadow-sm backdrop-blur-sm tabular-nums">
+                    <span className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0B0A09]/90 px-3 py-1 font-mono text-xs font-semibold text-[#F4EFEA] tabular-nums">
                       <Award01Icon size={14} className="text-[#FF5400]" />
                       <span>{spotlight.cashPrize}</span>
                     </span>
@@ -311,64 +333,66 @@ export function HallOfFame() {
 
                 {/* Card Body */}
                 <div className="flex flex-1 flex-col p-6 sm:p-7">
-                  {/* Vermilion Kicker + Circular Vermilion Action Button */}
                   <div className="mb-3 flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#FF5400] tabular-nums">
+                      <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-primary tabular-nums">
                         {kickerText}
                       </p>
-                      <h2 className="mt-1.5 line-clamp-2 font-display-condensed text-3xl sm:text-4xl font-extrabold leading-[0.96] tracking-[-0.025em] text-foreground">
+                      <h2 className="mt-1.5 line-clamp-2 font-display-condensed text-2xl font-bold leading-[1.04] tracking-[-0.02em] text-foreground sm:text-3xl">
                         {spotlight.title}
                       </h2>
                     </div>
 
                     <span
                       aria-hidden="true"
-                      className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#FF5400] text-white transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:translate-x-0.5 hover-fine:group-hover:-translate-y-0.5"
+                      className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-secondary/70 text-foreground transition-colors duration-150 ease-[var(--ease-out)] group-hover:border-ink group-hover:bg-ink group-hover:text-ink-foreground motion-reduce:transition-none"
                     >
-                      <ArrowUpRight01Icon size={18} />
+                      <ArrowUpRight size={16} />
                     </span>
                   </div>
 
-                  <p className="mb-5 line-clamp-3 text-sm leading-relaxed text-muted-foreground">
+                  <p className="mb-5 line-clamp-3 font-sans text-sm leading-relaxed text-muted-foreground">
                     {spotlight.description}
                   </p>
 
                   {/* Tagged Student Pills */}
-                  {spotlight.taggedStudents && spotlight.taggedStudents.length > 0 && (
-                    <div className="mb-5 flex flex-wrap items-center gap-1.5">
-                      {spotlight.taggedStudents.slice(0, 4).map((student) => (
-                        <RouterLink
-                          key={student.id}
-                          to={`/profile/${student.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/65 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:bg-secondary"
-                        >
-                          {student.avatar ? (
-                            <img
-                              src={student.avatar}
-                              alt=""
-                              className="size-4 rounded-full object-cover"
-                            />
-                          ) : (
-                            <span className="inline-flex size-4 items-center justify-center rounded-full bg-card font-mono text-[9px] font-bold">
-                              {student.name.charAt(0)}
-                            </span>
-                          )}
-                          <span>{student.name}</span>
-                        </RouterLink>
-                      ))}
-                      {spotlight.taggedStudents.length > 4 && (
-                        <span className="inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
-                          +{spotlight.taggedStudents.length - 4}
-                        </span>
-                      )}
-                    </div>
-                  )}
+                  {spotlight.taggedStudents &&
+                    spotlight.taggedStudents.length > 0 && (
+                      <div className="mb-5 flex flex-wrap items-center gap-1.5">
+                        {spotlight.taggedStudents.slice(0, 4).map((student) => (
+                          <RouterLink
+                            key={student.id}
+                            to={`/profile/${student.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/65 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary"
+                          >
+                            {student.avatar ? (
+                              <img
+                                src={student.avatar}
+                                alt=""
+                                className="size-4 rounded-full object-cover"
+                              />
+                            ) : (
+                              <span className="inline-flex size-4 items-center justify-center rounded-full bg-card font-mono text-[9px] font-bold">
+                                {student.name.charAt(0)}
+                              </span>
+                            )}
+                            <span>{student.name}</span>
+                          </RouterLink>
+                        ))}
+                        {spotlight.taggedStudents.length > 4 && (
+                          <span className="inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
+                            +{spotlight.taggedStudents.length - 4}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                   {/* Footer */}
                   <div className="mt-auto flex items-center justify-between border-t border-border pt-4 font-mono text-xs text-muted-foreground tabular-nums">
-                    <span>Published by {spotlight.author?.name ?? 'Faculty'}</span>
+                    <span>
+                      Published by {spotlight.author?.name ?? 'Faculty'}
+                    </span>
                     <span>{formatSpotlightDate(spotlight.createdAt)}</span>
                   </div>
                 </div>
@@ -378,18 +402,18 @@ export function HallOfFame() {
         </div>
       )}
 
-      {/* Clean 200ms var(--ease-out) Detail Modal (@base-ui/react Dialog) */}
+      {/* Detail Modal */}
       <Dialog
         open={Boolean(selectedSpotlight)}
         onOpenChange={(open) => {
           if (!open) setSelectedSpotlight(null);
         }}
       >
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl p-0 gap-0">
+        <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto rounded-3xl p-0 sm:max-w-2xl">
           {selectedSpotlight && (
             <div>
               {selectedSpotlight.image && (
-                <div className="aspect-[16/9] w-full overflow-hidden border-b border-border bg-secondary">
+                <div className="aspect-[16/9] w-full overflow-hidden border-b border-border bg-[#0B0A09]">
                   <img
                     src={selectedSpotlight.image}
                     alt={selectedSpotlight.title}
@@ -402,7 +426,7 @@ export function HallOfFame() {
                 <DialogHeader className="pr-8">
                   <div className="mb-2 flex flex-wrap items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider tabular-nums">
                     {selectedSpotlight.department && (
-                      <span className="rounded-full bg-[#FF5400]/12 px-2.5 py-0.5 text-[#FF5400]">
+                      <span className="rounded-full bg-primary/12 px-2.5 py-0.5 text-primary">
                         {selectedSpotlight.department}
                       </span>
                     )}
@@ -413,19 +437,19 @@ export function HallOfFame() {
                     )}
                     {selectedSpotlight.cashPrize && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2.5 py-0.5 text-foreground">
-                        <Award01Icon size={13} className="text-[#FF5400]" />
+                        <Award01Icon size={13} className="text-primary" />
                         {selectedSpotlight.cashPrize}
                       </span>
                     )}
                   </div>
 
-                  <DialogTitle className="font-display-condensed text-3xl sm:text-4xl font-bold leading-[1.02] text-foreground">
+                  <DialogTitle className="font-display-condensed text-3xl font-bold leading-[1.02] text-foreground sm:text-4xl">
                     {selectedSpotlight.title}
                   </DialogTitle>
 
                   <DialogDescription className="font-mono text-xs text-muted-foreground tabular-nums">
-                    Published by {selectedSpotlight.author?.name ?? 'Faculty'} •{' '}
-                    {formatSpotlightDate(selectedSpotlight.createdAt)}
+                    Published by {selectedSpotlight.author?.name ?? 'Faculty'}{' '}
+                    &middot; {formatSpotlightDate(selectedSpotlight.createdAt)}
                   </DialogDescription>
                 </DialogHeader>
 
@@ -434,7 +458,7 @@ export function HallOfFame() {
                   selectedSpotlight.taggedStudents.length > 0 && (
                     <div>
                       <h3 className="mb-2.5 inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        <UserGroupIcon size={14} className="text-[#FF5400]" />
+                        <UserGroupIcon size={14} className="text-primary" />
                         <span>Students Recognized</span>
                       </h3>
                       <div className="flex flex-wrap gap-2">
@@ -443,7 +467,7 @@ export function HallOfFame() {
                             key={student.id}
                             to={`/profile/${student.id}`}
                             onClick={() => setSelectedSpotlight(null)}
-                            className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/65 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:bg-secondary"
+                            className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/65 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary"
                           >
                             {student.avatar ? (
                               <img
@@ -468,32 +492,34 @@ export function HallOfFame() {
                   <h3 className="mb-2 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Achievement Summary
                   </h3>
-                  <p className="whitespace-pre-wrap text-sm sm:text-base leading-relaxed text-foreground/90">
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90 sm:text-base">
                     {selectedSpotlight.description}
                   </p>
                 </div>
 
                 {/* External Proof Links */}
-                {selectedSpotlight.links && selectedSpotlight.links.length > 0 && (
-                  <div>
-                    <h3 className="mb-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      External Links &amp; Proof
-                    </h3>
-                    <div className="flex flex-wrap gap-2.5">
-                      {selectedSpotlight.links.map((link, idx) => (
-                        <Two26ActionPill
-                          key={`${idx}-${link.url}`}
-                          href={link.url}
-                          external
-                          variant="surface"
-                          size="sm"
-                        >
-                          {link.label}
-                        </Two26ActionPill>
-                      ))}
+                {selectedSpotlight.links &&
+                  selectedSpotlight.links.length > 0 && (
+                    <div>
+                      <h3 className="mb-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        External Links &amp; Proof
+                      </h3>
+                      <div className="flex flex-wrap gap-2.5">
+                        {selectedSpotlight.links.map((link, idx) => (
+                          <a
+                            key={`${idx}-${link.url}`}
+                            href={link.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-sans text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary/60"
+                          >
+                            <span>{link.label}</span>
+                            <ArrowUpRight size={13} aria-hidden="true" />
+                          </a>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
                 {/* Admin / Teacher Delete */}
                 {canManage && (
@@ -503,7 +529,7 @@ export function HallOfFame() {
                       disabled={deleteMutation.isPending}
                       aria-busy={deleteMutation.isPending || undefined}
                       onClick={() => deleteMutation.mutate(selectedSpotlight.id)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs font-semibold text-destructive transition-[background-color,color,transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-destructive hover-fine:hover:text-white active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs font-semibold text-destructive transition-[background-color,color,transform,opacity] duration-150 hover-fine:hover:bg-destructive hover-fine:hover:text-white active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50"
                     >
                       {deleteMutation.isPending ? (
                         <CryptidStrobeSpinner size={14} aria-hidden />
@@ -511,7 +537,9 @@ export function HallOfFame() {
                         <Trash2 className="size-3.5" aria-hidden />
                       )}
                       <span>
-                        {deleteMutation.isPending ? 'Removing…' : 'Delete highlight'}
+                        {deleteMutation.isPending
+                          ? 'Removing…'
+                          : 'Delete highlight'}
                       </span>
                     </button>
                   </div>

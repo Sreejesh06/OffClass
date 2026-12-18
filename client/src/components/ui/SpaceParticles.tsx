@@ -15,16 +15,17 @@ interface Particle {
   size: number;
 }
 
-const STAR_COLORS = [
-  'rgba(255, 255, 255, ',   // Pure white
-  'rgba(224, 231, 255, ',   // Soft starlight blue
-  'rgba(6, 182, 212, ',     // Cyber cyan
-  'rgba(168, 85, 247, ',    // Cyber purple
+// Restrained monochrome alabaster and stone dust tones
+const DUST_COLORS = [
+  'rgba(244, 239, 234, ',
+  'rgba(216, 209, 201, ',
+  'rgba(181, 174, 167, ',
+  'rgba(148, 142, 136, ',
 ];
 
 export const SpaceParticles: React.FC<SpaceParticlesProps> = ({
-  particleCount = 180,
-  speed = 1.2,
+  particleCount = 90,
+  speed = 0.7,
   className = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -33,95 +34,101 @@ export const SpaceParticles: React.FC<SpaceParticlesProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    const mq =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+
+    if (mq?.matches) {
+      return;
+    }
+
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animationFrameId: number;
-    let width = (canvas.width = canvas.parentElement?.clientWidth || window.innerWidth);
-    let height = (canvas.height = canvas.parentElement?.clientHeight || 400);
+    let animationFrameId = 0;
+    let isRunning = !document.hidden;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let width = canvas.parentElement?.clientWidth || window.innerWidth;
+    let height = canvas.parentElement?.clientHeight || 400;
+
+    const syncCanvasSize = () => {
+      if (!canvas) return;
+      width = canvas.parentElement?.clientWidth || window.innerWidth;
+      height = canvas.parentElement?.clientHeight || 400;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    syncCanvasSize();
 
     const maxDepth = 1200;
     const focalLength = 300;
+    const count = Math.max(0, Math.min(particleCount, 120));
 
-    // Initialize 3D particles
     const particles: Particle[] = [];
-    for (let i = 0; i < particleCount; i++) {
+    for (let i = 0; i < count; i++) {
       const z = Math.random() * maxDepth;
       particles.push({
         x: (Math.random() - 0.5) * width * 2,
         y: (Math.random() - 0.5) * height * 2,
         z,
         pz: z,
-        color: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)],
-        size: Math.random() * 1.8 + 0.6,
+        color: DUST_COLORS[Math.floor(Math.random() * DUST_COLORS.length)],
+        size: Math.random() * 1.4 + 0.5,
       });
     }
 
-    const handleResize = () => {
-      if (!canvas || !canvas.parentElement) return;
-      width = canvas.width = canvas.parentElement.clientWidth;
-      height = canvas.height = canvas.parentElement.clientHeight;
+    const handleVisibilityChange = () => {
+      isRunning = !document.hidden && !(mq?.matches ?? false);
     };
 
-    window.addEventListener('resize', handleResize);
+    const handleMotionChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        isRunning = false;
+        ctx.clearRect(0, 0, width, height);
+      } else {
+        isRunning = !document.hidden;
+      }
+    };
 
-    // Animation Loop
+    window.addEventListener('resize', syncCanvasSize);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    mq?.addEventListener('change', handleMotionChange);
+
     const render = () => {
-      ctx.clearRect(0, 0, width, height);
+      if (isRunning) {
+        ctx.clearRect(0, 0, width, height);
 
-      const cx = width / 2;
-      const cy = height / 2;
+        const cx = width / 2;
+        const cy = height / 2;
 
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.pz = p.z;
+          p.z -= speed;
 
-        // Move particle forward in 3D space
-        p.pz = p.z;
-        p.z -= speed;
+          if (p.z <= 0) {
+            p.z = maxDepth;
+            p.pz = maxDepth;
+            p.x = (Math.random() - 0.5) * width * 2;
+            p.y = (Math.random() - 0.5) * height * 2;
+          }
 
-        // Reset particle if it flies past the camera
-        if (p.z <= 0) {
-          p.z = maxDepth;
-          p.pz = maxDepth;
-          p.x = (Math.random() - 0.5) * width * 2;
-          p.y = (Math.random() - 0.5) * height * 2;
-        }
+          const k = focalLength / p.z;
+          const px = cx + p.x * k;
+          const py = cy + p.y * k;
 
-        // 3D Perspective Projection
-        const k = focalLength / p.z;
-        const px = cx + p.x * k;
-        const py = cy + p.y * k;
+          if (px >= 0 && px <= width && py >= 0 && py <= height) {
+            const depthRatio = 1 - p.z / maxDepth;
+            const alpha = Math.min(0.45, Math.max(0.08, depthRatio * 0.45));
+            const currentRadius = Math.max(0.4, p.size * depthRatio * 1.25);
 
-        // Previous position for subtle motion streak
-        const pk = focalLength / p.pz;
-        const prevX = cx + p.x * pk;
-        const prevY = cy + p.y * pk;
-
-        // Check if inside screen boundaries
-        if (px >= 0 && px <= width && py >= 0 && py <= height) {
-          const depthRatio = 1 - p.z / maxDepth;
-          const alpha = Math.min(1, Math.max(0.15, depthRatio * 1.1));
-          const currentRadius = Math.max(0.5, p.size * depthRatio * 1.6);
-
-          // Draw subtle motion streak
-          ctx.beginPath();
-          ctx.moveTo(prevX, prevY);
-          ctx.lineTo(px, py);
-          ctx.strokeStyle = `${p.color}${alpha * 0.5})`;
-          ctx.lineWidth = currentRadius * 0.8;
-          ctx.stroke();
-
-          // Draw star particle
-          ctx.beginPath();
-          ctx.arc(px, py, currentRadius, 0, Math.PI * 2);
-          ctx.fillStyle = `${p.color}${alpha})`;
-          ctx.fill();
-
-          // Soft glow on closer particles
-          if (depthRatio > 0.65) {
             ctx.beginPath();
-            ctx.arc(px, py, currentRadius * 2.2, 0, Math.PI * 2);
-            ctx.fillStyle = `${p.color}${alpha * 0.2})`;
+            ctx.arc(px, py, currentRadius, 0, Math.PI * 2);
+            ctx.fillStyle = `${p.color}${alpha})`;
             ctx.fill();
           }
         }
@@ -130,10 +137,12 @@ export const SpaceParticles: React.FC<SpaceParticlesProps> = ({
       animationFrameId = requestAnimationFrame(render);
     };
 
-    render();
+    animationFrameId = requestAnimationFrame(render);
 
     return () => {
-      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('resize', syncCanvasSize);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      mq?.removeEventListener('change', handleMotionChange);
       cancelAnimationFrame(animationFrameId);
     };
   }, [particleCount, speed]);
@@ -141,8 +150,9 @@ export const SpaceParticles: React.FC<SpaceParticlesProps> = ({
   return (
     <canvas
       ref={canvasRef}
-      className={`absolute inset-0 pointer-events-none w-full h-full ${className}`}
-      style={{ opacity: 0.85 }}
+      aria-hidden="true"
+      className={`absolute inset-0 pointer-events-none w-full h-full motion-reduce:hidden ${className}`}
+      style={{ opacity: 0.65 }}
     />
   );
 };

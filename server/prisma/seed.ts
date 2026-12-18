@@ -106,10 +106,10 @@ async function main() {
 
   // 4. Create Badges & UserBadges
   const pwnBadge = await prisma.badge.create({
-    data: { name: 'Pwn Master', description: 'Owned 10 systems on HTB', imageUrl: 'https://cdn-icons-png.flaticon.com/512/2830/2830305.png' }
+    data: { name: 'Pwn Master', description: 'Owned 10 systems on HTB', imageUrl: '/assets/badges/pwn-master.svg' }
   });
   const webBadge = await prisma.badge.create({
-    data: { name: 'Web Expert', description: 'Solved 20 Web CTF challenges', imageUrl: 'https://cdn-icons-png.flaticon.com/512/2830/2830305.png' }
+    data: { name: 'Web Expert', description: 'Solved 20 Web CTF challenges', imageUrl: '/assets/badges/web-expert.svg' }
   });
 
   await prisma.userBadge.createMany({

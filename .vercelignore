@@ -13,7 +13,7 @@ graphify-out
 blockchain
 caddy
 docs
-*.gif
-*.mp4
+/cryptid_intro.gif
+/cryptid_intro.mp4
 conversation_context.jsonl
 *.log

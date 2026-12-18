@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Compass01Icon } from '@/components/icons/huge';
+import { AestheticBackground } from '@/components/AestheticBackground';
 import { Two26ActionPill } from '@/components/opensourceui';
 import { HOUSE_PALETTE } from '@/lib/houses';
 import { api } from '../lib/api';
@@ -141,33 +142,42 @@ export function OpportunityCompose() {
     'w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20';
 
   return (
-    <div className="mx-auto max-w-3xl px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-5 font-sans">
+    <div className="mx-auto max-w-3xl px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6 font-sans">
       <button
         type="button"
         onClick={() => navigate('/opportunities')}
-        className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
+        className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 font-mono text-xs font-semibold text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
       >
         <ArrowLeft size={14} />
         <span>Back to Headquarters</span>
       </button>
 
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-2xl border border-border bg-card p-6 sm:p-8 flex flex-col gap-6 text-card-foreground"
-      >
-        <div className="flex items-start gap-3.5 border-b border-border pb-5">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-[#FF5400]/25 bg-[#FF5400]/10 text-[#FF5400]">
-            <Compass01Icon size={22} />
-          </div>
-          <div>
-            <h1 className="font-display-condensed text-3xl sm:text-4xl font-bold tracking-tight text-foreground leading-[1.04]">
-              Dispatch an <span className="italic text-[#FF5400]">opportunity</span>.
+      <div className="overflow-hidden rounded-[28px] border border-border bg-card text-card-foreground">
+        {/* Architectural Obsidian Header */}
+        <header className="relative overflow-hidden border-b border-white/10 bg-[#0B0A09] px-6 py-7 text-[#F4EFEA] sm:px-8 sm:py-9">
+          <AestheticBackground variant="hero" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/72 via-[#0B0A09]/38 to-transparent"
+          />
+          <div className="relative z-10 space-y-3">
+            <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
+              <Compass01Icon size={14} className="text-[#FF7A38]" />
+              SECE Cybersecurity &middot; Department Dispatch
+            </span>
+            <h1 className="font-display-condensed text-3xl sm:text-4xl font-bold tracking-[-0.024em] text-[#F4EFEA] leading-[1.02]">
+              Dispatch an <span className="italic text-[#F4EFEA]/85">opportunity</span>.
             </h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">
+            <p className="max-w-[56ch] text-sm text-[#D6CFC7] leading-relaxed">
               Broadcast a CTF, bug bounty, internship, or workshop to department houses.
             </p>
           </div>
-        </div>
+        </header>
+
+        <form
+          onSubmit={handleSubmit}
+          className="p-6 sm:p-8 flex flex-col gap-6"
+        >
 
         {error ? (
           <div className="flex items-start gap-2.5 rounded-xl border border-house-red/25 bg-house-red/10 p-3.5 text-xs font-medium text-house-red">
@@ -277,7 +287,7 @@ export function OpportunityCompose() {
                 <button
                   type="button"
                   onClick={() => setTargetHouses(new Set(ALL_HOUSES))}
-                  className="font-mono text-[11px] font-semibold text-[#FF5400] hover-fine:hover:underline cursor-pointer"
+                  className="font-mono text-[11px] font-semibold text-[#C2410C] dark:text-[#FF7A38] hover-fine:hover:underline cursor-pointer"
                 >
                   Select all
                 </button>
@@ -389,6 +399,7 @@ export function OpportunityCompose() {
           </Two26ActionPill>
         </div>
       </form>
+      </div>
     </div>
   );
 }

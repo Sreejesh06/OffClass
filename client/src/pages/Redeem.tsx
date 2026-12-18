@@ -13,13 +13,12 @@ import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { cn } from '../lib/utils';
 import { getHousePalette } from '@/lib/houses';
+import { AestheticBackground } from '@/components/AestheticBackground';
 import {
   CopyButton,
   CryptidCipherLoader,
-  GraphPaperBackground,
   HoldToConfirmButton,
   ProgressRingCard,
-  Two26ActionPill,
 } from '@/components/opensourceui';
 import { Award01Icon, SparklesIcon } from '@/components/icons/huge';
 import {
@@ -163,105 +162,140 @@ export function Redeem() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex flex-col gap-7 font-sans">
-      {/* ── Studio Header & Endowed Progress Summary ──────────────────────── */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <GraphPaperBackground
-          cellSize={28}
-          className="lg:col-span-8 rounded-2xl border border-border bg-card p-6 sm:p-8 flex flex-col justify-between gap-6"
-        >
+      {/* ── Architectural Obsidian Header ─────────────────────────────────── */}
+      <header className="relative overflow-hidden rounded-[28px] border border-white/10 bg-[#0B0A09] px-6 py-8 text-[#F4EFEA] sm:px-10 sm:py-10">
+        {housePalette ? (
+          <>
+            <img
+              src={housePalette.artwork}
+              alt=""
+              aria-hidden="true"
+              style={{ objectPosition: housePalette.artworkPosition }}
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-88"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/90 via-[#0B0A09]/56 to-[#0B0A09]/22"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/92 via-[#0B0A09]/40 to-[#0B0A09]/14"
+            />
+            <div
+              aria-hidden="true"
+              style={{ backgroundColor: housePalette.darkHex }}
+              className="pointer-events-none absolute inset-y-0 left-0 w-[3px]"
+            />
+          </>
+        ) : (
+          <>
+            <AestheticBackground variant="hero" />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/72 via-[#0B0A09]/38 to-transparent"
+            />
+          </>
+        )}
+
+        <div className="relative z-10 flex flex-col gap-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/70 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-              <SparklesIcon size={14} className="text-[#FF5400]" />
-              Department Perks &amp; Academic Privileges
+            <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
+              <SparklesIcon size={14} className="text-[#FF7A38]" />
+              SECE Cybersecurity &middot; Department Perks &amp; Academic Privileges
             </span>
 
             {isStaff ? (
-              <Two26ActionPill
-                variant="ink"
-                size="sm"
-                icon={<Plus size={14} strokeWidth={2.5} />}
+              <button
+                type="button"
                 onClick={() => {
                   setPerkToEdit(null);
                   setIsManageModalOpen(true);
                 }}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#F4EFEA] px-4 py-2 font-sans text-xs font-semibold text-[#100F0E] transition-[opacity,transform] duration-150 hover-fine:hover:opacity-90 active:scale-[0.98]"
               >
-                Add perk
-              </Two26ActionPill>
+                <Plus size={14} strokeWidth={2.5} />
+                <span>Add perk</span>
+              </button>
             ) : null}
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-            <div className="space-y-2 max-w-xl">
-              <h1 className="font-display-condensed text-4xl sm:text-5xl font-bold tracking-tight text-foreground leading-[1.04]">
-                Department <span className="italic text-[#FF5400]">perks</span> &amp; bounties.
+          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+            <div className="max-w-2xl space-y-3">
+              <h1 className="font-display-condensed text-4xl font-bold leading-[1.0] tracking-[-0.024em] text-[#F4EFEA] sm:text-5xl">
+                Department <span className="italic text-[#F4EFEA]/85">perks</span> &amp; bounties.
               </h1>
-              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+              <p className="max-w-[58ch] text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
                 Redeem earned term points for CTF priority slots, on-duty academic passes, digital profile badges, and placement referrals. Every redemption is logged on the department ledger.
               </p>
             </div>
 
-            <div className="shrink-0 rounded-2xl border border-border bg-secondary/55 px-5 py-4 sm:text-right">
-              <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+            <div className="shrink-0 border-t border-white/12 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8 lg:text-right">
+              <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#B5AEA7]">
                 Available Balance
               </span>
-              <div className="mt-1 flex sm:justify-end items-baseline gap-1.5">
+              <div className="mt-1 flex items-baseline gap-1.5 lg:justify-end">
                 <span
-                  className="font-display-condensed text-4xl font-bold tabular-nums"
-                  style={{ color: housePalette?.color ?? '#FF5400' }}
+                  className="font-display-condensed text-4xl font-bold tabular-nums sm:text-5xl"
+                  style={{ color: housePalette?.darkHex ?? '#FF7A38' }}
                 >
                   {userPoints.toLocaleString()}
                 </span>
-                <span className="font-mono text-xs font-semibold text-muted-foreground">
+                <span className="font-mono text-xs font-semibold text-[#B5AEA7]">
                   pts
                 </span>
               </div>
+              {housePalette ? (
+                <span className="mt-1 block font-mono text-[11px] text-[#B5AEA7]">
+                  {housePalette.name} &middot; {unlockStats.unlockedCount}/{unlockStats.totalCount} unlocked
+                </span>
+              ) : null}
             </div>
           </div>
-        </GraphPaperBackground>
-
-        <div className="lg:col-span-4 flex">
-          <ProgressRingCard
-            compact
-            className="flex flex-col justify-center"
-            title="Catalogue Unlocked"
-            subtitle={
-              unlockStats.nextTarget
-                ? `${Math.max(0, unlockStats.nextTarget.cost - userPoints).toLocaleString()} pts away from "${unlockStats.nextTarget.name}"`
-                : unlockStats.totalCount > 0
-                  ? 'Every active department perk is unlocked!'
-                  : 'Checking active perks…'
-            }
-            progress={unlockStats.ratioPct}
-            valueText={`${unlockStats.unlockedCount}/${unlockStats.totalCount}`}
-            progressLabel="Unlocked"
-            ringStartColor="#FF5400"
-            ringEndColor={housePalette?.color ?? '#FF7A33'}
-            stages={
-              unlockStats.nextTarget
-                ? [
-                    {
-                      label: `Next: ${unlockStats.nextTarget.name}`,
-                      value: Math.min(
-                        100,
-                        Math.round(
-                          (userPoints / Math.max(1, unlockStats.nextTarget.cost)) *
-                            100,
-                        ),
-                      ),
-                      displayValue: `${Math.min(
-                        100,
-                        Math.round(
-                          (userPoints / Math.max(1, unlockStats.nextTarget.cost)) *
-                            100,
-                        ),
-                      )}%`,
-                      color: 'bg-[#FF5400]',
-                    },
-                  ]
-                : []
-            }
-          />
         </div>
+      </header>
+
+      {/* ── Endowed Progress Summary Strip ────────────────────────────────── */}
+      <section aria-label="Catalogue unlock progress">
+        <ProgressRingCard
+          compact
+          title="Catalogue Unlocked"
+          subtitle={
+            unlockStats.nextTarget
+              ? `${Math.max(0, unlockStats.nextTarget.cost - userPoints).toLocaleString()} pts away from "${unlockStats.nextTarget.name}"`
+              : unlockStats.totalCount > 0
+                ? 'Every active department perk is unlocked!'
+                : 'Checking active perks…'
+          }
+          progress={unlockStats.ratioPct}
+          valueText={`${unlockStats.unlockedCount}/${unlockStats.totalCount}`}
+          progressLabel="Unlocked"
+          ringStartColor="#FF5400"
+          ringEndColor={housePalette?.color ?? '#FF7A33'}
+          stages={
+            unlockStats.nextTarget
+              ? [
+                  {
+                    label: `Next: ${unlockStats.nextTarget.name}`,
+                    value: Math.min(
+                      100,
+                      Math.round(
+                        (userPoints / Math.max(1, unlockStats.nextTarget.cost)) *
+                          100,
+                      ),
+                    ),
+                    displayValue: `${Math.min(
+                      100,
+                      Math.round(
+                        (userPoints / Math.max(1, unlockStats.nextTarget.cost)) *
+                          100,
+                      ),
+                    )}%`,
+                    color: 'bg-[#FF5400]',
+                  },
+                ]
+              : []
+          }
+        />
       </section>
 
       {/* ── Catalogue Grid ────────────────────────────────────────────────── */}
@@ -317,7 +351,7 @@ export function Redeem() {
                       className={cn(
                         'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-bold tabular-nums',
                         canAfford && isAvailable
-                          ? 'border-[#FF5400]/30 bg-[#FF5400]/10 text-[#FF5400]'
+                          ? 'border-[#FF5400]/30 bg-[#FF5400]/10 text-[#C2410C] dark:text-[#FF7A38]'
                           : 'border-border bg-secondary text-foreground',
                       )}
                     >
@@ -378,7 +412,7 @@ export function Redeem() {
                               {userPoints.toLocaleString()}
                             </strong>{' '}
                             / {perk.cost.toLocaleString()} pts ·{' '}
-                            <span className="text-[#FF5400] font-semibold">
+                            <span className="font-semibold text-[#C2410C] dark:text-[#FF7A38]">
                               {pointsNeeded.toLocaleString()} pts to unlock
                             </span>
                           </span>
@@ -497,7 +531,7 @@ export function Redeem() {
                 </DialogTitle>
                 <DialogDescription className="pt-1 text-sm text-muted-foreground">
                   Spend{' '}
-                  <strong className="font-mono font-semibold text-[#FF5400] tabular-nums">
+                  <strong className="font-mono font-semibold text-[#C2410C] dark:text-[#FF7A38] tabular-nums">
                     {selectedPerk.cost.toLocaleString()} pts
                   </strong>{' '}
                   on <strong className="text-foreground">{selectedPerk.name}</strong>.

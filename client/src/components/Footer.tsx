@@ -42,7 +42,7 @@ export const Footer: React.FC = () => {
   return (
     <footer id="site-footer" className="w-full bg-background pt-6 text-foreground">
       <div className="relative w-full overflow-hidden rounded-t-[2rem] md:rounded-t-[2.75rem] bg-[#FF5400] text-[#0A0A0A]">
-        {/* Tonal Two26 Studio Sweeping Loop SVG Texture */}
+        {/* Tonal Sweeping Loop SVG Texture */}
         <svg
           aria-hidden="true"
           viewBox="0 0 1440 680"
@@ -73,7 +73,7 @@ export const Footer: React.FC = () => {
         </svg>
 
         <div className="relative z-10 mx-auto max-w-7xl px-6 pt-14 pb-8 md:px-10 md:pt-20">
-          {/* Top Studio Editorial CTA */}
+          {/* Top Editorial CTA */}
           <div className="flex flex-col items-start justify-between gap-8 border-b border-[#0A0A0A]/15 pb-12 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
               <span className="inline-flex -rotate-1 items-center gap-2 rounded-full bg-[#0A0A0A] px-3.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#F4EFEA]">
@@ -122,7 +122,7 @@ export const Footer: React.FC = () => {
                 </Link>
 
                 <div>
-                  <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]/75">
+                  <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]/85">
                     Department Ethos
                   </p>
                   <p className="mt-2 max-w-md text-lg italic font-medium leading-snug text-[#0A0A0A]">
@@ -149,7 +149,7 @@ export const Footer: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-7">
               <div>
-                <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]/75">
+                <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]/85">
                   Platform
                 </h3>
                 <ul className="mt-4 space-y-2.5 text-base font-semibold">
@@ -167,7 +167,7 @@ export const Footer: React.FC = () => {
               </div>
 
               <div>
-                <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]/75">
+                <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]/85">
                   Trust &amp; Safety
                 </h3>
                 <ul className="mt-4 space-y-2.5 text-base font-semibold">
@@ -185,7 +185,7 @@ export const Footer: React.FC = () => {
               </div>
 
               <div className="col-span-2 sm:col-span-1">
-                <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]/75">
+                <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]/85">
                   SECE Cyber
                 </h3>
                 <ul className="mt-4 space-y-2.5 text-base font-semibold">

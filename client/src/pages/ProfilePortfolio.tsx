@@ -26,7 +26,6 @@ import {
   CopyButton,
   CryptidCipherLoader,
   CryptidStrobeSpinner,
-  GraphPaperBackground,
   ProgressRingCard,
   SegmentedToggleButton,
 } from '@/components/opensourceui';
@@ -339,9 +338,9 @@ function ActivityHeatmap({
     <div className="w-full rounded-2xl border border-border bg-card p-6 text-card-foreground">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="font-display-condensed text-2xl font-bold tracking-tight text-foreground">
-              365-day <span className="italic text-[#FF5400]">proof-of-work</span> matrix
+              365-day <span className="italic text-[#C2410C] dark:text-[#FF7A38]">proof-of-work</span> matrix
             </h3>
             <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-semibold text-foreground tabular-nums">
               {totalContributions.toLocaleString()} events · {activeDaysCount} active days
@@ -696,24 +695,36 @@ export function ProfilePortfolio() {
           </div>
         ) : null}
 
-        {/* ── Top Architectural Identity & Seasonal Standing Bento ─────────── */}
-        <section
-          className="relative overflow-hidden rounded-2xl border border-border bg-card"
-          style={{
-            borderTopColor: `color-mix(in srgb, ${housePalette.color} 55%, var(--border))`,
-          }}
-        >
-          <div
-            aria-hidden="true"
-            className="h-1 w-full"
-            style={{ backgroundColor: housePalette.color }}
+        {/* ── Architectural House Dossier Hero & Seasonal Standing ────────── */}
+        <section className="relative overflow-hidden rounded-[28px] border border-white/10 bg-[#0B0A09] text-[#F4EFEA]">
+          {/* Curated House Fluted-Glass Gradient Backdrop */}
+          <img
+            src={housePalette.artwork}
+            alt={housePalette.artworkAlt}
+            style={{ objectPosition: housePalette.artworkPosition }}
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-88"
           />
 
-          <GraphPaperBackground cellSize={28} className="p-6 sm:p-8">
+          {/* Calibrated Directional Scrims: Glossy Fluted Light & Locked WCAG AA+ Contrast */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/90 via-[#0B0A09]/56 to-[#0B0A09]/18"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/92 via-[#0B0A09]/40 to-[#0B0A09]/14"
+          />
+          <div
+            aria-hidden="true"
+            style={{ backgroundColor: housePalette.darkHex }}
+            className="pointer-events-none absolute inset-y-0 left-0 w-[3px]"
+          />
+
+          <div className="relative z-10 p-6 sm:p-8 md:p-10">
             <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
               {/* Left: Avatar + Name + House + Bio */}
               <div className="flex flex-col sm:flex-row items-start gap-5 min-w-0 flex-1">
-                <div className="group relative size-24 sm:size-28 shrink-0 rounded-2xl border border-border bg-secondary overflow-hidden">
+                <div className="group relative size-24 sm:size-28 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-white/[0.06]">
                   <img
                     src={
                       profile.avatar?.startsWith('data:image')
@@ -730,7 +741,7 @@ export function ProfilePortfolio() {
                       type="button"
                       onClick={() => setShowAvatarModal(true)}
                       aria-label="Change avatar"
-                      className="absolute inset-0 flex items-center justify-center bg-black/55 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                      className="absolute inset-0 flex items-center justify-center bg-[#0B0A09]/70 text-[#F4EFEA] opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
                     >
                       <Pencil size={18} />
                     </button>
@@ -740,31 +751,29 @@ export function ProfilePortfolio() {
                 <div className="min-w-0 flex-1 space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider"
-                      style={{
-                        backgroundColor: housePalette.surface,
-                        borderColor: housePalette.border,
-                        color: housePalette.color,
-                      }}
+                      className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em]"
+                      style={{ color: housePalette.darkHex }}
                     >
                       <span
                         aria-hidden="true"
-                        className="size-1.5 rounded-full"
-                        style={{ backgroundColor: housePalette.color }}
+                        className="size-2 rounded-[2px]"
+                        style={{ backgroundColor: housePalette.darkHex }}
                       />
-                      {housePalette.name}
+                      <span>
+                        {housePalette.code} &middot; {housePalette.name}
+                      </span>
                     </span>
 
                     {anchoredCount > 0 ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums">
-                        <IdVerifiedIcon size={13} className="text-[#FF5400]" />
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#F4EFEA] tabular-nums">
+                        <IdVerifiedIcon size={13} className="text-[#FF7A38]" />
                         {anchoredCount} on-chain {anchoredCount === 1 ? 'proof' : 'proofs'}
                       </span>
                     ) : null}
 
                     {isOwner ? (
                       transferStatus?.hasPending ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-accent-amber/30 bg-accent-amber/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent-amber">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-400/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-200">
                           <Clock size={11} />
                           Transfer pending
                         </span>
@@ -772,7 +781,7 @@ export function ProfilePortfolio() {
                         <button
                           type="button"
                           onClick={() => setShowTransferModal(true)}
-                          className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#D6CFC7] transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-white/30 hover-fine:hover:bg-white/10 hover-fine:hover:text-[#F4EFEA] cursor-pointer"
                         >
                           <ArrowLeftRight size={11} />
                           <span>Transfer house</span>
@@ -781,20 +790,20 @@ export function ProfilePortfolio() {
                     ) : null}
                   </div>
 
-                  <h1 className="font-display-condensed text-4xl sm:text-5xl font-bold tracking-tight text-foreground leading-[1.04]">
+                  <h1 className="font-display-condensed text-4xl sm:text-5xl font-bold tracking-tight text-[#F4EFEA] leading-[1.02]">
                     {profile.name}
                   </h1>
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#B5AEA7]">
                     {profile.workDomain ? (
-                      <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                        <Briefcase size={13} className="text-[#FF5400]" />
+                      <span className="inline-flex items-center gap-1.5 font-medium text-[#F4EFEA]">
+                        <Briefcase size={13} className="text-[#FF7A38]" />
                         {profile.workDomain}
                       </span>
                     ) : (
-                      <span>{housePalette.domain}</span>
+                      <span className="text-[#D6CFC7]">{housePalette.domain}</span>
                     )}
-                    <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                    <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[#B5AEA7]">
                       <Calendar size={13} />
                       Operative since{' '}
                       {new Date(profile.memberSince).toLocaleDateString('en-US', {
@@ -805,7 +814,7 @@ export function ProfilePortfolio() {
                   </div>
 
                   {profile.bio ? (
-                    <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground pt-1">
+                    <p className="max-w-2xl text-sm leading-relaxed text-[#D6CFC7] pt-1">
                       {profile.bio}
                     </p>
                   ) : null}
@@ -819,12 +828,13 @@ export function ProfilePortfolio() {
                   label="Share dossier"
                   copiedLabel="URL copied"
                   size="sm"
+                  className="border-white/25 bg-[#0B0A09]/65 text-[#F4EFEA] shadow-none backdrop-blur-sm hover-fine:hover:border-white/40 hover-fine:hover:bg-[#0B0A09]/80"
                 />
                 {isOwner ? (
                   <button
                     type="button"
                     onClick={() => setShowProfileEditor(true)}
-                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#0A0A0A] px-3.5 text-xs font-semibold text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 active:scale-[0.97]"
+                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#F4EFEA] px-3.5 text-xs font-semibold text-[#100F0E] transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 active:scale-[0.97]"
                   >
                     <Settings01Icon size={14} />
                     <span>Edit dossier</span>
@@ -833,81 +843,81 @@ export function ProfilePortfolio() {
               </div>
             </div>
 
-            {/* ── Current Semester Standing KPI Strip (Points + Dept Rank + House Rank) ── */}
-            <div className="mt-7 pt-6 border-t border-border">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5">
+            {/* ── Current Semester Standing Hairline Telemetry Strip ── */}
+            <div className="mt-8 border-t border-white/12 pt-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2">
-                  <TrophyIcon size={16} className="text-[#FF5400]" />
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-foreground">
+                  <TrophyIcon size={15} className="text-[#FF7A38]" />
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F4EFEA]">
                     Current Semester Standing
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-[#B5AEA7]">
                   Term points reset each semester; verified credentials and synced stats remain permanent.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="rounded-xl border border-border bg-secondary/45 px-4 py-3.5">
-                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+              <div className="grid grid-cols-1 divide-y divide-white/12 sm:grid-cols-3 sm:divide-y-0 sm:divide-x">
+                <div className="py-3 sm:py-1 sm:pr-6">
+                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#B5AEA7]">
                     Term Points
                   </span>
                   <div className="mt-1 flex items-baseline gap-1.5">
                     <span
                       className="font-display-condensed text-3xl sm:text-4xl font-bold tabular-nums"
-                      style={{ color: housePalette.color }}
+                      style={{ color: housePalette.darkHex }}
                     >
                       {profile.points.toLocaleString()}
                     </span>
-                    <span className="font-mono text-xs font-medium text-muted-foreground">
+                    <span className="font-mono text-xs font-medium text-[#B5AEA7]">
                       pts
                     </span>
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-border bg-secondary/45 px-4 py-3.5">
-                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                <div className="py-3 sm:py-1 sm:px-6">
+                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#B5AEA7]">
                     Department Standing
                   </span>
-                  <div className="mt-1 flex items-baseline gap-2">
-                    <span className="font-display-condensed text-3xl sm:text-4xl font-bold text-foreground tabular-nums">
+                  <div className="mt-1 flex items-baseline gap-2.5">
+                    <span className="font-display-condensed text-3xl sm:text-4xl font-bold text-[#F4EFEA] tabular-nums">
                       Dept #{profile.rankOverall}
                     </span>
                     <Link
                       to="/leaderboard"
-                      className="font-mono text-[11px] font-semibold text-[#FF5400] hover-fine:hover:underline"
+                      className="font-mono text-[11px] font-semibold text-[#FF7A38] hover-fine:hover:underline"
                     >
                       Standings ↗
                     </Link>
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-border bg-secondary/45 px-4 py-3.5">
-                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                <div className="py-3 sm:py-1 sm:pl-6">
+                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#B5AEA7]">
                     {housePalette.name} Rank
                   </span>
-                  <div className="mt-1 flex items-baseline gap-2">
-                    <span className="font-display-condensed text-3xl sm:text-4xl font-bold text-foreground tabular-nums">
+                  <div className="mt-1 flex items-baseline gap-2.5">
+                    <span className="font-display-condensed text-3xl sm:text-4xl font-bold text-[#F4EFEA] tabular-nums">
                       {profile.rankInHouse !== null
                         ? `House #${profile.rankInHouse}`
                         : 'House —'}
                     </span>
-                    <span className="font-mono text-[11px] text-muted-foreground">
+                    <span className="font-mono text-[11px] text-[#B5AEA7]">
                       {housePalette.shortName} roster
                     </span>
                   </div>
                 </div>
               </div>
             </div>
-          </GraphPaperBackground>
+          </div>
         </section>
 
         {/* ── Permanent Proof of Work Section Divider ───────────────────────── */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pt-2">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-border pb-3 pt-2">
           <div className="flex items-center gap-2.5">
             <Layers01Icon size={18} className="text-[#FF5400]" />
             <h2 className="font-display-condensed text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Permanent <span className="italic text-[#FF5400]">proof</span> of work.
+              Permanent <span className="italic text-[#C2410C] dark:text-[#FF7A38]">proof</span> of work.
             </h2>
           </div>
           <span className="font-mono text-xs text-muted-foreground">
@@ -1170,7 +1180,7 @@ export function ProfilePortfolio() {
                             <h4 className="text-sm font-semibold text-foreground">
                               {ach.title}
                             </h4>
-                            <p className="mt-0.5 text-xs font-medium text-[#FF5400]">
+                            <p className="mt-0.5 text-xs font-medium text-[#C2410C] dark:text-[#FF7A38]">
                               {ach.position}
                               {ach.prize ? ` · ${ach.prize}` : ''}
                             </p>

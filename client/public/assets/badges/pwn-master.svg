@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Pwn Master badge">
+  <defs>
+    <linearGradient id="pwn-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#221917"/>
+      <stop offset="100%" stop-color="#0D0B0A"/>
+    </linearGradient>
+    <linearGradient id="pwn-accent" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF5400"/>
+      <stop offset="100%" stop-color="#E06B60"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer tactical shield -->
+  <path d="M32 4.5L54 13.5V30.5C54 44.2 44.6 54.4 32 59.5C19.4 54.4 10 44.2 10 30.5V13.5L32 4.5Z" fill="url(#pwn-bg)" stroke="url(#pwn-accent)" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Inner subtle frame -->
+  <path d="M32 9.2L49.5 16.4V30.2C49.5 41.2 42 49.6 32 54.1C22 49.6 14.5 41.2 14.5 30.2V16.4L32 9.2Z" stroke="#E06B60" stroke-opacity="0.28" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- Root shell prompt (>_) -->
+  <path d="M21.5 24.5L29.5 31L21.5 37.5" stroke="#F4EFEA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32.5 37.5H42.5" stroke="url(#pwn-accent)" stroke-width="3" stroke-linecap="round"/>
+  <!-- Top precision chevron -->
+  <path d="M27.5 17.5L32 14.5L36.5 17.5" stroke="#FF5400" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

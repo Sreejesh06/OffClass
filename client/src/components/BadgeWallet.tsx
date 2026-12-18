@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Award01Icon } from '@/components/icons/huge';
 import { useAuth } from '../contexts/AuthContext';
@@ -29,6 +30,7 @@ export interface BadgeWalletProps {
 
 export function BadgeWallet({ badges: propBadges, emptyMessage }: BadgeWalletProps = {}) {
   const { user } = useAuth();
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   const { data: fetchedBadges, isLoading } = useQuery({
     queryKey: ['badges', user?.id],
@@ -67,42 +69,48 @@ export function BadgeWallet({ badges: propBadges, emptyMessage }: BadgeWalletPro
   }
 
   return (
-    <div className="w-full grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-      {normalizedBadges.map((item) => (
-        <div
-          key={item.id}
-          className="group flex flex-col items-center text-center rounded-xl border border-border bg-secondary/30 p-4 transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-[#FF5400]/40 hover-fine:hover:bg-secondary/60"
-        >
-          <div className="mb-2.5 flex size-14 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/12 text-amber-600 dark:text-amber-400 overflow-hidden">
-            {item.imageUrl ? (
-              <img
-                src={item.imageUrl}
-                alt={item.name}
-                className="size-full object-cover"
-              />
-            ) : (
-              <Award01Icon size={26} />
-            )}
+    <div className="w-full grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-3">
+      {normalizedBadges.map((item) => {
+        const showImage = Boolean(item.imageUrl) && !failedImages[item.id];
+        return (
+          <div
+            key={item.id}
+            className="group flex flex-col items-center text-center rounded-xl border border-border bg-secondary/30 p-4 transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-[#FF5400]/40 hover-fine:hover:bg-secondary/60"
+          >
+            <div className="mb-2.5 flex size-14 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#0B0A09] p-2 text-[#FF7A38] shadow-sm ring-1 ring-border overflow-hidden">
+              {showImage ? (
+                <img
+                  src={item.imageUrl!}
+                  alt={item.name}
+                  onError={() =>
+                    setFailedImages((prev) => ({ ...prev, [item.id]: true }))
+                  }
+                  className="size-full object-contain"
+                />
+              ) : (
+                <Award01Icon size={24} />
+              )}
+            </div>
+            <div className="text-xs font-semibold leading-snug text-foreground">
+              {item.name}
+            </div>
+            {item.description ? (
+              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                {item.description}
+              </p>
+            ) : null}
+            {item.awardedAt ? (
+              <span className="mt-1.5 font-mono text-[10px] text-muted-foreground tabular-nums">
+                {new Date(item.awardedAt).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                })}
+              </span>
+            ) : null}
           </div>
-          <div className="text-xs font-semibold leading-snug text-foreground">
-            {item.name}
-          </div>
-          {item.description ? (
-            <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
-              {item.description}
-            </p>
-          ) : null}
-          {item.awardedAt ? (
-            <span className="mt-1.5 font-mono text-[10px] text-muted-foreground tabular-nums">
-              {new Date(item.awardedAt).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              })}
-            </span>
-          ) : null}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

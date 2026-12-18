@@ -9,8 +9,6 @@ import {
   SpotlightBar,
   TerminalLogCard,
   ThermalReceipt,
-  Two26ActionPill,
-  Two26StickerPill,
   type TerminalLogLine,
   type ThermalReceiptRow,
 } from "@/components/opensourceui";
@@ -573,46 +571,58 @@ export function Verify() {
   const isBusy = Boolean(id && (isLoading || pipelineStatus === "LOADING"));
 
   return (
-    <div className="mx-auto max-w-5xl px-4 sm:px-6 py-6 md:py-10 font-sans space-y-8">
-      {/* Header */}
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Two26StickerPill
-            tone="blush"
-            tilt="left"
-            icon={<ShieldCheckIcon size={14} className="text-[#FF5400]" />}
-          >
-            Immutable Notary • Polygon Amoy
-          </Two26StickerPill>
-          <span
-            style={{
-              borderColor:
-                "color-mix(in srgb, var(--house-green) 32%, transparent)",
-              backgroundColor:
-                "color-mix(in srgb, var(--house-green) 11%, transparent)",
-              color: "var(--house-green)",
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold"
-          >
-            <CheckIcon size={13} />
-            Zero PII On-Chain
-          </span>
-        </div>
+    <div className="mx-auto max-w-5xl space-y-8 px-4 py-4 font-sans sm:px-6 md:py-8">
+      {/* Dark Obsidian Architectural Header */}
+      <header className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0B0A09] px-6 py-9 text-[#F4EFEA] sm:px-10 md:py-12">
+        <img
+          src="/assets/bg/hero-bg.jpg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[72%_58%] opacity-58"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/96 via-[#0B0A09]/82 to-[#0B0A09]/48"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/92 via-[#0B0A09]/36 to-[#0B0A09]/68"
+        />
 
-        <h1 className="font-display-condensed text-5xl font-bold tracking-tight text-foreground sm:text-6xl md:text-7xl">
-          Credential <span className="italic text-[#FF5400]">verification</span>.
-        </h1>
-        <p className="max-w-[62ch] text-sm sm:text-base leading-relaxed text-muted-foreground text-pretty">
-          External recruiters and partner institutions can independently confirm
-          that a SECE Cybersecurity achievement was approved by faculty and has
-          never been altered—directly against the Polygon Amoy smart contract.
-        </p>
+        <div className="relative z-10 space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
+              Immutable Notary &middot; Polygon Amoy
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#6DB898]/35 bg-[#6DB898]/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#6DB898]">
+              <CheckIcon size={12} />
+              Zero PII On-Chain
+            </span>
+          </div>
+
+          <h1 className="font-display-condensed text-4xl font-bold leading-[0.98] tracking-[-0.026em] text-[#F4EFEA] sm:text-5xl md:text-6xl">
+            Credential{" "}
+            <span className="italic text-[#F4EFEA]/85">verification.</span>
+          </h1>
+          <p className="max-w-[60ch] font-sans text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
+            External recruiters and partner institutions can independently
+            confirm that a SECE Cybersecurity achievement was approved by
+            faculty and has never been altered&mdash;directly against the
+            Polygon Amoy smart contract.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-white/12 pt-4 font-mono text-[11px] text-[#D6CFC7] tabular-nums">
+            <span>Direct browser JSON-RPC read</span>
+            <span>SHA-256 deterministic digest</span>
+            <span>Off-chain Postgres vault</span>
+          </div>
+        </div>
       </header>
 
       {/* UUID Search / Jump Bar */}
       <section
         aria-label="Verify achievement by UUID"
-        className="rounded-3xl border border-border bg-card p-4 sm:p-5 shadow-[0_2px_10px_rgba(13,13,13,0.04)]"
+        className="rounded-2xl border border-border bg-card p-4 sm:p-5"
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <SpotlightBar
@@ -625,16 +635,25 @@ export function Verify() {
             inputClassName="font-mono text-xs sm:text-sm tabular-nums"
             clearable
           />
-          <Two26ActionPill
-            variant="ink"
-            size="md"
-            loading={isBusy}
-            disabled={!searchId.trim()}
+          <button
+            type="button"
+            disabled={isBusy || !searchId.trim()}
+            aria-busy={isBusy || undefined}
             onClick={() => triggerVerifyNavigation(searchId)}
-            className="w-full justify-between sm:w-auto"
+            className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-ink px-5 font-sans text-sm font-semibold text-ink-foreground transition-[opacity,transform] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 motion-reduce:transition-none sm:w-auto"
           >
-            Run verification
-          </Two26ActionPill>
+            {isBusy ? (
+              <>
+                <CryptidStrobeSpinner size={14} aria-hidden />
+                <span>Verifying…</span>
+              </>
+            ) : (
+              <>
+                <span>Run verification</span>
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </>
+            )}
+          </button>
         </div>
       </section>
 
@@ -698,9 +717,8 @@ export function Verify() {
         className="space-y-4"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display-condensed text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-            Three-stage <span className="italic text-[#FF5400]">recruiter</span>{" "}
-            audit checklist.
+          <h2 className="font-display-condensed text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            Three-stage <span className="italic">verification</span> checklist.
           </h2>
           {id ? (
             <span
@@ -1157,7 +1175,7 @@ export function Verify() {
                         : "HASH MISMATCH DETECTED"
             }
             footerSlot={
-              <span className="font-mono text-[10px] text-[#A39B94] tabular-nums">
+              <span className="font-mono text-[10px] text-[#D6CFC7] tabular-nums">
                 {resolvedRpcUrl}
               </span>
             }

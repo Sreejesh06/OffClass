@@ -30,6 +30,7 @@ import {
   Two26ActionPill,
 } from "@/components/opensourceui";
 import { getHousePalette } from "@/lib/houses";
+import { AestheticBackground } from "@/components/AestheticBackground";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -640,21 +641,31 @@ export function AdminDashboard() {
 
   if (!isAuthorized) {
     return (
-      <div className="mx-auto flex max-w-lg flex-col items-center justify-center gap-4 px-4 py-20 text-center font-sans">
-        <div className="flex size-12 items-center justify-center rounded-2xl border border-house-red/25 bg-house-red/10 text-house-red">
-          <ShieldCheckIcon size={24} />
+      <div className="mx-auto my-12 max-w-lg px-4 font-sans">
+        <div className="overflow-hidden rounded-[28px] border border-border bg-card text-center shadow-sm">
+          <div className="relative overflow-hidden border-b border-white/10 bg-[#0B0A09] px-8 py-8 text-[#F4EFEA]">
+            <AestheticBackground variant="hero" />
+            <div className="relative z-10 flex flex-col items-center">
+              <div className="mb-3 flex size-12 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.08] text-[#E06B60]">
+                <ShieldCheckIcon size={24} />
+              </div>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
+                Department Command
+              </span>
+              <h1 className="mt-2 m-0 font-display-condensed text-3xl font-bold tracking-tight text-[#F4EFEA] sm:text-4xl">
+                Access <span className="italic text-[#F4EFEA]/85">restricted</span>.
+              </h1>
+            </div>
+          </div>
+          <div className="flex flex-col items-center gap-5 p-8">
+            <p className="m-0 text-sm text-muted-foreground [text-wrap:pretty]">
+              Faculty or administrator credentials are required to open Department Command.
+            </p>
+            <Two26ActionPill to="/" variant="ink" size="sm">
+              Return home
+            </Two26ActionPill>
+          </div>
         </div>
-        <div className="space-y-1">
-          <h1 className="m-0 font-display-condensed text-3xl font-bold tracking-tight text-foreground">
-            Access <span className="italic text-house-red">restricted</span>.
-          </h1>
-          <p className="m-0 text-sm text-muted-foreground [text-wrap:pretty]">
-            Faculty or administrator credentials are required to open Department Command.
-          </p>
-        </div>
-        <Two26ActionPill to="/" variant="ink" size="sm">
-          Return home
-        </Two26ActionPill>
       </div>
     );
   }
@@ -805,46 +816,52 @@ export function AdminDashboard() {
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 font-sans">
-      {/* Studio Command Header */}
-      <header className="flex flex-col justify-between gap-4 border-b border-border pb-5 md:flex-row md:items-end">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[11px] font-semibold tracking-widest text-[#FF5400] uppercase">
-              SECE Cybersecurity · Department Command
-            </span>
-            <span className="inline-flex items-center rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
-              {user?.role === "ADMIN" ? "Admin access" : "Faculty access"}
-            </span>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <ShieldCheckIcon size={26} className="shrink-0 text-[#FF5400]" />
-            <h1 className="m-0 font-display-condensed text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Faculty <span className="italic text-[#FF5400]">operations</span>.
+      {/* Architectural Obsidian Command Header */}
+      <header className="relative overflow-hidden rounded-[28px] border border-white/10 bg-[#0B0A09] px-6 py-8 text-[#F4EFEA] sm:px-10 sm:py-10">
+        <AestheticBackground variant="hero" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/72 via-[#0B0A09]/38 to-transparent"
+        />
+        <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.16em] text-[#D6CFC7] uppercase">
+                <ShieldCheckIcon size={14} className="shrink-0 text-[#FF7A38]" />
+                SECE Cybersecurity &middot; Department Command
+              </span>
+              <span className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.07] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#F4EFEA]">
+                {user?.role === "ADMIN" ? "Admin access" : "Faculty access"}
+              </span>
+            </div>
+            <h1 className="m-0 font-display-condensed text-4xl font-bold leading-[1.0] tracking-[-0.024em] text-[#F4EFEA] sm:text-5xl">
+              Faculty <span className="italic text-[#F4EFEA]/85">operations</span>.
             </h1>
+            <p className="m-0 max-w-[64ch] text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
+              Verify student proof-of-work submissions, fulfill perk redemptions, respond to zero-knowledge grievances, and check in on inactive cohorts.
+            </p>
           </div>
-          <p className="m-0 max-w-[64ch] text-sm text-muted-foreground [text-wrap:pretty]">
-            Verify student proof-of-work submissions, fulfill perk redemptions, respond to zero-knowledge grievances, and check in on inactive cohorts.
-          </p>
-        </div>
 
-        <div className="flex shrink-0 items-center gap-2.5">
-          <Two26ActionPill
-            variant="ink"
-            size="md"
-            loading={isExporting === "csv"}
-            disabled={isExporting !== null}
-            icon={<Download size={14} strokeWidth={2.3} />}
-            onClick={() => void handleExport("csv")}
-          >
-            {isExporting === "csv" ? "Generating CSV…" : "Export student CSV"}
-          </Two26ActionPill>
+          <div className="flex shrink-0 items-center gap-2.5">
+            <button
+              type="button"
+              disabled={isExporting !== null}
+              onClick={() => void handleExport("csv")}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#F4EFEA] px-5 py-2.5 font-sans text-sm font-semibold text-[#100F0E] transition-[opacity,transform] duration-150 hover-fine:hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55"
+            >
+              <Download size={14} strokeWidth={2.3} />
+              <span>
+                {isExporting === "csv" ? "Generating CSV…" : "Export student CSV"}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* High-Density KPI Summary Strip */}
+      {/* Hairline-Divided KPI Summary Strip */}
       <section
         aria-label="Operational queue summary"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        className="grid grid-cols-2 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card sm:divide-y-0 lg:grid-cols-4 lg:divide-x"
       >
         {kpiCards.map((kpi) => {
           const isSelected = activeTab === kpi.id;
@@ -854,15 +871,21 @@ export function AdminDashboard() {
               type="button"
               onClick={() => setActiveTab(kpi.id)}
               className={cn(
-                "flex cursor-pointer flex-col items-start justify-between gap-2 rounded-2xl border p-4 text-left outline-none transition-colors duration-100",
-                "focus-visible:ring-2 focus-visible:ring-[#FF5400]/45",
+                "relative flex cursor-pointer flex-col items-start justify-between gap-2.5 p-5 text-left outline-none transition-colors duration-100",
+                "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF5400]/55",
                 isSelected
-                  ? "border-[#FF5400]/55 bg-card shadow-matte-sm"
-                  : "border-border bg-card hover-fine:hover:bg-secondary/55",
+                  ? "bg-secondary/55"
+                  : "hover-fine:hover:bg-secondary/35",
               )}
             >
+              {isSelected ? (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[#FF5400]"
+                />
+              ) : null}
               <div className="flex w-full items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
                   {kpi.label}
                 </span>
                 <span
@@ -932,7 +955,7 @@ export function AdminDashboard() {
                     isActive && tab.urgent
                       ? "bg-[#FF5400] text-white"
                       : tab.urgent
-                        ? "bg-[#FF5400]/14 text-[#FF5400]"
+                        ? "bg-[#FF5400]/14 text-[#C2410C] dark:text-[#FF7A38]"
                         : "bg-background/80 text-muted-foreground",
                   )}
                 >
@@ -1315,7 +1338,7 @@ export function AdminDashboard() {
                               <button
                                 type="button"
                                 onClick={() => void handleInspectCertificate(a.id)}
-                                className="mt-1 inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] font-semibold text-[#FF5400] hover-fine:hover:underline"
+                                className="mt-1 inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] font-semibold text-[#C2410C] dark:text-[#FF7A38] hover-fine:hover:underline"
                               >
                                 <span>Inspect uploaded file</span>
                                 <ExternalLink size={11} />
@@ -1473,7 +1496,7 @@ export function AdminDashboard() {
                           {c.trackingCode}
                         </span>
 
-                        <span className="inline-flex items-center rounded-full border border-[#FF5400]/25 bg-[#FF5400]/10 px-2.5 py-0.5 text-xs font-medium text-[#FF5400]">
+                        <span className="inline-flex items-center rounded-full border border-[#FF5400]/25 bg-[#FF5400]/10 px-2.5 py-0.5 text-xs font-medium text-[#C2410C] dark:text-[#FF7A38]">
                           {formatComplaintCategory(c.category)}
                         </span>
 
@@ -1807,7 +1830,7 @@ export function AdminDashboard() {
             {/* Accreditation Records Export */}
             <div className="flex flex-col justify-between gap-5 rounded-2xl border border-border bg-secondary/35 p-6 lg:flex-row lg:items-center">
               <div className="space-y-1.5">
-                <span className="font-mono text-[11px] font-semibold tracking-widest text-[#FF5400] uppercase">
+                <span className="font-mono text-[11px] font-semibold tracking-widest text-[#C2410C] dark:text-[#FF7A38] uppercase">
                   Accreditation & audit export
                 </span>
                 <h2 className="m-0 text-lg font-semibold tracking-tight text-foreground">

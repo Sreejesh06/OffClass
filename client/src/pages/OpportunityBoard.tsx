@@ -8,13 +8,11 @@ import { OpportunityCard } from '../components/OpportunityCard';
 import { AchievementModal } from '../components/AchievementModal';
 import type { OpportunityType, House } from 'shared';
 import { cn } from '../lib/utils';
-import { getHousePalette, HOUSE_PALETTE } from '@/lib/houses';
+import { getHousePalette, HOUSE_LIST, HOUSE_PALETTE } from '@/lib/houses';
 import {
   CryptidCipherLoader,
-  GraphPaperBackground,
   SegmentedToggleButton,
   SpotlightBar,
-  Two26ActionPill,
   type SegmentedOptionItem,
 } from '@/components/opensourceui';
 import { Compass01Icon, FireIcon, TrophyIcon } from '@/components/icons/huge';
@@ -212,85 +210,117 @@ export function OpportunityBoard() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex flex-col gap-6 font-sans">
-      {/* ── Architectural Studio Header ───────────────────────────────────── */}
-      <section
-        className="overflow-hidden rounded-2xl border border-border bg-card"
-        style={
-          housePalette
-            ? {
-                borderTopColor: `color-mix(in srgb, ${housePalette.color} 55%, var(--border))`,
-              }
-            : undefined
-        }
-      >
-        <div
-          aria-hidden="true"
-          className="h-1 w-full"
-          style={{ backgroundColor: housePalette?.color ?? '#FF5400' }}
-        />
+      {/* ── Architectural Obsidian Header ─────────────────────────────────── */}
+      <header className="relative overflow-hidden rounded-[28px] border border-white/10 bg-[#0B0A09] px-6 py-8 text-[#F4EFEA] sm:px-10 sm:py-10">
+        {housePalette ? (
+          <>
+            <img
+              src={housePalette.artwork}
+              alt=""
+              aria-hidden="true"
+              style={{ objectPosition: housePalette.artworkPosition }}
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-88"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/90 via-[#0B0A09]/56 to-[#0B0A09]/18"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/92 via-[#0B0A09]/40 to-[#0B0A09]/14"
+            />
+            <div
+              aria-hidden="true"
+              style={{ backgroundColor: housePalette.darkHex }}
+              className="pointer-events-none absolute inset-y-0 left-0 w-[3px]"
+            />
+          </>
+        ) : (
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 grid grid-cols-4 divide-x divide-white/10 opacity-68"
+            >
+              {HOUSE_LIST.map((house) => (
+                <div key={house.id} className="relative h-full w-full overflow-hidden">
+                  <img
+                    src={house.artwork}
+                    alt=""
+                    style={{ objectPosition: house.artworkPosition }}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              ))}
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A09]/90 via-[#0B0A09]/62 to-[#0B0A09]/26"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/90 via-[#0B0A09]/42 to-[#0B0A09]/20"
+            />
+          </>
+        )}
 
-        <GraphPaperBackground cellSize={28} className="p-6 sm:p-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div className="space-y-2.5 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2">
-                {housePalette ? (
+        <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+          <div className="max-w-2xl space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {housePalette ? (
+                <span
+                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em]"
+                  style={{ color: housePalette.darkHex }}
+                >
                   <span
-                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider"
-                    style={{
-                      backgroundColor: housePalette.surface,
-                      borderColor: housePalette.border,
-                      color: housePalette.color,
-                    }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 rounded-full"
-                      style={{ backgroundColor: housePalette.color }}
-                    />
-                    {dashboardHouse} Sector Command
+                    aria-hidden="true"
+                    className="size-2 rounded-[2px]"
+                    style={{ backgroundColor: housePalette.darkHex }}
+                  />
+                  <span>
+                    {housePalette.code} &middot; {dashboardHouse} Sector Command
                   </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                    <Compass01Icon size={13} className="text-[#FF5400]" />
-                    Department Dispatch
-                  </span>
-                )}
-              </div>
-
-              <h1 className="font-display-condensed text-4xl sm:text-5xl font-bold tracking-tight text-foreground leading-[1.04]">
-                {housePalette ? (
-                  <>
-                    {housePalette.name}{' '}
-                    <span className="italic" style={{ color: housePalette.color }}>
-                      headquarters.
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    Department <span className="italic text-[#FF5400]">headquarters</span>.
-                  </>
-                )}
-              </h1>
-
-              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                {dashboardHouse !== 'ALL'
-                  ? HOUSE_TAGLINES[dashboardHouse]
-                  : 'Curated CTFs, bug bounties, internships, and cert vouchers across all 4 cybersecurity houses. Form squads and log verified completions.'}
-              </p>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
+                  <Compass01Icon size={14} className="text-[#FF7A38]" />
+                  SECE Cybersecurity &middot; Department Dispatch
+                </span>
+              )}
             </div>
 
-            <div className="shrink-0">
-              <Two26ActionPill
-                to="/opportunities/new"
-                variant="ink"
-                icon={<Plus size={15} strokeWidth={2.5} />}
-              >
-                Post opportunity
-              </Two26ActionPill>
-            </div>
+            <h1 className="font-display-condensed text-4xl font-bold leading-[1.0] tracking-[-0.024em] text-[#F4EFEA] sm:text-5xl">
+              {housePalette ? (
+                <>
+                  {housePalette.name}{' '}
+                  <span className="italic" style={{ color: housePalette.darkHex }}>
+                    headquarters.
+                  </span>
+                </>
+              ) : (
+                <>
+                  Department <span className="italic text-[#F4EFEA]/85">headquarters</span>.
+                </>
+              )}
+            </h1>
+
+            <p className="max-w-[58ch] text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
+              {dashboardHouse !== 'ALL'
+                ? HOUSE_TAGLINES[dashboardHouse]
+                : 'Curated CTFs, bug bounties, internships, and cert vouchers across all 4 cybersecurity houses. Form squads and log verified completions.'}
+            </p>
           </div>
-        </GraphPaperBackground>
-      </section>
+
+          <div className="shrink-0">
+            <RouterLink
+              to="/opportunities/new"
+              className="inline-flex items-center gap-2 rounded-full bg-[#F4EFEA] px-5 py-2.5 font-sans text-sm font-semibold text-[#100F0E] transition-[opacity,transform] duration-150 hover-fine:hover:opacity-90 active:scale-[0.98]"
+            >
+              <Plus size={15} strokeWidth={2.5} />
+              <span>Post opportunity</span>
+            </RouterLink>
+          </div>
+        </div>
+      </header>
 
       {/* ── Main Layout: Sidebar + Opportunity Feed ───────────────────────── */}
       <div className="flex flex-col lg:flex-row gap-6 items-start">
@@ -326,7 +356,7 @@ export function OpportunityBoard() {
 
               <RouterLink
                 to="/leaderboard"
-                className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#FF5400] hover-fine:hover:underline"
+                className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#C2410C] dark:text-[#FF7A38] hover-fine:hover:underline"
               >
                 View full House Cup ↗
               </RouterLink>
@@ -365,7 +395,7 @@ export function OpportunityBoard() {
                           className={cn(
                             'flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold tabular-nums',
                             idx === 0
-                              ? 'bg-[#FF5400]/15 text-[#FF5400]'
+                              ? 'bg-[#FF5400]/15 text-[#C2410C] dark:text-[#FF7A38]'
                               : 'bg-secondary text-muted-foreground',
                           )}
                         >

@@ -77,8 +77,8 @@
 @theme inline {
   --font-display: 'Crimson Pro', Georgia, serif;
   --font-heading: 'Crimson Pro', Georgia, serif;
-  --font-sans: 'Crimson Pro', Georgia, serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-canvas-blush: var(--canvas-blush);
   --color-crypto-bg: var(--crypto-bg);
@@ -146,11 +146,11 @@
 :root {
   --font-display: 'Crimson Pro', Georgia, serif;
   --font-heading: 'Crimson Pro', Georgia, serif;
-  --font-sans: 'Crimson Pro', Georgia, serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Light Studio Palette (two26.studio) */
-  --canvas-blush: #F9E2E1;
+  /* Light Editorial Palette */
+  --canvas-blush: #EFECE6;
   --crypto-bg: #F7F4F0;
   --background: #F7F4F0;
   --foreground: #0D0D0D;
@@ -167,7 +167,7 @@
   --secondary-foreground: #0D0D0D;
   --muted: #EFEAE4;
   --muted-foreground: #5C5550;
-  --accent: #F9E2E1;
+  --accent: #EFECE6;
   --accent-foreground: #0D0D0D;
   --destructive: #A82E26;
   --border: rgba(13, 13, 13, 0.10);
@@ -206,15 +206,15 @@
   --border-subtle: var(--border);
   --border-strong: var(--input);
 
-  /* Emil Kowalski Motion Tokens */
+  /* Motion Timing Tokens */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .dark {
-  /* Dark Obsidian Studio Palette */
-  --canvas-blush: #1C1513;
+  /* Dark Obsidian Palette */
+  --canvas-blush: #161413;
   --crypto-bg: #100F0E;
   --background: #100F0E;
   --foreground: #F4EFEA;
@@ -230,7 +230,7 @@
   --secondary: #221F1D;
   --secondary-foreground: #F4EFEA;
   --muted: #1E1B1A;
-  --muted-foreground: #A39B94;
+  --muted-foreground: #B5AEA7;
   --accent: #261C19;
   --accent-foreground: #F4EFEA;
   --destructive: #E06B60;
@@ -336,7 +336,7 @@
   min-height: 100vh;
 }
 
-/* Two26 Studio × Crimson Pro Optical Display & Numeric Utilities */
+/* Crimson Pro Optical Display & Numeric Utilities */
 .font-display-condensed {
   font-family: var(--font-display);
   font-weight: 700;
@@ -371,6 +371,29 @@
   50% {
     transform: translate3d(0, 10px, 0);
     opacity: 0.78;
+  }
+}
+
+@keyframes landscape-drift {
+  0%,
+  100% {
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale3d(1.05, 1.05, 1) translate3d(0, -0.75%, 0);
+  }
+}
+
+.animate-landscape-drift {
+  will-change: transform;
+  animation: landscape-drift 24s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-landscape-drift {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto;
   }
 }
 
