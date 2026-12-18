@@ -106,7 +106,7 @@ pnpm --filter server exec tsx prisma/seedRubric.ts
 - `seedRubric.ts` loads the points rubric (for example COMP_ATTEND and COMP_WIN, which the sheet
   import uses). **Run it once, on the empty database.** It clears and rewrites the rubric, so
   don't re-run it after points have been awarded.
-- **Do not run `db:seed`/`seed:demo` or `seedDepartmentStudents.ts` in production.** The first
+- **Do not run `db:seed` or `seedDepartmentStudents.ts` in production.** The first
   fills the site with demo people. The second gives students generated passwords and writes them
   to a plain-text file.
 - Students create their own accounts at `/signup` with their college email (only
