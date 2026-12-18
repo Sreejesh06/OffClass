@@ -94,6 +94,13 @@ const PRIVATE_HEADER = /contact|phone|mail/;
 
 const normaliseHeader = (h: string) => h.toLowerCase().replace(/\s+/g, " ").trim();
 
+/** Columns a teacher may map by hand: contact columns (phone, email) are never offered. */
+export function mappableColumns(headers: string[]): Array<{ index: number; header: string }> {
+  return headers
+    .map((header, index) => ({ index, header }))
+    .filter(({ header }) => !PRIVATE_HEADER.test(normaliseHeader(header)));
+}
+
 export function guessColumnMapping(headers: string[]): ColumnMapping {
   const norm = headers.map(normaliseHeader);
   const used = new Set<number>();

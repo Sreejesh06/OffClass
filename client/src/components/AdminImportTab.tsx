@@ -4,6 +4,7 @@ import { FileSpreadsheet } from "lucide-react";
 import {
   buildImportRows,
   guessColumnMapping,
+  mappableColumns,
   parseCsv,
   type ColumnMapping,
   type ImportField,
@@ -189,7 +190,7 @@ export function AdminImportTab() {
                   }}
                 >
                   <option value="">— not in sheet —</option>
-                  {headers.map((h, i) => (
+                  {mappableColumns(headers).map(({ index: i, header: h }) => (
                     <option key={i} value={i}>
                       {h.replace(/\s+/g, " ").trim() || `Column ${i + 1}`}
                     </option>

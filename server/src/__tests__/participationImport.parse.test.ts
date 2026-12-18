@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  mappableColumns,
   parseCsv,
   guessColumnMapping,
   parseDayFirstDate,
@@ -181,5 +182,13 @@ describe("participation sheet parsing", () => {
     expect(
       ImportRequestSchema.safeParse({ dryRun: true, rows: Array(2001).fill(r) }).success
     ).toBe(false);
+  });
+
+  it("never offers phone or email columns for manual mapping", () => {
+    const headers = ["Roll No.", "Proof Link: Contact No", "E-mail Id", "Phone", "Name of the Team"];
+    expect(mappableColumns(headers)).toEqual([
+      { index: 0, header: "Roll No." },
+      { index: 4, header: "Name of the Team" },
+    ]);
   });
 });

@@ -17,8 +17,7 @@
 - Phone and email columns never leave the browser: the request schema has no field for them.
 - Teacher/admin only, server-side: `requireAuth, requireRole(["ADMIN", "TEACHER"])`.
 - Max 2,000 rows per request → otherwise `400`.
-- **Server tests truncate every table in `DATABASE_URL` before each test**, which wipes the local demo seed. Restore afterwards with `command pnpm run db:seed` from the repo root.
-- Call pnpm as `command pnpm` in this shell (a broken zsh wrapper shadows `pnpm`).
+- **Server tests truncate every table in `DATABASE_URL` before each test**, which wipes the local demo seed. Restore afterwards with `pnpm run db:seed` from the repo root.
 - Work on branch `feat/participation-sheet-import`. Commit messages describe the software change only.
 
 ## Review Focus
@@ -94,9 +93,9 @@ it("parses quoted CSV with BOM and CRLF", () => {
 ```
 (`row({...})` is a local helper that returns a 19-cell array placing values at the HEADERS indices.)
 
-- [ ] **Step 2: Run, expect FAIL** — `cd server && command pnpm exec vitest run src/__tests__/participationImport.parse.test.ts`
+- [ ] **Step 2: Run, expect FAIL** — `cd server && pnpm exec vitest run src/__tests__/participationImport.parse.test.ts`
 - [ ] **Step 3: Implement** `shared/src/participationImport.ts` per the interfaces.
-- [ ] **Step 4: Run, expect PASS**; `command pnpm --filter shared typecheck` clean.
+- [ ] **Step 4: Run, expect PASS**; `pnpm --filter shared typecheck` clean.
 - [ ] **Step 5: Commit** — `git add shared/src/participationImport.ts shared/src/index.ts server/src/__tests__/participationImport.parse.test.ts && git commit -m "Add CSV parsing and row mapping for participation sheet import"`
 
 ---
@@ -105,7 +104,7 @@ it("parses quoted CSV with BOM and CRLF", () => {
 
 **Files:**
 - Modify: `server/prisma/schema.prisma` — `Achievement`: add `importKey String? @unique`
-- Create: migration `cd server && command pnpm exec prisma migrate dev --name add_achievement_import_key`
+- Create: migration `cd server && pnpm exec prisma migrate dev --name add_achievement_import_key`
 - Create: `server/src/lib/participationImport.ts`
 - Modify: `server/src/routes/admin.ts` — `POST /achievements/import`
 - Test: `server/src/__tests__/participationImport.route.test.ts`
@@ -133,10 +132,10 @@ it("parses quoted CSV with BOM and CRLF", () => {
   - `"JUNIOR CRYPT"` and `"Junior  crypt"` same roll and date in one upload → `{ ready: 1, duplicate: 1, imported: 1 }`; re-post → `{ ready: 0, duplicate: 2, imported: 0 }`
   - two concurrent commits of the same row → `achievement.count() === 1`
   - 2,001 rows → 400
-- [ ] **Step 2: Run, expect FAIL** — `cd server && command pnpm exec vitest run src/__tests__/participationImport.route.test.ts`
-- [ ] **Step 3: Schema + migration**, `command pnpm exec prisma generate`.
+- [ ] **Step 2: Run, expect FAIL** — `cd server && pnpm exec vitest run src/__tests__/participationImport.route.test.ts`
+- [ ] **Step 3: Schema + migration**, `pnpm exec prisma generate`.
 - [ ] **Step 4: Implement** lib + route.
-- [ ] **Step 5: Run, expect PASS**; `command pnpm --filter server typecheck` clean.
+- [ ] **Step 5: Run, expect PASS**; `pnpm --filter server typecheck` clean.
 - [ ] **Step 6: Commit** — `git add server/prisma server/src/lib/participationImport.ts server/src/routes/admin.ts server/src/__tests__/participationImport.route.test.ts && git commit -m "Add endpoint to import participation sheet rows as pending achievements"`
 
 ---
@@ -154,8 +153,8 @@ it("parses quoted CSV with BOM and CRLF", () => {
   - two concurrent `POST /approve` with the same ids → points added once
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run, expect PASS**; full suite `cd server && command pnpm exec vitest run` all PASS; typecheck clean.
-- [ ] **Step 5: Restore demo data** — `command pnpm run db:seed`.
+- [ ] **Step 4: Run, expect PASS**; full suite `cd server && pnpm exec vitest run` all PASS; typecheck clean.
+- [ ] **Step 5: Restore demo data** — `pnpm run db:seed`.
 - [ ] **Step 6: Commit** — `git commit -m "Use suggested rubric points when approving achievements" -- server/src/routes/admin.ts server/src/__tests__/participationImport.approve.test.ts`
 
 ---
@@ -175,8 +174,8 @@ Screen (styles follow `AdminRubricTab`):
 4. "Import N rows" (disabled when ready is 0) → POST `{ dryRun: false, rows }` → "Imported N — review them in Approvals"; invalidate `["admin-approvals"]`.
 
 - [ ] **Step 1: Implement.**
-- [ ] **Step 2: Typecheck** — `command pnpm --filter client exec tsc -b --noEmit` → clean.
-- [ ] **Step 3: Verify with the real sheets** — start infra and `command pnpm dev`; log in as the seeded teacher; download each batch's Participation Details tab as CSV and import it. Expect: III CYS ≈272 data rows and II CYS ≈245 rows all mapped automatically; every roll number found among seeded `24SY`/`25SY` students or listed as unknown; no phone/email values in the network request payload (check in devtools); re-import shows everything as duplicate. Then select all in Approvals, "Approve selected", and confirm leaderboard house totals rise by 5 per approved row.
+- [ ] **Step 2: Typecheck** — `pnpm --filter client exec tsc -b --noEmit` → clean.
+- [ ] **Step 3: Verify with the real sheets** — start infra and `pnpm dev`; log in as the seeded teacher; download each batch's Participation Details tab as CSV and import it. Expect: III CYS ≈272 data rows and II CYS ≈245 rows all mapped automatically; every roll number found among seeded `24SY`/`25SY` students or listed as unknown; no phone/email values in the network request payload (check in devtools); re-import shows everything as duplicate. Then select all in Approvals, "Approve selected", and confirm leaderboard house totals rise by 5 per approved row.
 - [ ] **Step 4: Commit** — `git commit -m "Add participation sheet import screen and bulk approval" -- client/src/components/AdminImportTab.tsx client/src/pages/AdminDashboard.tsx`
 
 ---
@@ -202,10 +201,10 @@ Screen (styles follow `AdminRubricTab`):
   - `status=ALL` includes pending
   - `prizes` counts `position === "Prize Won"`
   - student token → 403; `batch=bad` → 400
-- [ ] **Step 2: Run, expect FAIL** — `cd server && command pnpm exec vitest run src/__tests__/participation.tracker.test.ts`
+- [ ] **Step 2: Run, expect FAIL** — `cd server && pnpm exec vitest run src/__tests__/participation.tracker.test.ts`
 - [ ] **Step 3: Implement** with one `user.findMany({ where: { role: "STUDENT", rollNo: { startsWith: batch } }, select: …, include: { achievements: { where: filters } } })` and count in TypeScript (≤ ~200 students per batch, so no SQL aggregation needed).
-- [ ] **Step 4: Run, expect PASS**; typecheck clean; `command pnpm run db:seed` to restore demo data.
-- [ ] **Step 5: Client tab** — filters (batch select from distinct roll prefixes in the report, semester 1–8, type, status), totals strip, sortable table, row click → entries list, "Export CSV" of the visible table generated client-side. `command pnpm --filter client exec tsc -b --noEmit` clean.
+- [ ] **Step 4: Run, expect PASS**; typecheck clean; `pnpm run db:seed` to restore demo data.
+- [ ] **Step 5: Client tab** — filters (batch select from distinct roll prefixes in the report, semester 1–8, type, status), totals strip, sortable table, row click → entries list, "Export CSV" of the visible table generated client-side. `pnpm --filter client exec tsc -b --noEmit` clean.
 - [ ] **Step 6: Verify in the app** — after importing and approving the real sheets, batch `24SY` shows ≈55 students with entries and totals match the sheet's own "Count" tab.
 - [ ] **Step 7: Commit** — `git commit -m "Add participation tracker for teachers" -- server/src/lib/participation.ts server/src/routes/admin.ts server/src/__tests__/participation.tracker.test.ts client/src/components/AdminParticipationTab.tsx client/src/pages/AdminDashboard.tsx`
 
@@ -232,9 +231,9 @@ Screen (styles follow `AdminRubricTab`):
   - inline sync: with `DISABLE_INLINE_WORKER=true` and the platform fetcher mocked (`vi.mock("../lib/platforms/github.js")`), `POST` sync for a linked GitHub account → 200 and the user's synced stats updated; `getQueue` is not called
   - approve: after `POST /api/admin/approve`, `HousePoints` already reflects the approval when the response arrives (no wait)
   - `anchorPending` with `blockchainEnabled` mocked false → `{ anchored: 0, skipped: 0 }`, no DB writes; with mocked anchor functions → sets `isAnchored: true` and `blockchainTxHash`
-- [ ] **Step 2: Run, expect FAIL** — `cd server && command pnpm exec vitest run src/__tests__/serverless.test.ts`
+- [ ] **Step 2: Run, expect FAIL** — `cd server && pnpm exec vitest run src/__tests__/serverless.test.ts`
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run, expect PASS**; full suite `command pnpm exec vitest run` passes; typecheck clean; `command pnpm run db:seed` to restore demo data.
+- [ ] **Step 4: Run, expect PASS**; full suite `pnpm exec vitest run` passes; typecheck clean; `pnpm run db:seed` to restore demo data.
 - [ ] **Step 5: Commit** — `git commit -m "Make the API safe to run without long-running workers" -- server/src server/package.json`
 
 ---
@@ -265,7 +264,7 @@ Production env on Vercel: `DISABLE_INLINE_WORKER=true`, `TRUST_PROXY` set so `re
 
 - [ ] **Step 1: Refactor** `app.ts` / `index.ts`; full server suite still passes (no behaviour change).
 - [ ] **Step 2: Add** `api/index.ts`, `vercel.json`, binary target, build script.
-- [ ] **Step 3: Verify the build locally** — `command pnpm run vercel-build` succeeds and `client/dist/index.html` exists; `command pnpm run typecheck` clean.
+- [ ] **Step 3: Verify the build locally** — `pnpm run vercel-build` succeeds and `client/dist/index.html` exists; `pnpm run typecheck` clean.
 - [ ] **Step 4: Verify on a Vercel preview** (after Task 9's accounts exist): `/` loads, `/leaderboard` deep link loads (SPA fallback), `GET /api/health` → `{"status":"ok","db":"connected","redis":"connected"}`, login works and sets the cookie, a certificate upload reaches storage.
 - [ ] **Step 5: Commit** — `git commit -m "Package site and API for a single Vercel deployment" -- api vercel.json package.json server/src/app.ts server/src/index.ts server/prisma/schema.prisma`
 
@@ -281,7 +280,7 @@ Production env on Vercel: `DISABLE_INLINE_WORKER=true`, `TRUST_PROXY` set so `re
 
 - [ ] **Step 1: Write the workflows.**
 - [ ] **Step 2: Lint** — `actionlint` if installed, otherwise `python3 -c "import yaml,sys; [yaml.safe_load(open(f)) for f in sys.argv[1:]]" .github/workflows/*.yml` → no errors.
-- [ ] **Step 3: Dry-run the jobs locally** against the dev DB: `command pnpm --filter server run job:sync` and `job:anchor` exit 0; run the backup pipeline locally with a throwaway `age` key against the dev DB and restore it with `age -d … | pg_restore --dbname=<scratch db>`; row counts of `User` and `Achievement` match.
+- [ ] **Step 3: Dry-run the jobs locally** against the dev DB: `pnpm --filter server run job:sync` and `job:anchor` exit 0; run the backup pipeline locally with a throwaway `age` key against the dev DB and restore it with `age -d … | pg_restore --dbname=<scratch db>`; row counts of `User` and `Achievement` match.
 - [ ] **Step 4: After secrets are set (Task 9)**, run both workflows once with `workflow_dispatch` and check they pass and the artifact appears.
 - [ ] **Step 5: Commit** — `git commit -m "Add nightly sync, anchoring and encrypted backup workflows" -- .github/workflows/nightly-jobs.yml .github/workflows/backup.yml`
 
@@ -295,7 +294,7 @@ Production env on Vercel: `DISABLE_INLINE_WORKER=true`, `TRUST_PROXY` set so `re
 Contents (step lists, no secrets):
 1. Accounts on the department's shared email: Vercel, Neon, Upstash, Supabase or Cloudflare (R2), Brevo (optional), UptimeRobot. For each: plan = Free, region (Neon/Upstash: Singapore or Mumbai), what to copy into which env var.
 2. `age-keygen` on an admin's machine; public key → GitHub secret `AGE_RECIPIENT`; private key kept offline (two copies, two people).
-3. Database: `DIRECT_URL=<neon direct> command pnpm --filter server exec prisma migrate deploy`. **Do not seed demo data.** Load real roster (existing admin flows / import).
+3. Database: `DIRECT_URL=<neon direct> pnpm --filter server exec prisma migrate deploy`. **Do not seed demo data.** Load real roster (existing admin flows / import).
 4. Vercel: import repo, framework "Other", env vars from the Task 7 list, deploy preview, run the Task 7 Step 4 checks, then promote.
 5. GitHub repository secrets for Task 8; run each workflow once manually.
 6. UptimeRobot monitor on `/api/health`, alert to the department email.

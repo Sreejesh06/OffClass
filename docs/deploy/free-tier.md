@@ -121,7 +121,7 @@ pnpm --filter server exec tsx prisma/seedRubric.ts
 
 1. **Add New → Project**, import the repository. Framework preset **Other**. Leave the build
    settings alone; `vercel.json` sets them.
-2. **Settings → Environment Variables** (Production and Preview):
+2. **Settings → Environment Variables**, scoped to **Production** only (previews get their own database in item 4):
 
    | Variable | Value |
    |---|---|
@@ -141,12 +141,18 @@ pnpm --filter server exec tsx prisma/seedRubric.ts
    Leave `TRUST_PROXY` unset: its default (one proxy hop) is right behind Vercel, so rate limits
    see each student's real IP.
 3. **Settings → Functions → Function Region**: **Singapore (sin1)**, next to the database.
-4. Deploy. On the **preview** address, check:
-   - [ ] `/` loads, and `/leaderboard` opened directly (not by clicking) loads too
-   - [ ] `/api/health` shows `"status":"ok","db":"connected","redis":"connected"`
-   - [ ] sign up with a college email, log in, refresh: still logged in
-   - [ ] upload a certificate and open it again (storage works)
-   - [ ] the teacher dashboard's **Import sheet** preview runs on a downloaded sheet CSV
+4. Check a **preview** before production, without touching production data:
+   - In Neon, create a branch `preview` right after step 3, before anyone signs up (a branch copies
+     the data it starts from, so it must start empty apart from the rubric). Copy its pooled and direct strings.
+   - In Vercel, add the same variables again scoped to **Preview**, but with the `preview` branch's
+     `DATABASE_URL`/`DIRECT_URL` and a **different** `JWT_SECRET`. Branch previews (including ones
+     from pull requests) then never see real students or production logins.
+   - Deploy, and on the **preview** address check:
+     - [ ] `/` loads, and `/leaderboard` opened directly (not by clicking) loads too
+     - [ ] `/api/health` shows `"status":"ok","db":"connected","redis":"connected"`
+     - [ ] sign up with a college email, log in, refresh: still logged in
+     - [ ] upload a certificate and open it again (storage works)
+     - [ ] the teacher dashboard's **Import sheet** preview runs on a downloaded sheet CSV
 
    If `/api/health` fails with a Prisma "query engine not found" error, the engine file was not
    packaged into the function. Add its folder to `includeFiles` in `vercel.json`
@@ -218,10 +224,10 @@ Check these dashboards once a month, and before exam weeks or big imports:
 | Service | Limit (free) | What happens at the limit | What uses it |
 |---|---|---|---|
 | Neon | ~100 compute-unit hours a month, 0.5 GB storage | compute pauses until next month; when storage is full, writes fail | site traffic, nightly jobs, `/api/health` checks |
-| Upstash | 500K commands a month | Redis calls fail: the leaderboard and login return errors until next month or an upgrade | logins, complaint status checks, leaderboard reads, point awards, nightly sync |
+| Upstash | 500K commands a month | Redis calls fail: the leaderboard shows an error; login keeps working but without brute-force limiting | logins, complaint status checks, leaderboard reads, point awards, nightly sync |
 | Supabase | 1 GB files; pauses after ~1 week idle | uploads fail; paused project needs a manual restore from its dashboard | certificate uploads |
 | Vercel Hobby | function hours and bandwidth (see usage page) | deployments may be paused | every page and API call |
-| GitHub Actions | unlimited for public repos; 2,000 min/month for private | scheduled runs stop | nightly jobs (~5 min), backup (~2 min) |
+| GitHub Actions | unlimited for public repos; 2,000 min/month for private | scheduled runs stop | nightly jobs (~20–30 min with ~600 linked accounts), backup (~2 min) |
 
 If usage creeps toward a limit, look at what changed (a new monitor, a bot hammering login)
 before reaching for a paid plan.
