@@ -2,6 +2,8 @@ import { Router, type Router as IRouter, type Request, type Response } from "exp
 import { requireAuth, requireRole } from "../middlewares/requireAuth.js";
 import { prisma } from "../lib/db.js";
 import { logAction } from "../lib/audit.js";
+import { ImportRequestSchema } from "shared";
+import { runImport } from "../lib/participationImport.js";
 import {
   awardPoints,
   transferHouseLeaderboard,
@@ -1107,6 +1109,31 @@ router.patch(
       res.json({ rubric: updated });
     } catch {
       res.status(500).json({ error: "Failed to update points rubric" });
+    }
+  }
+);
+
+// Import a batch's participation sheet (already parsed in the browser) as pending achievements.
+router.post(
+  "/achievements/import",
+  requireAuth,
+  requireRole(["ADMIN", "TEACHER"]),
+  async (req: Request, res: Response): Promise<void> => {
+    const parsed = ImportRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      const tooMany = parsed.error.issues.some((i) => i.path[0] === "rows" && i.code === "too_big");
+      res.status(400).json({ error: tooMany ? "Too many rows (max 2000)" : "Invalid import rows" });
+      return;
+    }
+    try {
+      const result = await runImport(parsed.data.rows, {
+        dryRun: parsed.data.dryRun,
+        actorId: req.user!.userId,
+      });
+      res.json(result);
+    } catch (err) {
+      console.error("[admin] Participation import failed:", err);
+      res.status(500).json({ error: "Import failed" });
     }
   }
 );
