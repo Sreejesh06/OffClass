@@ -151,7 +151,10 @@ router.get(
         }),
         prisma.achievement.findMany({
           where: { status: "PENDING_VERIFICATION" },
-          include: { user: { select: { name: true, house: true } } },
+          include: {
+            user: { select: { name: true, house: true } },
+            rubric: { select: { points: true } },
+          },
         }),
       ]);
 
@@ -182,6 +185,7 @@ router.get(
           studentHouse: a.user.house,
           description: `Achievement: ${a.title} (${a.category}) ${a.opportunityId ? "[From Board]" : ""}`,
           date: a.createdAt.toISOString(),
+          points: a.pointsAwarded ?? a.rubric?.points ?? undefined,
         })),
       ];
 
@@ -335,23 +339,25 @@ router.post(
       // 3. Process Achievement items
       const achievements = await prisma.achievement.findMany({
         where: { id: { in: items }, status: "PENDING_VERIFICATION" },
+        include: { rubric: { select: { points: true } } },
       });
 
       for (const a of achievements) {
+        // Explicit points win; otherwise the suggested rubric item; otherwise the legacy default.
+        const pointsToAward = a.pointsAwarded ?? a.rubric?.points ?? 50;
         const claimed = await prisma.achievement.updateMany({
           where: { id: a.id, status: "PENDING_VERIFICATION" },
           data: {
             status: action === "approve" ? "APPROVED" : "REJECTED",
             reviewedBy: reviewerId,
             ...(action === "approve"
-              ? { pointsAwarded: a.pointsAwarded || 50 }
+              ? { pointsAwarded: pointsToAward }
               : {}),
           },
         });
         if (claimed.count === 0) continue;
 
         if (action === "approve") {
-          const pointsToAward = a.pointsAwarded || 50;
           const aUser = await prisma.user.findUnique({
             where: { id: a.userId },
             select: { house: true, walletAddress: true },

@@ -20,24 +20,16 @@ export const awardPoints = async (
   createdBy?: string
 ): Promise<number> => {
   const newTotal = await prisma.$transaction(async (tx) => {
-    const existing = await tx.user.findUnique({
-      where: { id: userId },
-      select: { points: true },
-    });
-    if (!existing) {
+    // One atomic UPDATE: concurrent awards to the same student must add up, not overwrite
+    // each other (a read-then-write here lost points when two approvals ran at once).
+    const [updated] = await tx.$queryRaw<Array<{ points: number }>>`
+      UPDATE "User"
+      SET points = GREATEST(0, points + ${pointsToAdd})
+      WHERE id = ${userId}
+      RETURNING points`;
+    if (!updated) {
       throw new Error("User not found");
     }
-
-    const clampedNextPoints =
-      pointsToAdd < 0
-        ? Math.max(0, existing.points + pointsToAdd)
-        : existing.points + pointsToAdd;
-
-    const updated = await tx.user.update({
-      where: { id: userId },
-      data: { points: clampedNextPoints },
-      select: { points: true },
-    });
 
     await tx.pointsTransaction.create({
       data: {
