@@ -39,3 +39,6 @@ graphify-out/cache/
 # Credentials
 STUDENT_CREDENTIALS.md
 *CREDENTIALS*.md
+
+# Vercel local CLI link
+.vercel

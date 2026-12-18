@@ -70,8 +70,20 @@ app.use(
   })
 );
 
-// Multi-origin CORS supporting both CLIENT_URL and FRONTEND_URL (comma-separated)
-const rawOrigins = [process.env.CLIENT_URL, process.env.FRONTEND_URL]
+// Multi-origin CORS supporting explicit CLIENT_URL / FRONTEND_URL and Vercel runtime deployment hostnames
+const vercelOrigins = [
+  process.env.VERCEL_URL,
+  process.env.VERCEL_BRANCH_URL,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL,
+]
+  .filter(Boolean)
+  .map((host) => (host!.startsWith("http") ? host! : `https://${host}`));
+
+const rawOrigins = [
+  process.env.CLIENT_URL,
+  process.env.FRONTEND_URL,
+  ...vercelOrigins,
+]
   .filter(Boolean)
   .join(",");
 
