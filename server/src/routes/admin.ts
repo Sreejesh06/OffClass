@@ -4,6 +4,7 @@ import { prisma } from "../lib/db.js";
 import { logAction } from "../lib/audit.js";
 import { ImportRequestSchema } from "shared";
 import { runImport } from "../lib/participationImport.js";
+import { getParticipation, getStudentEntries, type ParticipationFilter } from "../lib/participation.js";
 import {
   awardPoints,
   transferHouseLeaderboard,
@@ -1140,6 +1141,60 @@ router.post(
     } catch (err) {
       console.error("[admin] Participation import failed:", err);
       res.status(500).json({ error: "Import failed" });
+    }
+  }
+);
+
+// Participation tracker: hackathon/CTF counts per student for one batch.
+function parseParticipationFilter(q: Request["query"]): ParticipationFilter | null {
+  const semester = q.semester === undefined ? undefined : Number(q.semester);
+  if (semester !== undefined && !(Number.isInteger(semester) && semester >= 1 && semester <= 10)) return null;
+  const type = q.type === undefined ? undefined : String(q.type).toUpperCase();
+  if (type !== undefined && type !== "HACKATHON" && type !== "CTF") return null;
+  const status = q.status === undefined ? undefined : String(q.status).toUpperCase();
+  if (status !== undefined && !["APPROVED", "PENDING_VERIFICATION", "ALL"].includes(status)) return null;
+  return {
+    ...(semester ? { semester } : {}),
+    ...(type ? { type: type as "HACKATHON" | "CTF" } : {}),
+    ...(status ? { status: status as ParticipationFilter["status"] } : {}),
+  };
+}
+
+router.get(
+  "/participation",
+  requireAuth,
+  requireRole(["ADMIN", "TEACHER"]),
+  async (req: Request, res: Response): Promise<void> => {
+    const batch = String(req.query.batch ?? "").trim().toUpperCase();
+    const filter = parseParticipationFilter(req.query);
+    if (!/^\d{2}[A-Z]{2}$/.test(batch) || !filter) {
+      res.status(400).json({ error: "Invalid filter (batch looks like 24SY)" });
+      return;
+    }
+    try {
+      res.json(await getParticipation(batch, filter));
+    } catch (err) {
+      console.error("[admin] Participation report failed:", err);
+      res.status(500).json({ error: "Could not load participation" });
+    }
+  }
+);
+
+router.get(
+  "/participation/:userId",
+  requireAuth,
+  requireRole(["ADMIN", "TEACHER"]),
+  async (req: Request, res: Response): Promise<void> => {
+    const filter = parseParticipationFilter(req.query);
+    if (!filter) {
+      res.status(400).json({ error: "Invalid filter" });
+      return;
+    }
+    try {
+      res.json({ entries: await getStudentEntries(String(req.params.userId), filter) });
+    } catch (err) {
+      console.error("[admin] Participation entries failed:", err);
+      res.status(500).json({ error: "Could not load entries" });
     }
   }
 );
