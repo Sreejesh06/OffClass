@@ -18,7 +18,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       NODE_ENV: production
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -57,7 +57,10 @@ jobs:
       - name: Generate Prisma Client
         run: pnpm --filter server exec prisma generate
 
+      # ~1.5 s per linked account plus fetch time. A step timeout (unlike the job's) still
+      # lets the anchor step below run.
       - name: Sync linked platform accounts
+        timeout-minutes: 45
         run: pnpm --filter server run job:sync
 
       # Runs even if some syncs failed; skips itself when blockchain secrets are absent.

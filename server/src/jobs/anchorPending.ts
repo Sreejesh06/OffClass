@@ -81,6 +81,31 @@ export async function anchorPending(limit = 50): Promise<{ anchored: number; ski
   return { anchored, skipped };
 }
 
+/**
+ * For a long-running server (dev, Docker on the college server): sweep on a timer, since no
+ * scheduled workflow runs there. Returns a function that stops the timer.
+ */
+export function startAnchorSchedule(
+  intervalMs = 15 * 60 * 1000,
+  sweep: () => Promise<{ anchored: number; skipped: number }> = anchorPending
+): () => void {
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    sweep()
+      .then((r) => {
+        if (r.anchored || r.skipped) console.log("[anchorPending]", r);
+      })
+      .catch((err) => console.warn("[anchorPending] sweep failed:", err))
+      .finally(() => {
+        running = false;
+      });
+  }, intervalMs);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 // `pnpm run job:anchor` runs this file directly.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   anchorPending()

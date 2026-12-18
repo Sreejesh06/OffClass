@@ -36,6 +36,8 @@ function getFrontendBaseUrl(): string {
 // Strict limiter specifically targeting brute-force sensitive endpoints
 const authLimiter = rateLimit({
   store: new RedisRateLimitStore({ prefix: "auth" }),
+  // A Redis outage should skip limiting, not lock everyone out of login.
+  passOnStoreError: true,
   windowMs: 15 * 60 * 1000,
   max: 15,
   message: {

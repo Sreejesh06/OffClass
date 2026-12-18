@@ -23,7 +23,7 @@ import { app } from "../index.js";
 import { prisma } from "../lib/db.js";
 import { redis } from "../lib/redis.js";
 import * as blockchain from "../lib/blockchain.js";
-import { anchorPending } from "../jobs/anchorPending.js";
+import { anchorPending, startAnchorSchedule } from "../jobs/anchorPending.js";
 import { syncAll } from "../jobs/syncAll.js";
 
 const token = (userId: string, role: string) =>
@@ -50,6 +50,30 @@ describe("rate limits survive across instances", () => {
     const keys = await redis.keys("rl:auth:*");
     expect(keys.length).toBeGreaterThan(0);
   });
+});
+
+describe("rate limits fail open when Redis is unavailable", () => {
+  const login = () =>
+    request(app)
+      .post("/api/auth/login")
+      .set("X-Forwarded-For", "203.0.113.9")
+      .send({ email: "nobody@sece.ac.in", password: "wrong-password" });
+
+  it("still answers login when Redis rejects commands (e.g. quota reached)", async () => {
+    const spy = vi.spyOn(redis, "eval").mockRejectedValue(new Error("ERR max requests limit exceeded"));
+    const res = await login();
+    spy.mockRestore();
+    expect(res.status).toBe(401);
+  });
+
+  it("still answers login quickly when Redis never replies", async () => {
+    const spy = vi.spyOn(redis, "eval").mockReturnValue(new Promise(() => {}) as never);
+    const started = Date.now();
+    const res = await login();
+    spy.mockRestore();
+    expect(res.status).toBe(401);
+    expect(Date.now() - started).toBeLessThan(3000);
+  }, 10_000);
 });
 
 describe("serverless mode (DISABLE_INLINE_WORKER=true)", () => {
@@ -89,6 +113,17 @@ describe("serverless mode (DISABLE_INLINE_WORKER=true)", () => {
       .send({ items: [a.id], action: "approve" });
     await new Promise((r) => setTimeout(r, 50));
     expect(blockchain.anchorCertificateHash).not.toHaveBeenCalled();
+  });
+});
+
+describe("concurrent syncs", () => {
+  it("two syncs of the same account at once award the score once", async () => {
+    const { processSyncJob } = await import("../workers/syncWorker.js");
+    const user = await makeUser("race@sece.ac.in");
+    const data = { userId: user.id, provider: "GITHUB" as const, handle: "octo" };
+    await Promise.all([processSyncJob({ data }), processSyncJob({ data }), processSyncJob({ data })]);
+    expect((await prisma.user.findUnique({ where: { id: user.id } }))?.points).toBe(42);
+    expect(await prisma.pointsTransaction.count({ where: { userId: user.id } })).toBe(1);
   });
 });
 
@@ -150,5 +185,22 @@ describe("scheduled jobs", () => {
     vi.mocked(fetchGithub).mockRejectedValueOnce(new Error("rate limited"));
 
     expect(await syncAll({ delayMs: 0 })).toEqual({ ok: 1, failed: 1 });
+  });
+});
+
+describe("long-running server anchors on a timer", () => {
+  it("startAnchorSchedule runs the sweep every interval until stopped", async () => {
+    vi.useFakeTimers();
+    try {
+      const sweep = vi.fn(async () => ({ anchored: 0, skipped: 0 }));
+      const stop = startAnchorSchedule(1000, sweep);
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(sweep).toHaveBeenCalledTimes(3);
+      stop();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sweep).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

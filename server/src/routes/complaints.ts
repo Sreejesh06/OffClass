@@ -16,6 +16,8 @@ const router: IRouter = Router();
 
 const statusLimiter = rateLimit({
   store: new RedisRateLimitStore({ prefix: "complaint-status" }),
+  // A Redis outage should skip limiting, not lock everyone out of login.
+  passOnStoreError: true,
   windowMs: 15 * 60 * 1000,
   max: 30,
   message: { error: "Too many tracking status checks, please try again later." },

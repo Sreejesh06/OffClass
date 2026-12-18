@@ -66,6 +66,10 @@ export const processSyncJob = async (job: Pick<Job<SyncJobData>, "data">) => {
 
     // Atomically compute idempotent delta against high-water mark, award points, and persist sync snapshot
     const txResult = await prisma.$transaction(async (tx) => {
+      // One sync per (user, provider) at a time: without a queue (serverless, nightly job) two
+      // syncs could both read the old high-water mark and award the same delta twice. The lock
+      // is released when this transaction commits; the next sync then sees the new mark.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sync:${userId}:${provider}`}))`;
       const prevSync = await tx.profileSync.findUnique({
         where: { userId_provider: { userId, provider } },
       });

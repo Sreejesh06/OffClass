@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 import type { Provider } from "@prisma/client";
 import { prisma } from "../lib/db.js";
+import { redis } from "../lib/redis.js";
 import { processSyncJob } from "../workers/syncWorker.js";
 
 const SUPPORTED: Provider[] = ["CODEFORCES", "LEETCODE", "GFG", "HTB", "THM", "GITHUB"];
@@ -46,5 +47,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       console.error(err);
       process.exitCode = 1;
     })
-    .finally(() => prisma.$disconnect());
+    // Close both connections, or the open Redis socket keeps the process (and the CI job) alive.
+    .finally(async () => {
+      await prisma.$disconnect();
+      redis.disconnect();
+    });
 }
