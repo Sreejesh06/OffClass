@@ -1,0 +1,66 @@
+name: Nightly jobs
+
+# Replaces the always-on sync worker for the serverless deployment:
+# re-syncs every linked platform account, then anchors newly approved
+# records on Polygon Amoy. 20:30 UTC = 02:00 IST.
+on:
+  schedule:
+    - cron: "30 20 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-jobs
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NODE_ENV: production
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DIRECT_URL: ${{ secrets.DIRECT_URL }}
+      REDIS_URL: ${{ secrets.REDIS_URL }}
+      # Secrets cannot be named GITHUB_*; fall back to this run's own token for public API calls.
+      GITHUB_TOKEN: ${{ secrets.PLATFORM_GITHUB_TOKEN || github.token }}
+      HTB_APP_TOKEN: ${{ secrets.HTB_APP_TOKEN }}
+      POLYGON_AMOY_RPC_URL: ${{ secrets.POLYGON_AMOY_RPC_URL }}
+      BLOCKCHAIN_PRIVATE_KEY: ${{ secrets.BLOCKCHAIN_PRIVATE_KEY }}
+      ANCHOR_CONTRACT_ADDRESS: ${{ secrets.ANCHOR_CONTRACT_ADDRESS }}
+      CRYPTID_REGISTRY_ADDRESS: ${{ secrets.CRYPTID_REGISTRY_ADDRESS }}
+    steps:
+      - name: Check required secrets
+        run: |
+          for name in DATABASE_URL DIRECT_URL REDIS_URL; do
+            if [ -z "${!name}" ]; then echo "::error::Secret $name is not set"; exit 1; fi
+          done
+
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 10
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: pnpm --filter server exec prisma generate
+
+      - name: Sync linked platform accounts
+        run: pnpm --filter server run job:sync
+
+      # Runs even if some syncs failed; skips itself when blockchain secrets are absent.
+      - name: Anchor approved records on-chain
+        if: ${{ !cancelled() }}
+        run: pnpm --filter server run job:anchor
