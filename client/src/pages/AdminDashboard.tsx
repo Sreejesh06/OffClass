@@ -52,6 +52,7 @@ import {
   type RubricItem,
 } from "../components/AdminRubricTab";
 import { AdminImportTab } from "../components/AdminImportTab";
+import { AdminParticipationTab } from "../components/AdminParticipationTab";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../lib/api";
 
@@ -59,6 +60,7 @@ type AdminTabId =
   | "fulfillment"
   | "approvals"
   | "import"
+  | "participation"
   | "discipline"
   | "moderation"
   | "risk"
@@ -684,6 +686,13 @@ export function AdminDashboard() {
       count: 0,
       urgent: false,
       icon: <FileSpreadsheet size={15} />,
+    },
+    {
+      id: "participation",
+      label: "Participation",
+      count: 0,
+      urgent: false,
+      icon: <UserGroupIcon size={15} />,
     },
     {
       id: "discipline",
@@ -1775,6 +1784,13 @@ export function AdminDashboard() {
         {activeTab === "import" ? (
           <div className="p-5 sm:p-6">
             <AdminImportTab />
+          </div>
+        ) : null}
+
+        {/* PARTICIPATION TRACKER */}
+        {activeTab === "participation" ? (
+          <div className="p-5 sm:p-6">
+            <AdminParticipationTab />
           </div>
         ) : null}
 
