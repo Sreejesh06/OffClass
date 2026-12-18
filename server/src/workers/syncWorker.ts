@@ -4,6 +4,8 @@ import { prisma } from "../lib/db.js";
 import { getOverallKey, getHouseKey } from "../lib/leaderboard.js";
 import type { SyncJobData } from "../lib/queue.js";
 import { QUEUE_CONFIGS } from "../lib/queue.js";
+import { startAnchorSchedule } from "../jobs/anchorPending.js";
+import { syncAllActiveSheets } from "../lib/googleSheetsSync.js";
 
 import { fetchCodeforces, parseCodeforces } from "../lib/platforms/codeforces.js";
 import { fetchLeetCode, parseLeetCode } from "../lib/platforms/leetcode.js";
@@ -212,12 +214,25 @@ const isStandaloneEntry =
 
 if (isStandaloneEntry) {
   startSyncWorkers();
+  const stopAnchoring = startAnchorSchedule();
+  const sheetsInterval = setInterval(() => {
+    void syncAllActiveSheets().catch((err) =>
+      console.warn(
+        "[syncWorker] Background Google Sheets sync failed:",
+        err instanceof Error ? err.message : err
+      )
+    );
+  }, 2 * 60_000);
+  sheetsInterval.unref();
+
   console.log(
     `[syncWorker] Started ${activeWorkers.length} BullMQ platform sync workers.`
   );
 
   const shutdown = async (signal: string) => {
     console.log(`[syncWorker] Received ${signal}, closing workers...`);
+    stopAnchoring();
+    clearInterval(sheetsInterval);
     await stopSyncWorkers();
     await prisma.$disconnect();
     redis.disconnect();

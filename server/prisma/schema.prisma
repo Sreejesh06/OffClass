@@ -457,3 +457,26 @@ model HousePoints {
   @@unique([house, termName, category])
 }
 
+model LinkedSheet {
+  id              String    @id @default(uuid())
+  name            String
+  sheetId         String
+  gid             String    @default("0")
+  sheetUrl        String
+  columnMapping   Json?
+  fillDown        Boolean   @default(true)
+  autoApprove     Boolean   @default(true)
+  isActive        Boolean   @default(true)
+  webhookSecret   String
+  lastSyncedAt    DateTime?
+  lastSyncHash    String?
+  lastRowCount    Int       @default(0)
+  lastSyncSummary Json?
+  lastError       String?
+  createdById     String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([sheetId, gid])
+}
+

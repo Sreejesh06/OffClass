@@ -1,0 +1,58 @@
+name: Storage keepalive
+
+# Prevents free-tier Supabase Storage from pausing after ~7 days of inactivity
+# (especially during semester breaks) by issuing a lightweight HeadBucket check.
+on:
+  schedule:
+    - cron: "0 4 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MINIO_ENDPOINT: ${{ secrets.MINIO_ENDPOINT }}
+      MINIO_REGION: ${{ secrets.MINIO_REGION || 'ap-southeast-1' }}
+      MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
+      MINIO_SECRET_KEY: ${{ secrets.MINIO_SECRET_KEY }}
+      MINIO_BUCKET: ${{ secrets.MINIO_BUCKET || 'cryptid-certs' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 10
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Check storage bucket
+        run: |
+          if [ -z "${MINIO_ENDPOINT}" ] || [ -z "${MINIO_ACCESS_KEY}" ] || [ -z "${MINIO_SECRET_KEY}" ]; then
+            echo "Storage secrets not configured; skipping keepalive."
+            exit 0
+          fi
+          pnpm install --frozen-lockfile --filter server
+          pnpm --filter server exec node -e '
+            import("@aws-sdk/client-s3").then(async ({ S3Client, HeadBucketCommand }) => {
+              const s3 = new S3Client({
+                endpoint: process.env.MINIO_ENDPOINT,
+                region: process.env.MINIO_REGION || "ap-southeast-1",
+                credentials: {
+                  accessKeyId: process.env.MINIO_ACCESS_KEY,
+                  secretAccessKey: process.env.MINIO_SECRET_KEY,
+                },
+                forcePathStyle: true,
+              });
+              await s3.send(new HeadBucketCommand({ Bucket: process.env.MINIO_BUCKET || "cryptid-certs" }));
+              console.log("Storage bucket active:", process.env.MINIO_BUCKET || "cryptid-certs");
+            });
+          '

@@ -3,6 +3,7 @@ import type { Provider } from "@prisma/client";
 import { prisma } from "../lib/db.js";
 import { redis } from "../lib/redis.js";
 import { processSyncJob } from "../workers/syncWorker.js";
+import { syncAllActiveSheets } from "../lib/googleSheetsSync.js";
 
 const SUPPORTED: Provider[] = ["CODEFORCES", "LEETCODE", "GFG", "HTB", "THM", "GITHUB"];
 
@@ -33,6 +34,13 @@ export async function syncAll(opts: { delayMs?: number } = {}): Promise<{ ok: nu
       console.warn(`[syncAll] ${link.provider} sync failed:`, err instanceof Error ? err.message : err);
     }
   }
+
+  try {
+    await syncAllActiveSheets();
+  } catch (err) {
+    console.warn("[syncAll] Linked Google Sheets sync failed:", err instanceof Error ? err.message : err);
+  }
+
   return { ok, failed };
 }
 

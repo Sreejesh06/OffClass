@@ -1,10 +1,17 @@
 import { Router, type Router as IRouter, type Request, type Response } from "express";
+import crypto from "crypto";
+import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { requireAuth, requireRole } from "../middlewares/requireAuth.js";
 import { prisma } from "../lib/db.js";
 import { logAction } from "../lib/audit.js";
-import { ImportRequestSchema } from "shared";
+import { ImportRequestSchema, parseGoogleSheetUrl } from "shared";
 import { runImport } from "../lib/participationImport.js";
 import { getParticipation, getStudentEntries, type ParticipationFilter } from "../lib/participation.js";
+import {
+  syncLinkedSheet,
+  SheetSyncError,
+} from "../lib/googleSheetsSync.js";
 import {
   awardPoints,
   transferHouseLeaderboard,
@@ -130,6 +137,7 @@ router.post(
       }
 
       const reviewerId = req.user!.userId;
+      const notificationsToCreate: Prisma.NotificationCreateManyInput[] = [];
 
       // 1. Process only unreviewed Certificate items (prevents duplicate point awards on replay)
       const certs = await prisma.certificate.findMany({
@@ -138,6 +146,28 @@ router.post(
           status: { in: ["UPLOADED", "PENDING_VERIFICATION"] },
         },
       });
+
+      // 2. Process HouseTransferRequest items
+      const transferRequests = await prisma.houseTransferRequest.findMany({
+        where: { id: { in: items }, status: "PENDING" },
+        include: { user: { select: { id: true, points: true } } },
+      });
+
+      // 3. Fetch Achievement items
+      const achievements = await prisma.achievement.findMany({
+        where: { id: { in: items }, status: "PENDING_VERIFICATION" },
+        include: { rubric: { select: { points: true } } },
+      });
+
+      // Pre-fetch student metadata for all certs & achievements in one query (avoids N+1 lookups on bulk approve)
+      const ownerIds = [...new Set([...certs.map((c) => c.userId), ...achievements.map((a) => a.userId)])];
+      const owners = ownerIds.length
+        ? await prisma.user.findMany({
+            where: { id: { in: ownerIds } },
+            select: { id: true, house: true, walletAddress: true },
+          })
+        : [];
+      const ownerMap = new Map(owners.map((u) => [u.id, u]));
 
       for (const cert of certs) {
         const updated = await prisma.certificate.updateMany({
@@ -153,10 +183,7 @@ router.post(
         if (updated.count === 0) continue;
 
         if (action === "approve") {
-          const certUser = await prisma.user.findUnique({
-            where: { id: cert.userId },
-            select: { house: true, walletAddress: true },
-          });
+          const certUser = ownerMap.get(cert.userId);
           if (!certUser) continue;
 
           await awardPoints(
@@ -173,35 +200,20 @@ router.post(
             points: 100,
           });
 
-          prisma.notification
-            .create({
-              data: {
-                userId: cert.userId,
-                title: "Certificate Approved",
-                message: `Your certificate "${cert.name}" was approved! You earned 100 points.`,
-              },
-            })
-            .catch(() => {});
-
+          notificationsToCreate.push({
+            userId: cert.userId,
+            title: "Certificate Approved",
+            message: `Your certificate "${cert.name}" was approved! You earned 100 points.`,
+          });
         } else {
           await logAction(reviewerId, "CERTIFICATE_REJECTED", "CERTIFICATE", cert.id);
-          prisma.notification
-            .create({
-              data: {
-                userId: cert.userId,
-                title: "Certificate Rejected",
-                message: `Your certificate "${cert.name}" was not approved.`,
-              },
-            })
-            .catch(() => {});
+          notificationsToCreate.push({
+            userId: cert.userId,
+            title: "Certificate Rejected",
+            message: `Your certificate "${cert.name}" was not approved.`,
+          });
         }
       }
-
-      // 2. Process HouseTransferRequest items
-      const transferRequests = await prisma.houseTransferRequest.findMany({
-        where: { id: { in: items }, status: "PENDING" },
-        include: { user: { select: { id: true, points: true } } },
-      });
 
       for (const tr of transferRequests) {
         if (action === "approve") {
@@ -256,12 +268,6 @@ router.post(
         }
       }
 
-      // 3. Process Achievement items
-      const achievements = await prisma.achievement.findMany({
-        where: { id: { in: items }, status: "PENDING_VERIFICATION" },
-        include: { rubric: { select: { points: true } } },
-      });
-
       for (const a of achievements) {
         // Explicit points win; otherwise the suggested rubric item; otherwise the legacy default.
         const pointsToAward = a.pointsAwarded ?? a.rubric?.points ?? 50;
@@ -278,10 +284,7 @@ router.post(
         if (claimed.count === 0) continue;
 
         if (action === "approve") {
-          const aUser = await prisma.user.findUnique({
-            where: { id: a.userId },
-            select: { house: true, walletAddress: true },
-          });
+          const aUser = ownerMap.get(a.userId);
           if (!aUser) continue;
 
           await awardPoints(
@@ -302,16 +305,11 @@ router.post(
             { points: pointsToAward }
           );
 
-          prisma.notification
-            .create({
-              data: {
-                userId: a.userId,
-                title: "Achievement Approved",
-                message: `Your achievement "${a.title}" was approved! You earned ${pointsToAward} points.`,
-              },
-            })
-            .catch((e) => console.error("Notification failed:", e));
-
+          notificationsToCreate.push({
+            userId: a.userId,
+            title: "Achievement Approved",
+            message: `Your achievement "${a.title}" was approved! You earned ${pointsToAward} points.`,
+          });
         } else {
           await logAction(
             reviewerId,
@@ -319,22 +317,24 @@ router.post(
             "ACHIEVEMENT",
             a.id
           );
-          prisma.notification
-            .create({
-              data: {
-                userId: a.userId,
-                title: "Achievement Rejected",
-                message: `Your achievement "${a.title}" was rejected.`,
-              },
-            })
-            .catch((e) => console.error("Notification failed:", e));
+          notificationsToCreate.push({
+            userId: a.userId,
+            title: "Achievement Rejected",
+            message: `Your achievement "${a.title}" was rejected.`,
+          });
         }
+      }
+
+      if (notificationsToCreate.length > 0) {
+        await prisma.notification
+          .createMany({ data: notificationsToCreate })
+          .catch((e) => console.error("Batch notification failed:", e));
       }
 
       if (action === "approve") {
         await recalculateHouseScores().catch((err) =>
-            console.error("Recalculate house scores error:", err)
-          );
+          console.error("Recalculate house scores error:", err)
+        );
       }
 
       res.json({ message: "Processed approvals successfully" });
@@ -1083,6 +1083,207 @@ router.get(
     } catch (err) {
       console.error("[admin] Participation entries failed:", err);
       res.status(500).json({ error: "Could not load entries" });
+    }
+  }
+);
+
+const CreateSheetSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  sheetUrl: z.string().trim().min(1).max(1000),
+  gid: z.string().trim().max(12).optional(),
+  autoApprove: z.boolean().optional().default(true),
+  fillDown: z.boolean().optional().default(true),
+});
+
+const UpdateSheetSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  gid: z.string().trim().regex(/^\d{1,12}$/).optional(),
+  autoApprove: z.boolean().optional(),
+  fillDown: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+});
+
+router.get(
+  "/sheets",
+  requireAuth,
+  requireRole(["ADMIN", "TEACHER"]),
+  async (_req: Request, res: Response): Promise<void> => {
+    try {
+      const sheets = await prisma.linkedSheet.findMany({
+        orderBy: { createdAt: "desc" },
+      });
+      res.json({ sheets });
+    } catch {
+      res.status(500).json({ error: "Failed to load linked Google Sheets" });
+    }
+  }
+);
+
+router.post(
+  "/sheets",
+  requireAuth,
+  requireRole(["ADMIN", "TEACHER"]),
+  async (req: Request, res: Response): Promise<void> => {
+    const parsed = CreateSheetSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Please provide a sheet label and valid Google Sheet URL." });
+      return;
+    }
+
+    const parsedUrl = parseGoogleSheetUrl(parsed.data.sheetUrl, parsed.data.gid);
+    if (!parsedUrl) {
+      res.status(400).json({
+        error:
+          "Invalid Google Sheet link. Paste the standard sheet URL (https://docs.google.com/spreadsheets/d/<ID>/edit#gid=0), not a published /d/e/ link.",
+      });
+      return;
+    }
+
+    const actorId = req.user!.userId;
+    try {
+      const sheet = await prisma.linkedSheet.upsert({
+        where: {
+          sheetId_gid: {
+            sheetId: parsedUrl.sheetId,
+            gid: parsedUrl.gid,
+          },
+        },
+        update: {
+          name: parsed.data.name,
+          sheetUrl: parsedUrl.normalizedUrl,
+          autoApprove: parsed.data.autoApprove,
+          fillDown: parsed.data.fillDown,
+          isActive: true,
+          lastSyncHash: null,
+          lastError: null,
+        },
+        create: {
+          name: parsed.data.name,
+          sheetId: parsedUrl.sheetId,
+          gid: parsedUrl.gid,
+          sheetUrl: parsedUrl.normalizedUrl,
+          autoApprove: parsed.data.autoApprove,
+          fillDown: parsed.data.fillDown,
+          webhookSecret: crypto.randomBytes(24).toString("hex"),
+          createdById: actorId,
+        },
+      });
+
+      await logAction(actorId, "GOOGLE_SHEET_LINKED", "LinkedSheet", sheet.id, {
+        name: sheet.name,
+        sheetId: sheet.sheetId,
+        gid: sheet.gid,
+        autoApprove: sheet.autoApprove,
+      });
+
+      try {
+        const result = await syncLinkedSheet(sheet.id, { force: true, actorId });
+        res.status(201).json({ sheet: result.sheet, summary: result.summary });
+      } catch (err) {
+        const latest = await prisma.linkedSheet.findUnique({ where: { id: sheet.id } });
+        const syncWarning =
+          err instanceof SheetSyncError
+            ? err.message
+            : "Saved sheet, but initial fetch failed. Check sharing permissions or use the Apps Script webhook.";
+        res.status(201).json({ sheet: latest ?? sheet, syncWarning });
+      }
+    } catch (err) {
+      console.error("[admin] Failed to link Google Sheet:", err);
+      res.status(500).json({ error: "Failed to link Google Sheet" });
+    }
+  }
+);
+
+router.post(
+  "/sheets/:id/sync",
+  requireAuth,
+  requireRole(["ADMIN", "TEACHER"]),
+  async (req: Request, res: Response): Promise<void> => {
+    const id = String(req.params.id ?? "");
+    try {
+      const result = await syncLinkedSheet(id, {
+        force: true,
+        actorId: req.user!.userId,
+      });
+      res.json({ summary: result.summary, sheet: result.sheet });
+    } catch (err) {
+      if (err instanceof SheetSyncError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: "Failed to sync Google Sheet" });
+    }
+  }
+);
+
+router.patch(
+  "/sheets/:id",
+  requireAuth,
+  requireRole(["ADMIN", "TEACHER"]),
+  async (req: Request, res: Response): Promise<void> => {
+    const id = String(req.params.id ?? "");
+    const parsed = UpdateSheetSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid sheet settings" });
+      return;
+    }
+
+    try {
+      const existing = await prisma.linkedSheet.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: "Linked sheet not found" });
+        return;
+      }
+
+      const turningAutoApproveOn =
+        parsed.data.autoApprove === true && !existing.autoApprove;
+      const changingGid = parsed.data.gid && parsed.data.gid !== existing.gid;
+
+      const sheet = await prisma.linkedSheet.update({
+        where: { id },
+        data: {
+          ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+          ...(parsed.data.gid !== undefined
+            ? {
+                gid: parsed.data.gid,
+                sheetUrl: `https://docs.google.com/spreadsheets/d/${existing.sheetId}/edit#gid=${parsed.data.gid}`,
+              }
+            : {}),
+          ...(parsed.data.autoApprove !== undefined
+            ? { autoApprove: parsed.data.autoApprove }
+            : {}),
+          ...(parsed.data.fillDown !== undefined
+            ? { fillDown: parsed.data.fillDown }
+            : {}),
+          ...(parsed.data.isActive !== undefined
+            ? { isActive: parsed.data.isActive }
+            : {}),
+          ...(turningAutoApproveOn || changingGid ? { lastSyncHash: null } : {}),
+        },
+      });
+
+      res.json({ sheet });
+    } catch {
+      res.status(500).json({ error: "Failed to update linked Google Sheet" });
+    }
+  }
+);
+
+router.delete(
+  "/sheets/:id",
+  requireAuth,
+  requireRole(["ADMIN", "TEACHER"]),
+  async (req: Request, res: Response): Promise<void> => {
+    const id = String(req.params.id ?? "");
+    try {
+      const deleted = await prisma.linkedSheet.delete({ where: { id } });
+      await logAction(req.user!.userId, "GOOGLE_SHEET_UNLINKED", "LinkedSheet", id, {
+        name: deleted.name,
+        sheetId: deleted.sheetId,
+      });
+      res.json({ success: true });
+    } catch {
+      res.status(404).json({ error: "Linked sheet not found" });
     }
   }
 );

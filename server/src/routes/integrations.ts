@@ -22,6 +22,7 @@ import {
   verifyHashOnChain,
 } from "../lib/blockchain.js";
 import { awardPoints } from "../lib/leaderboard.js";
+import { syncLinkedSheet, SheetSyncError } from "../lib/googleSheetsSync.js";
 
 const router: IRouter = Router();
 
@@ -206,7 +207,12 @@ router.post("/sync/:provider", requireAuth, async (req: Request, res: Response):
     const jobData = { userId, provider, handle: link.externalHandle };
 
     // Serverless deployments run no queue worker: do the sync inside this request.
-    if (process.env.DISABLE_INLINE_WORKER === "true") {
+    // Docker Compose sets both DISABLE_INLINE_WORKER=true and USE_EXTERNAL_WORKER=true so
+    // the API enqueues jobs onto Redis for the dedicated `worker` container.
+    if (
+      process.env.DISABLE_INLINE_WORKER === "true" &&
+      process.env.USE_EXTERNAL_WORKER !== "true"
+    ) {
       try {
         await processSyncJob({ data: jobData });
         res.json({ message: `${provider} synced` });
@@ -557,6 +563,83 @@ router.get("/verify/:achievementId", async (req: Request, res: Response): Promis
     });
   } catch {
     res.status(500).json({ error: "Verification lookup failed" });
+  }
+});
+
+const SheetWebhookSchema = z.object({
+  sheetId: z.string().trim().min(1).max(160).optional(),
+  gid: z.string().trim().regex(/^\d{1,12}$/).optional(),
+  csv: z.string().max(5_000_000).optional(),
+  table: z.array(z.array(z.string().max(2000)).max(60)).max(2500).optional(),
+});
+
+function timingSafeSecretMatch(provided: string, expected: string): boolean {
+  const bufA = Buffer.from(provided);
+  const bufB = Buffer.from(expected);
+  if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * POST /api/integrations/sheets/webhook
+ * Real-time push webhook for Google Apps Script (`onEdit` / `onChange`) triggers.
+ * Authenticated via `X-Sheet-Webhook-Secret` using constant-time comparison.
+ */
+router.post("/sheets/webhook", async (req: Request, res: Response): Promise<void> => {
+  const providedSecret = (req.get("x-sheet-webhook-secret") ?? "").trim();
+  if (!providedSecret) {
+    res.status(401).json({ error: "Missing webhook secret" });
+    return;
+  }
+
+  const parsed = SheetWebhookSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid sheet webhook payload" });
+    return;
+  }
+
+  try {
+    const { sheetId, gid, csv, table } = parsed.data;
+    const candidates = await prisma.linkedSheet.findMany({
+      where: {
+        isActive: true,
+        ...(sheetId
+          ? {
+              OR: [
+                { sheetId, gid: gid ?? "0" },
+                { id: sheetId },
+              ],
+            }
+          : {}),
+      },
+    });
+
+    const envSecret = process.env.SHEET_WEBHOOK_SECRET?.trim() || "";
+    const matched = candidates.find(
+      (s) =>
+        timingSafeSecretMatch(providedSecret, s.webhookSecret) ||
+        (Boolean(sheetId) && Boolean(envSecret) && timingSafeSecretMatch(providedSecret, envSecret))
+    );
+
+    if (!matched) {
+      res.status(401).json({ error: "Invalid webhook secret or inactive sheet" });
+      return;
+    }
+
+    const result = await syncLinkedSheet(matched.id, {
+      csvText: csv,
+      table,
+      force: true,
+      actorId: "WEBHOOK",
+    });
+
+    res.json({ ok: true, summary: result.summary });
+  } catch (err) {
+    if (err instanceof SheetSyncError) {
+      res.status(err.statusCode).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: "Failed to process sheet webhook" });
   }
 });
 

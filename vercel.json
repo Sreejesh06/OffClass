@@ -6,11 +6,11 @@
   "functions": {
     "api/index.mjs": {
       "maxDuration": 60,
-      "includeFiles": "server/prisma/schema.prisma"
+      "includeFiles": "{server/prisma/schema.prisma,node_modules/.pnpm/@prisma+client*/node_modules/.prisma/client/**,server/node_modules/.prisma/client/**}"
     }
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/((?!assets/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|spotlights/|favicon\\.svg|icons\\.svg|robots\\.txt).*)", "destination": "/index.html" }
   ]
 }

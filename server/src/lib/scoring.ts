@@ -1,35 +1,30 @@
 import { prisma } from "./db.js";
 import { AchievementCategory, House } from "@prisma/client";
 
-// Framework defined category weights (must sum to 100)
+// Framework defined category weights across all active achievement pillars
 export const CATEGORY_WEIGHTS: Record<AchievementCategory, number> = {
   [AchievementCategory.COMPETITION]: 0.25,
+  [AchievementCategory.HACKATHON]: 0.25,
+  [AchievementCategory.CTF]: 0.25,
   [AchievementCategory.CYBER_RANGE]: 0.15,
+  [AchievementCategory.SOC_CSIRT]: 0.15,
   [AchievementCategory.SKILL_BADGES]: 0.15,
   [AchievementCategory.RESEARCH]: 0.10,
+  [AchievementCategory.PUBLICATION]: 0.10,
   [AchievementCategory.INNOVATION]: 0.10,
   [AchievementCategory.INDUSTRY_ENGAGEMENT]: 0.10,
   [AchievementCategory.LEADERSHIP_MENTORING]: 0.05,
-  
-  // Framework combines Learning and Certification into one 5% pillar
   [AchievementCategory.LEARNING_PARTICIPATION]: 0.05,
-  [AchievementCategory.CERTIFICATION]: 0, 
-  
-  // Framework combines OSS and Knowledge Sharing into one 5% pillar
+  [AchievementCategory.CERTIFICATION]: 0.05,
   [AchievementCategory.OPEN_SOURCE_COMMUNITY]: 0.05,
-  [AchievementCategory.KNOWLEDGE_SHARING]: 0,
-  
-  // The rest do not directly apply to the weighted score (or are bonuses)
-  [AchievementCategory.HACKATHON]: 0,
-  [AchievementCategory.CTF]: 0,
-  [AchievementCategory.PUBLICATION]: 0,
-  [AchievementCategory.SOC_CSIRT]: 0, // Framework missed SOC in the master table! Defaulting to 0 unless re-mapped.
-  [AchievementCategory.OTHER]: 0,
+  [AchievementCategory.KNOWLEDGE_SHARING]: 0.05,
+  [AchievementCategory.OTHER]: 0.05,
 };
 
 /**
- * Recalculate the entire house score breakdown based on raw earned points and discipline.
- * This runs async to avoid blocking the HTTP request.
+ * Recalculate the house score breakdown based on approved achievements and category weights.
+ * For the active "Current" term, all semesters are included so sheet imports tagged with
+ * specific semesters (e.g. "Sem 3") count toward live house scores.
  */
 export async function recalculateHouseScores(termName: string = "Current") {
   const houses: House[] = ["RED", "BLUE", "GREEN", "PURPLE"];
@@ -40,7 +35,7 @@ export async function recalculateHouseScores(termName: string = "Current") {
       where: {
         status: "APPROVED",
         user: { house },
-        semester: termName === "Current" ? null : termName
+        ...(termName === "Current" ? {} : { semester: termName }),
       },
       select: { category: true, pointsAwarded: true }
     });

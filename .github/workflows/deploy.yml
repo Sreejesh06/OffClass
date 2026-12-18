@@ -10,44 +10,75 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Setup Node
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 10
+
+      - name: Use Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          
-      - name: Install pnpm
-        run: npm install -g pnpm
-      
+          node-version: 22
+          cache: "pnpm"
+
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: TypeScript Check (Client)
-        run: cd client && pnpm tsc --noEmit
-      
-      - name: TypeScript Check (Server)
-        run: cd server && pnpm tsc --noEmit
-      
-      - name: Run axe-core A11y tests
-        run: cd client && npm run test:a11y || echo "A11y tests failed, but not failing build yet (Non-blocking)"
+      - name: Generate Prisma Client & Typecheck Workspace
+        run: pnpm run typecheck
+
+      - name: Build Workspace
+        run: pnpm run build
+
+      - name: Run axe-core A11y checks
+        run: pnpm --filter client run test:a11y || echo "A11y check skipped or failed (non-blocking)"
 
   deploy:
     needs: build-and-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Run Migrations against Staging DB
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 10
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Run Migrations against Staging DB (if configured)
         env:
-          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
         run: |
-          cd server
-          npm install -g pnpm
-          pnpm install
-          npx prisma migrate deploy
-          
+          if [ -z "$STAGING_DATABASE_URL" ]; then
+            echo "STAGING_DATABASE_URL not configured — skipping staging migrations."
+            exit 0
+          fi
+          pnpm install --frozen-lockfile --filter server...
+          DATABASE_URL="$STAGING_DATABASE_URL" DIRECT_URL="$STAGING_DATABASE_URL" pnpm --filter server exec prisma migrate deploy
+
+      - name: Check Production SSH Configuration
+        id: check_ssh
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+          PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+        run: |
+          if [ -n "$PROD_HOST" ] && [ -n "$PROD_USER" ] && [ -n "$PROD_SSH_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "PROD_HOST not configured yet — skipping SSH deploy until AWS Lightsail VM is provisioned."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Deploy to Prod via SSH
-        uses: appleboy/ssh-action@master
+        if: steps.check_ssh.outputs.configured == 'true'
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.PROD_HOST }}
           username: ${{ secrets.PROD_USER }}

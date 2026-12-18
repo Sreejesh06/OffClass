@@ -175,10 +175,25 @@ GitHub → repository → **Settings → Secrets and variables → Actions → N
 | `POLYGON_AMOY_RPC_URL`, `BLOCKCHAIN_PRIVATE_KEY`, `ANCHOR_CONTRACT_ADDRESS` / `CRYPTID_REGISTRY_ADDRESS` | nightly jobs, optional | anchoring; without them the anchor step does nothing |
 | `NEON_DIRECT_URL` | backup | Neon direct string |
 | `AGE_RECIPIENT` | backup | the `age1...` public key from step 2 |
+| `MINIO_ENDPOINT`, `MINIO_REGION`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET` | storage keepalive | same Supabase S3 values as Vercel (prevents 7-day idle pause) |
 
 Then **Actions → Nightly jobs → Run workflow**, and **Actions → Database backup → Run workflow**.
 Both should go green, and the backup run should list a `cryptid-YYYY-MM-DD.dump.age` artifact.
 After that they run every night (02:00 and 02:30 IST).
+
+---
+
+## 5b. Live Google Sheets sync & fair house scoring
+
+House Cup standings in `/api/leaderboard/hall-of-fame` and `/api/leaderboard/house-score` are
+automatically **roster-normalized** (`avgHouseSize / houseMembers`) so smaller houses such as
+Purple compete on per-member merit rather than raw headcount.
+
+Teachers can connect Google Sheets in **Teacher Dashboard → Import sheet** using three free-tier modes:
+
+1. **Link-shared Google Sheet (zero setup):** Share the sheet as **Anyone with the link → Viewer** and paste its `#gid=...` URL. The Leaderboard checks for changes at most once every 45 seconds (via a distributed Redis lock and SHA-256 hash short-circuiting), and the nightly job syncs every active sheet.
+2. **Instant `<2s` webhook (works even on private college domain sheets):** Click **Instant webhook** on any connected sheet in the dashboard, copy the pre-filled Google Apps Script snippet into **Extensions → Apps Script**, and attach an **On edit** trigger. Every edit pushes directly to `/api/integrations/sheets/webhook` with `X-Sheet-Webhook-Secret`.
+3. **Optional Service Account (`GOOGLE_SERVICE_ACCOUNT_JSON`):** To pull private domain sheets directly without an Apps Script trigger, add a Google Cloud service account JSON credential to Vercel and GitHub Actions secrets and share the sheets view-only with its `client_email`.
 
 ---
 

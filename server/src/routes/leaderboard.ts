@@ -1,5 +1,7 @@
 import { Router, type Router as IRouter, type Request, type Response } from "express";
 import { getTopUsers, getOverallKey, getHouseKey } from "../lib/leaderboard.js";
+import { getFairHouseStandings } from "../lib/houseStandings.js";
+import { pollLinkedSheetsIfDue } from "../lib/googleSheetsSync.js";
 import { redis } from "../lib/redis.js";
 import { prisma } from "../lib/db.js";
 import { requireAuth, requireRole } from "../middlewares/requireAuth.js";
@@ -41,38 +43,23 @@ router.get("/house/:house", async (req: Request, res: Response): Promise<void> =
 
 router.get("/hall-of-fame", async (_req: Request, res: Response): Promise<void> => {
   try {
-    const topStudents = await prisma.user.findMany({
-      where: { role: "STUDENT" },
-      orderBy: { points: "desc" },
-      take: 3,
-      select: {
-        id: true,
-        name: true,
-        house: true,
-        points: true,
-        badges: {
-          include: { badge: true }
+    const [topStudents, fair] = await Promise.all([
+      prisma.user.findMany({
+        where: { role: "STUDENT" },
+        orderBy: { points: "desc" },
+        take: 3,
+        select: {
+          id: true,
+          name: true,
+          house: true,
+          points: true,
+          badges: {
+            include: { badge: true }
+          }
         }
-      }
-    });
-
-    const housePoints = await prisma.user.groupBy({
-      by: ['house'],
-      where: { role: "STUDENT" },
-      _sum: { points: true }
-    });
-
-    const houseMap = housePoints.reduce((acc, h) => {
-      acc[h.house] = h._sum.points || 0;
-      return acc;
-    }, {} as Record<string, number>);
-
-    const houseStandings = [
-      { name: 'Red', points: houseMap.RED || 0 },
-      { name: 'Blue', points: houseMap.BLUE || 0 },
-      { name: 'Green', points: houseMap.GREEN || 0 },
-      { name: 'Purple', points: houseMap.PURPLE || 0 },
-    ].sort((a, b) => b.points - a.points);
+      }),
+      getFairHouseStandings(),
+    ]);
 
     res.json({
       topStudents: topStudents.map((s, idx) => ({
@@ -83,7 +70,12 @@ router.get("/hall-of-fame", async (_req: Request, res: Response): Promise<void> 
         rank: idx + 1,
         badges: s.badges.length
       })),
-      houseStandings
+      houseStandings: fair.standings,
+      houseNormalization: {
+        totalStudents: fair.totalStudents,
+        avgHouseSize: fair.avgHouseSize,
+        method: fair.method,
+      },
     });
   } catch {
     res.status(500).json({ error: "Failed to fetch hall of fame" });
@@ -92,50 +84,80 @@ router.get("/hall-of-fame", async (_req: Request, res: Response): Promise<void> 
 
 /**
  * GET /api/leaderboard/house-score
- * Returns the weighted category breakdown and net score for each house.
+ * Returns the weighted category breakdown and roster-normalized net score for each house.
  */
 router.get("/house-score", async (req: Request, res: Response): Promise<void> => {
   try {
     const termName = typeof req.query.term === 'string' ? req.query.term : "Current";
 
-    // 1. Fetch cached weighted points
-    const points = await prisma.housePoints.findMany({
-      where: { termName }
-    });
+    const [points, records, fair] = await Promise.all([
+      prisma.housePoints.findMany({ where: { termName } }),
+      prisma.disciplineRecord.findMany({
+        where: { termName: termName === "Current" ? null : termName },
+        include: { user: { select: { house: true } } }
+      }),
+      getFairHouseStandings(),
+    ]);
 
-
-    // To get house-level discipline, we need to map userId -> house
-    // For now, simpler query: aggregate by fetching users
-    const records = await prisma.disciplineRecord.findMany({
-      where: { termName: termName === "Current" ? null : termName },
-      include: { user: { select: { house: true } } }
-    });
-    
     const penalties: Record<House, number> = { RED: 0, BLUE: 0, GREEN: 0, PURPLE: 0 };
     for (const r of records) {
       penalties[r.user.house] += r.pointsDeducted;
     }
 
-    const houseStandings = {
-      RED: { categories: {}, grossScore: 0, penalties: penalties.RED, netScore: 0 },
-      BLUE: { categories: {}, grossScore: 0, penalties: penalties.BLUE, netScore: 0 },
-      GREEN: { categories: {}, grossScore: 0, penalties: penalties.GREEN, netScore: 0 },
-      PURPLE: { categories: {}, grossScore: 0, penalties: penalties.PURPLE, netScore: 0 }
+    const metaByHouse = new Map(fair.standings.map((s) => [s.house, s]));
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+
+    type HouseScoreEntry = {
+      categories: Record<string, { earned: number; weighted: number }>;
+      memberCount: number;
+      multiplier: number;
+      rawGrossScore: number;
+      rawPenalties: number;
+      rawNetScore: number;
+      grossScore: number;
+      penalties: number;
+      netScore: number;
+    };
+
+    const makeBase = (house: House): HouseScoreEntry => {
+      const meta = metaByHouse.get(house);
+      return {
+        categories: {},
+        memberCount: meta?.memberCount ?? 0,
+        multiplier: meta?.multiplier ?? 1,
+        rawGrossScore: 0,
+        rawPenalties: penalties[house],
+        rawNetScore: 0,
+        grossScore: 0,
+        penalties: 0,
+        netScore: 0,
+      };
+    };
+
+    const houseStandings: Record<House, HouseScoreEntry> = {
+      RED: makeBase("RED"),
+      BLUE: makeBase("BLUE"),
+      GREEN: makeBase("GREEN"),
+      PURPLE: makeBase("PURPLE"),
     };
 
     for (const p of points) {
-      // @ts-ignore
+      const weighted = round2(p.weightedScore);
       houseStandings[p.house].categories[p.category] = {
         earned: p.earnedPoints,
-        weighted: Math.round(p.weightedScore * 100) / 100
+        weighted,
       };
-      // @ts-ignore
-      houseStandings[p.house].grossScore += Math.round(p.weightedScore * 100) / 100;
+      houseStandings[p.house].rawGrossScore = round2(
+        houseStandings[p.house].rawGrossScore + weighted
+      );
     }
 
-    for (const house of ["RED", "BLUE", "GREEN", "PURPLE"]) {
-      // @ts-ignore
-      houseStandings[house].netScore = houseStandings[house].grossScore - houseStandings[house].penalties;
+    for (const house of ["RED", "BLUE", "GREEN", "PURPLE"] as House[]) {
+      const entry = houseStandings[house];
+      entry.rawNetScore = round2(entry.rawGrossScore - entry.rawPenalties);
+      entry.grossScore = round2(entry.rawGrossScore * entry.multiplier);
+      entry.penalties = round2(entry.rawPenalties * entry.multiplier);
+      entry.netScore = round2(entry.grossScore - entry.penalties);
     }
 
     res.json({ termName, standings: houseStandings });
@@ -302,5 +324,19 @@ router.post(
     }
   }
 );
+
+/**
+ * POST /api/leaderboard/sync-sheets
+ * Throttled live sync trigger called by the Leaderboard UI.
+ * Uses a 45-second cooldown lock so multiple viewers never hammer Google Sheets.
+ */
+router.post("/sync-sheets", async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const result = await pollLinkedSheetsIfDue(45);
+    res.json(result);
+  } catch {
+    res.status(200).json({ synced: false, changed: false, throttled: false });
+  }
+});
 
 export default router;

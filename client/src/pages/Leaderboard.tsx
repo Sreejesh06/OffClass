@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Minus } from "lucide-react";
 import type { House } from "../components/ThemeProvider";
 import { useAuth } from "../contexts/AuthContext";
@@ -42,6 +42,11 @@ interface HallOfFameHouseStanding {
   name?: string;
   house?: string;
   points?: number;
+  rawPoints?: number;
+  memberCount?: number;
+  activeMemberCount?: number;
+  avgPointsPerMember?: number;
+  multiplier?: number;
 }
 
 const SEGMENT_OPTIONS: readonly SegmentedOptionItem[] = [
@@ -257,6 +262,7 @@ function PodiumCard({
 
 export function Leaderboard() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<House | "overall">("overall");
   const [page, setPage] = useState(1);
@@ -274,6 +280,8 @@ export function Leaderboard() {
       return res.data;
     },
     retry: 1,
+    refetchInterval: 30 * 1000,
+    refetchIntervalInBackground: false,
   });
 
   const { data: hallOfFameData } = useQuery({
@@ -283,8 +291,37 @@ export function Leaderboard() {
       return res.data;
     },
     retry: 1,
-    staleTime: 60 * 1000,
+    staleTime: 30 * 1000,
+    refetchInterval: 30 * 1000,
+    refetchIntervalInBackground: false,
   });
+
+  useEffect(() => {
+    let active = true;
+    const triggerSheetSync = async () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
+      try {
+        const res = await api.post<{ synced?: boolean; changed?: boolean }>(
+          "/leaderboard/sync-sheets",
+        );
+        if (active && res.data?.changed) {
+          void queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
+          void queryClient.invalidateQueries({ queryKey: ["hero-hall-of-fame"] });
+        }
+      } catch {
+        // Non-blocking background refresh
+      }
+    };
+
+    void triggerSheetSync();
+    const timer = window.setInterval(() => void triggerSheetSync(), 45_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [queryClient]);
 
   const rawEntries: LeaderboardEntry[] = useMemo(
     () => data?.leaderboard ?? [],
@@ -299,11 +336,19 @@ export function Leaderboard() {
 
   // Aggregate accurate 4-House Cup Standings from /leaderboard/hall-of-fame
   const houseCup = useMemo(() => {
-    const totals: Record<HouseId, number> = {
-      red: 0,
-      blue: 0,
-      green: 0,
-      purple: 0,
+    const emptyMeta = (): {
+      points: number;
+      rawPoints?: number;
+      memberCount?: number;
+      avgPointsPerMember?: number;
+      multiplier?: number;
+    } => ({ points: 0 });
+
+    const metaByHouse: Record<HouseId, ReturnType<typeof emptyMeta>> = {
+      red: emptyMeta(),
+      blue: emptyMeta(),
+      green: emptyMeta(),
+      purple: emptyMeta(),
     };
 
     const rawStandings: HallOfFameHouseStanding[] | undefined =
@@ -313,21 +358,28 @@ export function Leaderboard() {
       for (const item of rawStandings) {
         const key = matchHouseId(item.name ?? item.house);
         if (key) {
-          totals[key] = Number(item.points) || 0;
+          metaByHouse[key] = {
+            points: Number(item.points) || 0,
+            rawPoints: item.rawPoints !== undefined ? Number(item.rawPoints) : undefined,
+            memberCount: item.memberCount !== undefined ? Number(item.memberCount) : undefined,
+            avgPointsPerMember:
+              item.avgPointsPerMember !== undefined ? Number(item.avgPointsPerMember) : undefined,
+            multiplier: item.multiplier !== undefined ? Number(item.multiplier) : undefined,
+          };
         }
       }
     } else if (activeTab === "overall" && rawEntries.length > 0) {
       for (const entry of rawEntries) {
         const key = matchHouseId(entry.house);
         if (key) {
-          totals[key] += entry.points || 0;
+          metaByHouse[key].points += entry.points || 0;
         }
       }
     }
 
     const sorted = HOUSE_IDS.map((key) => ({
       ...HOUSE_PALETTE[key],
-      points: totals[key],
+      ...metaByHouse[key],
     })).sort((a, b) => b.points - a.points);
 
     const leaderPoints = sorted[0]?.points ?? 0;
@@ -457,8 +509,8 @@ export function Leaderboard() {
                 4-House Cup Standings
               </h2>
               <p className="text-xs text-muted-foreground">
-                Aggregated department house totals — click a house to inspect
-                its roster
+                Roster-balanced standings — weighted by house size so smaller
+                houses compete fairly
               </p>
             </div>
           </div>
@@ -575,6 +627,16 @@ export function Leaderboard() {
                       : `-${deficit.toLocaleString()} from #1`}
                   </span>
                 </div>
+
+                {house.memberCount !== undefined && house.memberCount > 0 ? (
+                  <p className="mt-1.5 m-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+                    {house.memberCount} members · {(house.multiplier ?? 1).toFixed(2)}× weight ·{" "}
+                    {(house.avgPointsPerMember ?? 0).toFixed(1)} avg
+                    {house.rawPoints !== undefined
+                      ? ` · raw ${house.rawPoints.toLocaleString()}`
+                      : ""}
+                  </p>
+                ) : null}
               </button>
             );
           })}

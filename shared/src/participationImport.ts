@@ -69,7 +69,8 @@ export type ImportField =
   | "scope"
   | "mode"
   | "days"
-  | "teamName";
+  | "teamName"
+  | "points";
 
 export type ColumnMapping = Partial<Record<ImportField, number>>;
 
@@ -87,12 +88,17 @@ const FIELD_KEYWORDS: Array<[ImportField, string[]]> = [
   ["mode", ["mode"]],
   ["days", ["no of days"]],
   ["teamName", ["name of the team"]],
+  ["points", ["points", "marks", "score"]],
 ];
 
 // Columns that hold personal contact details are never mapped to anything.
 const PRIVATE_HEADER = /contact|phone|mail/;
 
 const normaliseHeader = (h: string) => h.toLowerCase().replace(/\s+/g, " ").trim();
+
+export function isPrivateHeader(header: string): boolean {
+  return PRIVATE_HEADER.test(normaliseHeader(header));
+}
 
 /** Columns a teacher may map by hand: contact columns (phone, email) are never offered. */
 export function mappableColumns(headers: string[]): Array<{ index: number; header: string }> {
@@ -161,6 +167,7 @@ export const ImportRowSchema = z.object({
   result: z.enum(["PRIZE_WON", "PARTICIPATED"]),
   prizeAmount: z.string().max(100).optional(),
   details: z.string().max(1000).optional(),
+  points: z.number().int().min(0).max(1000).optional(),
 });
 export type ImportRow = z.infer<typeof ImportRowSchema>;
 
@@ -236,6 +243,22 @@ export function buildImportRows(
     const semester = Number.parseInt(cell(r, mapping.semester), 10);
     const prizeAmount = cell(r, mapping.prizeAmount);
     const details = detailsOf(r, mapping);
+
+    let explicitPoints: number | undefined;
+    if (mapping.points !== undefined) {
+      const rawPoints = cell(r, mapping.points);
+      if (rawPoints !== "") {
+        if (!/^\d+$/.test(rawPoints)) {
+          return void problems.push({ sourceRow, reason: "Invalid points value" });
+        }
+        const parsedPoints = Number.parseInt(rawPoints, 10);
+        if (parsedPoints < 0 || parsedPoints > 1000) {
+          return void problems.push({ sourceRow, reason: "Invalid points value" });
+        }
+        explicitPoints = parsedPoints;
+      }
+    }
+
     rows.push({
       sourceRow,
       rollNo,
@@ -246,8 +269,54 @@ export function buildImportRows(
       result: /prize won/i.test(cell(r, mapping.result)) ? "PRIZE_WON" : "PARTICIPATED",
       ...(prizeAmount ? { prizeAmount } : {}),
       ...(details ? { details } : {}),
+      ...(explicitPoints !== undefined ? { points: explicitPoints } : {}),
     });
   });
 
   return { rows, problems };
+}
+
+export type ParsedGoogleSheetUrl = {
+  sheetId: string;
+  gid: string;
+  normalizedUrl: string;
+};
+
+/**
+ * Extracts a Google Spreadsheet ID and optional tab GID from a standard Google Sheets URL or bare ID.
+ * Rejects published-to-web `/spreadsheets/d/e/...` links and non-Google domains to prevent SSRF.
+ */
+export function parseGoogleSheetUrl(
+  input: string,
+  gidOverride?: string
+): ParsedGoogleSheetUrl | null {
+  const trimmed = input.trim();
+  if (!trimmed || /\/spreadsheets\/d\/e\//i.test(trimmed)) return null;
+
+  let sheetId: string | null = null;
+  if (/^[a-zA-Z0-9-_]{15,120}$/.test(trimmed)) {
+    sheetId = trimmed;
+  } else {
+    const match = trimmed.match(
+      /^https?:\/\/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9-_]{15,120})(?:[/?#]|$)/i
+    );
+    if (match?.[1]) sheetId = match[1];
+  }
+  if (!sheetId) return null;
+
+  let gid = "0";
+  const override = gidOverride?.trim();
+  if (override) {
+    if (!/^\d{1,12}$/.test(override)) return null;
+    gid = override;
+  } else {
+    const gidMatch = trimmed.match(/[?&#]gid=(\d{1,12})/);
+    if (gidMatch?.[1]) gid = gidMatch[1];
+  }
+
+  return {
+    sheetId,
+    gid,
+    normalizedUrl: `https://docs.google.com/spreadsheets/d/${sheetId}/edit#gid=${gid}`,
+  };
 }
