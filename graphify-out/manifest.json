@@ -390,9 +390,9 @@
     "semantic_hash": ""
   },
   "server/src/routes/auth.ts": {
-    "mtime": 1797604613.6305397,
-    "seen": 1797608323.620995,
-    "ast_hash": "3e5a404648c3f3836004eccffd65bfbc",
+    "mtime": 1797613644.6243968,
+    "seen": 1797613700.258296,
+    "ast_hash": "9a3b00de99d32060141dfe7322aad5f9",
     "semantic_hash": ""
   },
   "server/src/routes/badges.ts": {
@@ -2190,15 +2190,15 @@
     "semantic_hash": ""
   },
   "server/src/__tests__/serverless.test.ts": {
-    "mtime": 1797604613.6263592,
-    "seen": 1797608323.620041,
-    "ast_hash": "cfb6f22d42c273cfc80b9230a5569b02",
+    "mtime": 1797613567.5325377,
+    "seen": 1797613700.257271,
+    "ast_hash": "fe9dcf3519cbd682315c031588d48657",
     "semantic_hash": ""
   },
   "server/src/app.ts": {
-    "mtime": 1797608261.3694415,
-    "seen": 1797608323.620074,
-    "ast_hash": "e68192c498e1843c16d7554a9d06dcf9",
+    "mtime": 1797613567.5130436,
+    "seen": 1797613700.257308,
+    "ast_hash": "e43b8834c08678dec7a7b5c76e37fee8",
     "semantic_hash": ""
   },
   "server/src/jobs/anchorPending.ts": {

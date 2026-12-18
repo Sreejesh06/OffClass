@@ -50,6 +50,18 @@ describe("rate limits survive across instances", () => {
     const keys = await redis.keys("rl:auth:*");
     expect(keys.length).toBeGreaterThan(0);
   });
+
+  it("allows distinct student accounts from the same campus Wi-Fi NAT IP without 429", async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const res = await request(app)
+        .post("/api/auth/login")
+        .set("X-Forwarded-For", "203.0.113.42")
+        .send({ email: `campus-student-${i}@sece.ac.in`, password: "wrong-password" });
+      statuses.push(res.status);
+    }
+    expect(statuses.every((s) => s === 401)).toBe(true);
+  });
 });
 
 describe("rate limits fail open when Redis is unavailable", () => {

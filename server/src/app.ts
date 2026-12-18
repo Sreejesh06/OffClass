@@ -3,7 +3,8 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import pinoHttp from "pino-http";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import jwt from "jsonwebtoken";
 import authRoutes from "./routes/auth.js";
 import notificationRoutes from "./routes/notifications.js";
 import leaderboardRoutes from "./routes/leaderboard.js";
@@ -117,11 +118,30 @@ app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 app.use(cookieParser());
 
+function getRateLimitUserId(req: express.Request): string | null {
+  const token = req.cookies?.access_token;
+  if (typeof token !== "string" || !token || !process.env.JWT_SECRET) {
+    return null;
+  }
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET) as { userId?: string };
+    return typeof decoded?.userId === "string" && decoded.userId ? decoded.userId : null;
+  } catch {
+    return null;
+  }
+}
+
 // General browsing throttle stays in memory (per instance): a Redis count on every request
-// would exhaust the free Redis tier. Brute-force-sensitive limiters use RedisRateLimitStore.
+// would exhaust the free Redis tier. Authenticated students are keyed per userId so a shared
+// campus Wi-Fi NAT IP never throttles the whole department; unauthenticated IP browsing gets
+// a generous campus-NAT ceiling.
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // Generous limit for normal student browsing
+  max: (req) => (getRateLimitUserId(req) ? 300 : 1500),
+  keyGenerator: (req) => {
+    const userId = getRateLimitUserId(req);
+    return userId ? `user:${userId}` : `ip:${ipKeyGenerator(req.ip || "unknown")}`;
+  },
   standardHeaders: true,
   legacyHeaders: false,
   skip: (req) => req.path === "/health",

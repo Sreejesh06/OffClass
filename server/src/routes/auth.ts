@@ -17,7 +17,7 @@ import { requireAuth } from "../middlewares/requireAuth.js";
 import { sendEmail } from "../lib/mailer.js";
 import { logAction } from "../lib/audit.js";
 import { z } from "zod";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { RedisRateLimitStore } from "../lib/rateLimitStore.js";
 import type { House } from "@prisma/client";
 
@@ -33,21 +33,63 @@ function getFrontendBaseUrl(): string {
   return (raw.split(",")[0] || "http://localhost:5173").trim().replace(/\/+$/, "");
 }
 
-// Strict limiter specifically targeting brute-force sensitive endpoints
+function extractAuthAccountKey(req: Request): string {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const rawIdentifier =
+    typeof body.email === "string" && body.email.trim()
+      ? body.email
+      : typeof body.username === "string" && body.username.trim()
+        ? body.username
+        : null;
+  if (rawIdentifier) {
+    return rawIdentifier.trim().toLowerCase().slice(0, 160);
+  }
+  const rawToken =
+    typeof body.tempToken === "string" && body.tempToken.trim()
+      ? body.tempToken
+      : typeof body.token === "string" && body.token.trim()
+        ? body.token
+        : null;
+  if (rawToken) {
+    return `tok:${hashToken(rawToken.trim()).slice(0, 16)}`;
+  }
+  return "anon";
+}
+
+// High-ceiling per-IP shield (in-memory to avoid extra Redis commands or doubled Redis
+// timeouts) so 500 students sharing one college Wi-Fi NAT IP can sign up or log in
+// simultaneously while flooding thousands of random emails from one IP is still blocked.
+const authCampusIpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  keyGenerator: (req) => ipKeyGenerator(req.ip || "unknown"),
+  message: {
+    error: "Too many authentication requests from this network, please try again shortly.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Strict brute-force limiter scoped by (IP + account) so one student's typos or a shared
+// campus Wi-Fi NAT IP never lock out other students.
 const authLimiter = rateLimit({
   store: new RedisRateLimitStore({ prefix: "auth" }),
   // A Redis outage should skip limiting, not lock everyone out of login.
   passOnStoreError: true,
   windowMs: 15 * 60 * 1000,
   max: 15,
+  keyGenerator: (req) =>
+    `${ipKeyGenerator(req.ip || "unknown")}:${extractAuthAccountKey(req)}`,
   message: {
-    error: "Too many attempts from this IP, please try again after 15 minutes.",
+    error: "Too many attempts for this account from your network, please try again after 15 minutes.",
   },
   standardHeaders: true,
   legacyHeaders: false,
 });
 
-router.post("/signup", authLimiter, async (req, res): Promise<void> => {
+const authGuards = [authCampusIpLimiter, authLimiter];
+
+router.post("/signup", ...authGuards, async (req: Request, res: Response): Promise<void> => {
   try {
     const payload = SignupPayloadSchema.parse(req.body);
     const normalizedEmail = payload.email.trim().toLowerCase();
@@ -148,7 +190,7 @@ router.post("/signup", authLimiter, async (req, res): Promise<void> => {
   }
 });
 
-router.post("/login", authLimiter, async (req, res): Promise<void> => {
+router.post("/login", ...authGuards, async (req: Request, res: Response): Promise<void> => {
   try {
     const payload = LoginPayloadSchema.parse(req.body);
     const rawIdentifier = (payload.username || payload.email || "").trim();
@@ -414,7 +456,7 @@ router.get("/me", requireAuth, async (req: Request, res: Response): Promise<void
   }
 });
 
-router.post("/login/totp", authLimiter, async (req: Request, res: Response): Promise<void> => {
+router.post("/login/totp", ...authGuards, async (req: Request, res: Response): Promise<void> => {
   try {
     const { tempToken, code } = req.body ?? {};
     if (typeof tempToken !== "string" || typeof code !== "string") {
@@ -535,7 +577,7 @@ router.post("/2fa/verify-setup", requireAuth, async (req: Request, res: Response
   }
 });
 
-router.post("/resend-verification", authLimiter, async (req: Request, res: Response): Promise<void> => {
+router.post("/resend-verification", ...authGuards, async (req: Request, res: Response): Promise<void> => {
   try {
     const rawEmail = req.body?.email;
     if (typeof rawEmail !== "string" || !rawEmail.trim()) {
@@ -624,7 +666,7 @@ router.post("/verify-email", async (req: Request, res: Response): Promise<void> 
   }
 });
 
-router.post("/forgot-password", authLimiter, async (req: Request, res: Response): Promise<void> => {
+router.post("/forgot-password", ...authGuards, async (req: Request, res: Response): Promise<void> => {
   try {
     const rawEmail = req.body?.email;
     if (typeof rawEmail !== "string" || !rawEmail.trim()) {
@@ -676,7 +718,7 @@ const ResetPasswordPayloadSchema = z.object({
   password: PasswordSchema,
 });
 
-router.post("/reset-password", authLimiter, async (req: Request, res: Response): Promise<void> => {
+router.post("/reset-password", ...authGuards, async (req: Request, res: Response): Promise<void> => {
   try {
     const { token, password } = ResetPasswordPayloadSchema.parse(req.body);
 
