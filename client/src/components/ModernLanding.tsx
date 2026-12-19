@@ -378,7 +378,7 @@ export const ModernLanding: React.FC = () => {
                 />
               </div>
 
-              <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
+              <p className="max-w-sm text-sm leading-relaxed text-muted-foreground md:text-right">
                 How semester points, linked accounts, perks, and anonymous reporting work.
               </p>
             </div>
