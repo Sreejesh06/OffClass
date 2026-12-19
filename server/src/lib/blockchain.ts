@@ -174,7 +174,7 @@ export async function mintAchievementSBT(
 
 /**
  * Performs a fast read-only on-chain verification against CryptidRegistry or AchievementAnchor.
- * Returns null if no contract is configured or RPC times out.
+ * Returns null if no contract is configured or RPC times out / fails.
  */
 export async function verifyHashOnChain(
   expectedHex: string,
@@ -185,50 +185,72 @@ export async function verifyHashOnChain(
   if (!contractAddr) return null;
 
   const cleanHex = expectedHex.trim().replace(/^0x/i, "").toLowerCase();
-  const provider = getProvider(4000);
+  const RPC_TIMEOUT_MS = 4000;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const checkPromise = (async (): Promise<boolean | null> => {
+    try {
+      const provider = getProvider(RPC_TIMEOUT_MS);
+      const registry = new ethers.Contract(
+        contractAddr,
+        [
+          "function verifyHash(string certificateHash) external view returns (bool, address)",
+          "function achievementHashes(bytes32) external view returns (bytes32)",
+        ],
+        provider
+      );
+
+      let hadContractResponse = false;
+
+      try {
+        const [anchoredPlain] = await (registry as any).verifyHash(cleanHex);
+        hadContractResponse = true;
+        if (anchoredPlain === true) return true;
+        const [anchoredPrefixed] = await (registry as any).verifyHash(`0x${cleanHex}`);
+        if (anchoredPrefixed === true) return true;
+      } catch (err: any) {
+        const code = err?.code;
+        if (code === "TIMEOUT" || code === "NETWORK_ERROR" || code === "SERVER_ERROR") {
+          return null;
+        }
+        // Contract may be AchievementAnchor (bytes32 mapping only)
+      }
+
+      if (recordId) {
+        try {
+          const onChainBytes32: string = await (registry as any).achievementHashes(
+            uuidToBytes32(recordId)
+          );
+          hadContractResponse = true;
+          if (
+            onChainBytes32 &&
+            onChainBytes32 !== ethers.ZeroHash &&
+            onChainBytes32.toLowerCase() === `0x${cleanHex}`
+          ) {
+            return true;
+          }
+          if (onChainBytes32 && onChainBytes32 !== ethers.ZeroHash) {
+            return false;
+          }
+        } catch {
+          // Ignore if method unsupported or RPC failed
+        }
+      }
+
+      return hadContractResponse ? false : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const timeoutPromise = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), RPC_TIMEOUT_MS);
+  });
 
   try {
-    const registry = new ethers.Contract(
-      contractAddr,
-      [
-        "function verifyHash(string certificateHash) external view returns (bool, address)",
-        "function achievementHashes(bytes32) external view returns (bytes32)",
-      ],
-      provider
-    );
-
-    try {
-      const [anchoredPlain] = await (registry as any).verifyHash(cleanHex);
-      if (anchoredPlain === true) return true;
-      const [anchoredPrefixed] = await (registry as any).verifyHash(`0x${cleanHex}`);
-      if (anchoredPrefixed === true) return true;
-    } catch {
-      // Contract may be AchievementAnchor (bytes32 mapping only)
-    }
-
-    if (recordId) {
-      try {
-        const onChainBytes32: string = await (registry as any).achievementHashes(
-          uuidToBytes32(recordId)
-        );
-        if (
-          onChainBytes32 &&
-          onChainBytes32 !== ethers.ZeroHash &&
-          onChainBytes32.toLowerCase() === `0x${cleanHex}`
-        ) {
-          return true;
-        }
-        if (onChainBytes32 && onChainBytes32 !== ethers.ZeroHash) {
-          return false;
-        }
-      } catch {
-        // Ignore if method unsupported
-      }
-    }
-
-    return false;
-  } catch {
-    return null;
+    return await Promise.race([checkPromise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -247,4 +269,15 @@ export function computeCertificateHash(certificate: {
   fileKey: string;
 }): string {
   return createHash("sha256").update(certificate.fileKey).digest("hex");
+}
+
+export function computeProfileSummaryHash(profile: {
+  id: string;
+  house: string;
+  points: number;
+  approvedIds: string[];
+}): string {
+  const sortedIds = [...profile.approvedIds].sort();
+  const data = `${profile.id}:${profile.house}:${profile.points}:${sortedIds.join(",")}`;
+  return createHash("sha256").update(data).digest("hex");
 }

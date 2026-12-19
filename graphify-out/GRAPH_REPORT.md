@@ -1,17 +1,17 @@
 # Graph Report - Cryptid  (2026-12-19)
 
 ## Corpus Check
-- 381 files · ~859,870 words
+- 390 files · ~877,822 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 20 file(s) not represented in the graph (top: (none) 6, .css 6, .example 3)
 
 ## Summary
-- 2355 nodes · 4198 edges · 152 communities (121 shown, 18 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 45 edges (avg confidence: 0.85)
+- 2476 nodes · 4538 edges · 165 communities (132 shown, 20 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 46 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `4ce56376`
+- Built from commit: `2a49f0c7`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -31,7 +31,7 @@
 - e2e/package.json
 - IERC1155Receiver
 - client/tsconfig.json
-- useAuth
+- shared/src/index.ts
 - Cryptid — Project Context
 - IsometricNotaryPipeline.tsx
 - cc9e7343dc0eae1a2cf810ba2962241392502074.md
@@ -41,21 +41,21 @@
 - AdminIamTab.tsx
 - backup.sh
 - init-db.sh
-- googleSheetsSync.ts
-- ProfilePortfolio.tsx
+- admin.ts
+- lucide-react
 - components.json
 - dependencies
 - integrations.ts
 - AdminDashboard.tsx
-- ManagePerkModal.tsx
-- App.tsx
+- alert.tsx
+- react
 - seedRubric.ts
-- AdminParticipationTab.tsx
+- verify.spec.ts
 - routes/iam.ts
 - B. OWASP Top 10 Verification
-- src/participationImport.ts
+- googleSheetsSync.ts
 - test-heatmap.cjs
-- react
+- emailGuard.ts
 - 2. Exact Infrastructure Requirements (Compute, RAM, Storage & Network Math)
 - FooterMiniGame.tsx
 - query.cjs
@@ -92,7 +92,7 @@
 - Cryptid — Final Codebase Audit (V4)
 - compilerOptions
 - opensourceui/index.ts
-- routes/auth.ts
+- Login.tsx
 - annotated-text.tsx
 - SwapyFeatures.tsx
 - seedDepartmentStudents.ts
@@ -109,59 +109,72 @@
 - thermal-receipt.tsx
 - Azure Production Deployment Plan for Cryptid
 - Importing hackathon/CTF participation sheets into the approval queue
-- Permission
+- playwright.verify.config.ts
 - compilerOptions
 - houses.ts
-- alert.tsx
-- HousesShowcase.tsx
+- systemConfig.ts
+- houseStandings.ts
 - ScrollVelocity.tsx
 - terminal-log-card.tsx
 - segmented-toggle-button.tsx
 - progress-ring-card.tsx
 - stacked-cards-effect.tsx
-- SpaceParticles.tsx
+- notch-navbar.tsx
 - Complaints.tsx
+- ProfilePortfolio.tsx
 - huge/index.ts
 - award-0-1-icon.tsx
-- SkillsToolsCombobox.tsx
-- bell-ring-icon.tsx
-- OpportunityCompose.tsx
-- chart-line-icon.tsx
-- cryptid-loader.tsx
-- src/iam.ts
-- fire-icon.tsx
-- admin.ts
-- vite.config.ts
-- sticky-note-polaroid-frame.tsx
-- FoldText.tsx
-- qr-code-scan-icon.tsx
-- docker-entrypoint.sh
-- tabs.tsx
-- settings-0-1-icon.tsx
+- alert-0-2-icon.tsx
 - arrow-right-0-2-icon.tsx
+- OpportunityCompose.tsx
+- opportunities.ts
+- cryptid-loader.tsx
+- ModernLanding.tsx
+- fire-icon.tsx
+- batch.test.ts
+- file-check-icon.tsx
+- sticky-note-polaroid-frame.tsx
+- home-0-1-icon.tsx
+- id-verified-icon.tsx
+- layers-0-1-icon.tsx
+- docker-entrypoint.sh
+- settings-0-1-icon.tsx
+- sparkles-icon.tsx
+- trophy-icon.tsx
 - check-icon.tsx
-- code-icon.tsx
-- compass-0-1-icon.tsx
+- arrow-up-right-0-1-icon.tsx
+- SkillsToolsCombobox.tsx
 - user-group-icon.tsx
 - HeroLeaderboardMockup.tsx
 - security-lock-icon.tsx
-- trophy-icon.tsx
-- mailer.ts
-- HallOfFame.tsx
-- houseStandings.ts
-- layers-0-1-icon.tsx
 - scripts
+- GitHubStarButton.tsx
+- HousesShowcase.tsx
+- FoldText.tsx
+- LenisCascadeDeck.tsx
+- tabs.tsx
+- SpaceParticles.tsx
 - github-icon.tsx
-- sparkles-icon.tsx
+- credentialId.ts
+- badge-check-icon.tsx
+- bell-ring-icon.tsx
 - jobs.exit.test.ts
 - spotlight-bar.tsx
+- compass-0-1-icon.tsx
+- sliders-horizontal-icon.tsx
+- terminal-icon.tsx
+- user-icon.tsx
+- eye-off-icon.tsx
+- lock-keyhole-icon.tsx
+- qr-code-scan-icon.tsx
+- prisma
 
 ## God Nodes (most connected - your core abstractions)
-1. `react` - 120 edges
+1. `react` - 121 edges
 2. `TypedDeferredTopicFilter` - 53 edges
 3. `TypedListener` - 53 edges
-4. `lucide-react` - 52 edges
-5. `prisma` - 45 edges
+4. `lucide-react` - 53 edges
+5. `prisma` - 47 edges
 6. `api` - 37 edges
 7. `@tanstack/react-query` - 33 edges
 8. `useAuth()` - 33 edges
@@ -169,21 +182,21 @@
 10. `react-router-dom` - 30 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `Houses()` --calls--> `formatBatchBadge()`  [EXTRACTED]
+  client/src/pages/Houses.tsx → shared/src/utils/batch.ts
+- `formatPublicStudent()` --calls--> `deriveStudentBatch()`  [EXTRACTED]
+  server/src/routes/spotlights.ts → shared/src/utils/batch.ts
 - `IamUserOverride` --references--> `Permission`  [EXTRACTED]
+  client/src/components/AdminIamTab.tsx → shared/src/iam.ts
+- `IamDirectoryUser` --references--> `Permission`  [EXTRACTED]
   client/src/components/AdminIamTab.tsx → shared/src/iam.ts
 - `IamDirectoryUser` --references--> `House`  [EXTRACTED]
   client/src/components/AdminIamTab.tsx → shared/src/schemas/user.ts
-- `AuditLogItem` --references--> `Role`  [EXTRACTED]
-  client/src/components/AdminIamTab.tsx → shared/src/schemas/user.ts
-- `AdminIamTab()` --calls--> `computeEffectivePermissions()`  [EXTRACTED]
-  client/src/components/AdminIamTab.tsx → shared/src/iam.ts
-- `AdminImportTab()` --calls--> `parseCsv()`  [EXTRACTED]
-  client/src/components/AdminImportTab.tsx → shared/src/participationImport.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (152 total, 18 thin omitted)
+## Communities (165 total, 20 thin omitted)
 
 ### Community 0 - "compilerOptions"
 Cohesion: 0.09
@@ -191,7 +204,7 @@ Nodes (22): compilerOptions, allowArbitraryExtensions, allowImportingTsExtension
 
 ### Community 1 - "server/package.json"
 Cohesion: 0.06
-Nodes (33): ioredis, pino, pino-pretty, prisma, tsup, tsx, @types/bcrypt, @types/cookie-parser (+25 more)
+Nodes (31): ioredis, pino, pino-pretty, prisma, tsup, tsx, @types/bcrypt, @types/cookie-parser (+23 more)
 
 ### Community 2 - "shared/package.json"
 Cohesion: 0.10
@@ -207,7 +220,7 @@ Nodes (17): compilerOptions, declaration, declarationMap, exactOptionalPropertyT
 
 ### Community 5 - "client/package.json"
 Cohesion: 0.07
-Nodes (26): axios, ethers, @playwright/test, shared, @types/node, typescript, name, private (+18 more)
+Nodes (28): axios, ethers, @playwright/test, shared, @types/node, typescript, name, private (+20 more)
 
 ### Community 6 - "package.json"
 Cohesion: 0.05
@@ -215,11 +228,11 @@ Nodes (36): puppeteer, author, dependencies, puppeteer, description, keywords, l
 
 ### Community 7 - "syncWorker.ts"
 Cohesion: 0.07
-Nodes (41): bullmq, SUPPORTED, syncAll(), syncAllActiveSheets(), CodeforcesRaw, fetchCodeforces(), parseCodeforces(), countDifficultyBucket() (+33 more)
+Nodes (42): bullmq, SUPPORTED, syncAll(), CodeforcesRaw, fetchCodeforces(), parseCodeforces(), countDifficultyBucket(), fetchGfg() (+34 more)
 
 ### Community 8 - "app.ts"
-Cohesion: 0.06
-Nodes (42): cookie-parser, cors, express, helmet, pino-http, allowedOrigins, ANONYMOUS_AIRGAP_PATHS, apiLimiter (+34 more)
+Cohesion: 0.05
+Nodes (57): cookie-parser, cors, express, helmet, otplib, pino-http, qrcode, allowedOrigins (+49 more)
 
 ### Community 9 - ".oxlintrc.json"
 Cohesion: 0.33
@@ -241,9 +254,9 @@ Nodes (25): dependencies, server, devDependencies, bcryptjs, dotenv, @playwright
 Cohesion: 0.12
 Nodes (5): _abi, IERC1155Receiver__factory, extensions, IERC1155Receiver, IERC1155ReceiverInterface
 
-### Community 15 - "useAuth"
+### Community 15 - "shared/src/index.ts"
 Cohesion: 0.12
-Nodes (21): OpportunityBoard, ComposeOpportunityCard(), HOUSES, OPPORTUNITY_TYPES, HOUSE_BADGES, InterestedStudent, InterestedStudentsModal(), InterestedStudentsModalProps (+13 more)
+Nodes (20): OpportunityBoard, ComposeOpportunityCard(), HOUSES, OPPORTUNITY_TYPES, InterestedStudent, InterestedStudentsModal(), NotificationBell(), OpportunityCard() (+12 more)
 
 ### Community 16 - "Cryptid — Project Context"
 Cohesion: 0.15
@@ -262,16 +275,16 @@ Cohesion: 0.50
 Nodes (3): Expanding the Oxlint configuration, React Compiler, React + TypeScript + Vite
 
 ### Community 22 - "AdminIamTab.tsx"
-Cohesion: 0.12
-Nodes (19): AdminIamTab(), ALL_HOUSES, ALL_ROLES, AUDIT_ACTION_LABELS, AUDIT_TARGET_OPTIONS, extractApiError(), formatAuditAction(), formatAuditTargetType() (+11 more)
+Cohesion: 0.10
+Nodes (25): AdminIamTab(), ALL_HOUSES, ALL_ROLES, AUDIT_ACTION_LABELS, AUDIT_TARGET_OPTIONS, AuditLogItem, extractApiError(), formatAuditAction() (+17 more)
 
-### Community 27 - "googleSheetsSync.ts"
-Cohesion: 0.11
-Nodes (27): main(), prisma, base64UrlEncode(), describeRow(), fetchGoogleSheetCsv(), getOptionalGoogleBearerToken(), pollLinkedSheetsIfDue(), resetSheetPollCooldownForTests() (+19 more)
+### Community 27 - "admin.ts"
+Cohesion: 0.13
+Nodes (21): main(), prisma, awardPoints(), getHouseKey(), getOverallKey(), getTopUsers(), getUserRank(), LeaderboardUserRow (+13 more)
 
-### Community 28 - "ProfilePortfolio.tsx"
-Cohesion: 0.06
-Nodes (48): ProfilePortfolio, Redeem, AchievementCategory, AchievementModal(), AchievementModalProps, CATEGORY_OPTIONS, FieldErrors, STANDING_PRESETS (+40 more)
+### Community 28 - "lucide-react"
+Cohesion: 0.08
+Nodes (36): AchievementCategory, AchievementModal(), AchievementModalProps, CATEGORY_OPTIONS, FieldErrors, STANDING_PRESETS, toLocalISODate(), ALLOWED_AVATAR_TYPES (+28 more)
 
 ### Community 29 - "components.json"
 Cohesion: 0.09
@@ -286,48 +299,48 @@ Cohesion: 0.09
 Nodes (38): @aws-sdk/client-s3, @aws-sdk/s3-request-presigner, file-type, anchorPending(), SBT_IDS, ACHIEVEMENT_ANCHOR_ABI, anchorCertificateHash(), blockchainEnabled() (+30 more)
 
 ### Community 32 - "AdminDashboard.tsx"
-Cohesion: 0.07
-Nodes (33): AdminDashboard, AdminDisciplineTab(), DisciplineRecord, formatShortDate(), HOUSE_FILTERS, LogPenaltyModalProps, SearchStudentResult, SEVERITY_PRESETS (+25 more)
+Cohesion: 0.06
+Nodes (39): AdminDisciplineTab(), DisciplineRecord, formatShortDate(), HOUSE_FILTERS, LogPenaltyModalProps, SearchStudentResult, SEVERITY_PRESETS, AdminParticipationTab() (+31 more)
 
-### Community 33 - "ManagePerkModal.tsx"
-Cohesion: 0.19
-Nodes (10): COST_PRESETS, EditablePerk, ManagePerkModalProps, Button(), ButtonProps, buttonVariants, Input(), Label() (+2 more)
+### Community 33 - "alert.tsx"
+Cohesion: 0.24
+Nodes (5): Alert(), alertVariants, Badge(), badgeVariants, class-variance-authority
 
-### Community 34 - "App.tsx"
-Cohesion: 0.05
-Nodes (33): App(), ForgotPassword, Home, Houses, Login, queryClient, ResetPassword, Signup (+25 more)
+### Community 34 - "react"
+Cohesion: 0.06
+Nodes (34): AdminDashboard, App(), ForgotPassword, Houses, Leaderboard, Login, ProfilePortfolio, queryClient (+26 more)
 
-### Community 36 - "AdminParticipationTab.tsx"
-Cohesion: 0.18
-Nodes (10): AdminParticipationTab(), BATCH_SUGGESTIONS, Entry, HOUSE_FILTERS, Report, SortKey, STATUS_OPTIONS, StudentRow (+2 more)
+### Community 36 - "verify.spec.ts"
+Cohesion: 0.15
+Nodes (10): ApiBehavior, DISALLOWED_JARGON, encodeVerifyHashResult(), JsonRpcRequest, resolveJsonRpcItem(), RpcBehavior, SAMPLE_RECORD, setupVerifyMocks() (+2 more)
 
 ### Community 37 - "routes/iam.ts"
-Cohesion: 0.11
-Nodes (26): CachedEntry, getRolePolicies(), hasPermission(), invalidateIamPolicyCache(), invalidateIamUserCache(), resolveUserAccess(), revokeUserSessions(), sanitizeRolePermissions() (+18 more)
+Cohesion: 0.08
+Nodes (39): AuthContextType, CachedEntry, getRolePolicies(), hasPermission(), invalidateIamPolicyCache(), invalidateIamUserCache(), ResolvedUserAccess, resolveUserAccess() (+31 more)
 
 ### Community 38 - "B. OWASP Top 10 Verification"
 Cohesion: 0.10
 Nodes (19): 10. Server-Side Request Forgery (SSRF), 1. Broken Access Control, 2. Cryptographic Failures, 3. Injection, 4. Insecure Design, 5. Security Misconfiguration, 6. Vulnerable and Outdated Components, 7. Identification and Authentication Failures (+11 more)
 
-### Community 39 - "src/participationImport.ts"
-Cohesion: 0.08
-Nodes (40): AdminImportTab(), AdminImportTabProps, buildAppsScriptSnippet(), FIELDS, LinkedSheetRecord, OPTIONAL_FIELDS, PreviewRow, REQUIRED_FIELDS (+32 more)
+### Community 39 - "googleSheetsSync.ts"
+Cohesion: 0.06
+Nodes (56): AdminImportTab(), AdminImportTabProps, buildAppsScriptSnippet(), FIELDS, LinkedSheetRecord, OPTIONAL_FIELDS, PreviewRow, REQUIRED_FIELDS (+48 more)
 
 ### Community 40 - "test-heatmap.cjs"
 Cohesion: 0.25
 Nodes (7): map, monthLabels, months, result, startDate, today, weeks
 
-### Community 41 - "react"
-Cohesion: 0.14
-Nodes (13): AestheticBackground(), AestheticBackgroundProps, readReducedMotion(), CryptidLogo, CryptidLogoProps, SIZE_MAP, Layout(), FAQ_ITEMS (+5 more)
+### Community 41 - "emailGuard.ts"
+Cohesion: 0.09
+Nodes (41): nodemailer, EmailGuardDenyReason, EmailGuardError, EmailGuardKind, EmailQuotaDecision, EmailValidationResult, getBrevoDailyLimit(), getBrevoDailyRedisKey() (+33 more)
 
 ### Community 42 - "2. Exact Infrastructure Requirements (Compute, RAM, Storage & Network Math)"
 Cohesion: 0.10
 Nodes (20): 1. Final Architecture Decision: Which Vendors & Services We Rely On, 2.1 Compute & RAM Breakdown (Why `2 vCPU / 4 GB RAM` Is the Launch Sweet Spot), 2.2 Storage Requirements (Block SSD vs. Object Storage), 2.3 Network, Bandwidth & Security Requirements, 2.4 Six Repo-Verified "Gotchas" You Must Know Before Going Live, 2.5 Scaling Roadmap (500 → 10,000 Students Without Code Changes), 2. Exact Infrastructure Requirements (Compute, RAM, Storage & Network Math), 3.1 Why Pure Cloudflare Workers Fails for Cryptid's Backend (+12 more)
 
 ### Community 43 - "FooterMiniGame.tsx"
-Cohesion: 0.07
-Nodes (40): EXTERNAL_LINKS, Footer(), Ball, BonusCapsule, Brick, buildBrickWall(), CAPSULE_STYLES, COMBO_FREQS (+32 more)
+Cohesion: 0.08
+Nodes (36): Ball, BonusCapsule, Brick, buildBrickWall(), CAPSULE_STYLES, COMBO_FREQS, CONFETTI_COLORS, ConfettiPiece (+28 more)
 
 ### Community 50 - "LogoLoop.tsx"
 Cohesion: 0.33
@@ -370,8 +383,8 @@ Cohesion: 0.09
 Nodes (4): TypedDeferredTopicFilter, TypedEventLog, SafeCast, Strings
 
 ### Community 61 - "db.ts"
-Cohesion: 0.14
-Nodes (9): jsonwebtoken, supertest, vitest, app, startAnchorSchedule(), prisma, startSyncWorkers, get() (+1 more)
+Cohesion: 0.12
+Nodes (12): jsonwebtoken, supertest, vitest, app, startAnchorSchedule(), generateAccessToken(), prisma, startSyncWorkers (+4 more)
 
 ### Community 62 - "emailTemplates.ts"
 Cohesion: 0.27
@@ -386,12 +399,12 @@ Cohesion: 0.05
 Nodes (42): 1. System Architecture, 2. Quickstart: Local Development, 3. Production Server Prerequisites, 4. Production Deployment Steps, 5. Operational Maintenance, 6. Automated Encrypted Backups & Disaster Recovery, 7. Troubleshooting Common Issues, Applying Future Updates (+34 more)
 
 ### Community 65 - "AuthContext.tsx"
-Cohesion: 0.14
-Nodes (19): Leaderboard, House, normalizeHouse(), ThemeContext, ThemeContextType, ThemeProvider(), useTheme(), AuthContext (+11 more)
+Cohesion: 0.11
+Nodes (26): HallOfFame, House, normalizeHouse(), ThemeContext, ThemeContextType, ThemeProvider(), useTheme(), AuthContext (+18 more)
 
 ### Community 66 - "complaints.ts"
-Cohesion: 0.10
-Nodes (17): express-rate-limit, notifyAdminsAndTeachers(), generateChallenge(), getChallengeDifficulty(), IMPORTANT: Use POW_TEST_MODE=true to lower difficulty, NOT MOCK_MINIO., verifyChallenge(), RedisRateLimitStore, withTimeout() (+9 more)
+Cohesion: 0.14
+Nodes (12): express-rate-limit, generateChallenge(), getChallengeDifficulty(), IMPORTANT: Use POW_TEST_MODE=true to lower difficulty, NOT MOCK_MINIO., verifyChallenge(), RedisRateLimitStore, withTimeout(), AttachmentImageSchema (+4 more)
 
 ### Community 67 - "TypedListener"
 Cohesion: 0.07
@@ -406,8 +419,8 @@ Cohesion: 0.14
 Nodes (14): devDependencies, autoprefixer, @axe-core/react, oxlint, @playwright/test, postcss, tailwindcss, @tailwindcss/vite (+6 more)
 
 ### Community 70 - "Verify.tsx"
-Cohesion: 0.27
-Nodes (8): Verify, CRYPTID_REGISTRY_ABI, LEGACY_ANCHOR_ABI, normalizeHexDigest(), resolveContractAddress(), VerificationData, Verify(), VerifyLookupError
+Cohesion: 0.17
+Nodes (14): Verify, CRYPTID_REGISTRY_ABI, formatBackendNotFoundMessage(), formatHouseLabel(), formatRecordDate(), LEGACY_ANCHOR_ABI, normalizeHexDigest(), NotaryPipelineStatus (+6 more)
 
 ### Community 71 - "Ownable.ts"
 Cohesion: 0.07
@@ -422,8 +435,8 @@ Cohesion: 0.15
 Nodes (12): Global Constraints, Participation Sheet Import Implementation Plan, Review Focus, Task 1: Shared parsing and row mapping, Task 2: Import endpoint, Task 3: Rubric points in the approval queue, Task 4: Import screen and bulk approval UI, Task 5: Participation tracker (+4 more)
 
 ### Community 74 - "user.ts"
-Cohesion: 0.11
-Nodes (18): CreateOpportunityPayload, CreateOpportunitySchema, OpportunityTypeEnum, ToggleBookmarkPayload, ToggleBookmarkSchema, UpdateOpportunityPayload, UpdateOpportunitySchema, HouseEnum (+10 more)
+Cohesion: 0.17
+Nodes (11): HouseEnum, LoginPayload, LoginPayloadSchema, PasswordSchema, RoleEnum, SignupPayload, SignupPayloadSchema, UpdateProfilePayload (+3 more)
 
 ### Community 75 - "Cryptid — Final Codebase Audit (V4)"
 Cohesion: 0.22
@@ -437,9 +450,9 @@ Nodes (8): compilerOptions, esModuleInterop, module, outDir, strict, target, fil
 Cohesion: 0.18
 Nodes (18): CryptidStrobeSpinner(), HoldToConfirmButton, HoldToConfirmButtonProps, DEFAULT_RIBBON_ITEMS, DotGridPattern, DotMatrixBackground, GraphPaperBackground, GraphPaperPattern (+10 more)
 
-### Community 78 - "routes/auth.ts"
-Cohesion: 0.11
-Nodes (23): otplib, qrcode, clearAuthCookies(), generateAccessToken(), generateRefreshToken(), hashToken(), setAuthCookies(), CATEGORY_WEIGHTS (+15 more)
+### Community 78 - "Login.tsx"
+Cohesion: 0.19
+Nodes (25): DEFAULT_EMAIL_COOLDOWN_SECONDS, EmailActionErrorResult, formatCooldown(), getLoginIdentifierError(), getSeceEmailError(), hasTypedEmailDomain(), HttpErrorShape, isValidLocalPart() (+17 more)
 
 ### Community 79 - "annotated-text.tsx"
 Cohesion: 0.14
@@ -458,8 +471,8 @@ Cohesion: 0.24
 Nodes (11): computeHumanSpan(), DurationState, ExperienceDurationPicker(), ExperienceDurationPickerProps, formatDuration(), MONTH_LOOKUP, MONTHS, parseDuration() (+3 more)
 
 ### Community 83 - "useLandingLenis.ts"
-Cohesion: 0.15
-Nodes (26): ClipPortalCallout(), NOTARY_GUARANTEES, CASCADE_CARDS, CascadeCardSpec, easeOutCubic(), LenisCascadeDeck(), renderCascadeIcon(), LineMaskReveal() (+18 more)
+Cohesion: 0.18
+Nodes (20): ClipPortalCallout(), NOTARY_GUARANTEES, LineMaskReveal(), LineMaskRevealProps, LineMaskTag, MANIFESTO_PRINCIPLES, ManifestoPrinciple, renderPrincipleIcon() (+12 more)
 
 ### Community 85 - "scripts"
 Cohesion: 0.33
@@ -479,7 +492,7 @@ Nodes (11): includeFiles, maxDuration, buildCommand, functions, api/index.mjs, h
 
 ### Community 89 - "api.ts"
 Cohesion: 0.08
-Nodes (27): SpotlightCompose, AdminPlatformConfigView(), ConfigResponse, formatCategoryLabel(), LiveSystemConfig, SecurityPosture, BadgeWallet(), BadgeWalletProps (+19 more)
+Nodes (26): AdminPlatformConfigView(), ConfigResponse, formatCategoryLabel(), LiveSystemConfig, SecurityPosture, AdminRubricTab(), CATEGORY_LABELS, formatCategoryTitle() (+18 more)
 
 ### Community 90 - "AccountLinker.tsx"
 Cohesion: 0.21
@@ -497,10 +510,6 @@ Nodes (10): 1. Executive Summary, 2. Resource Specifications & Line-Item Budget,
 Cohesion: 0.22
 Nodes (8): Anti-goals, Approaches considered, Design, Goals, Importing hackathon/CTF participation sheets into the approval queue, Non-goals, What the real sheets look like (checked 2026-12-18), Why
 
-### Community 102 - "Permission"
-Cohesion: 0.22
-Nodes (11): AuditLogItem, IamDirectoryUser, IamPoliciesResponse, RolePolicyRecord, AuthContextType, ResolvedUserAccess, RolePolicyRecord, Request (+3 more)
-
 ### Community 103 - "compilerOptions"
 Cohesion: 0.18
 Nodes (10): compilerOptions, isolatedModules, module, noEmit, noUncheckedIndexedAccess, skipLibCheck, strict, target (+2 more)
@@ -509,13 +518,13 @@ Nodes (10): compilerOptions, isolatedModules, module, noEmit, noUncheckedIndexed
 Cohesion: 0.15
 Nodes (14): BLUE_HOUSE, getHousePalette(), GREEN_HOUSE, HOUSE_IDS, HOUSE_LIST, HOUSE_PALETTE, HouseId, HouseKey (+6 more)
 
-### Community 105 - "alert.tsx"
-Cohesion: 0.24
-Nodes (5): Alert(), alertVariants, Badge(), badgeVariants, class-variance-authority
+### Community 105 - "systemConfig.ts"
+Cohesion: 0.20
+Nodes (12): OFFICIAL_EMAIL_DOMAIN, validateAllowedEmailDomains(), CATEGORY_WEIGHTS, recalculateHouseScores(), CachedConfig, DEFAULT_CATEGORY_WEIGHTS, getLockedDomains(), getSystemConfig() (+4 more)
 
-### Community 106 - "HousesShowcase.tsx"
-Cohesion: 0.36
-Nodes (7): DEPARTMENT_PILLARS, DepartmentPillars(), HallOfFamePayload, HouseStandingEntry, renderHouseIcon(), HousesShowcase(), HousesShowcaseProps
+### Community 106 - "houseStandings.ts"
+Cohesion: 0.29
+Nodes (7): ALL_HOUSES, calculateFairHouseStandings(), FairHouseStanding, FairHouseStandingsResult, getFairHouseStandings(), HOUSE_DISPLAY_NAME, RawHouseRosterStat
 
 ### Community 107 - "ScrollVelocity.tsx"
 Cohesion: 0.29
@@ -537,89 +546,101 @@ Nodes (4): prefersReducedMotion(), ProgressRingCard, ProgressRingCardProps, Prog
 Cohesion: 0.40
 Nodes (4): DEFAULT_FEATURED, StackedCardItem, StackedCardsEffect, StackedCardsEffectProps
 
-### Community 112 - "SpaceParticles.tsx"
-Cohesion: 0.40
-Nodes (3): DUST_COLORS, Particle, SpaceParticlesProps
+### Community 112 - "notch-navbar.tsx"
+Cohesion: 0.23
+Nodes (7): AestheticBackground(), AestheticBackgroundProps, readReducedMotion(), Layout(), isRouteActive(), NavItem, NotchNavbar()
 
 ### Community 113 - "Complaints.tsx"
 Cohesion: 0.28
 Nodes (8): Complaints, ApiErrorShape, CATEGORY_OPTIONS, CategoryOption, Complaints(), computeAntiSpamProof(), getStatusBadgeStyle(), LookupComplaintResponse
 
+### Community 114 - "ProfilePortfolio.tsx"
+Cohesion: 0.09
+Nodes (24): AvatarModal(), CertificateUploadModal(), HouseTransferModal(), IntegrationsModal(), ExperienceFieldErrors, ProfileEditorInitialData, ProfileEditorModal(), ProfileEditorModalProps (+16 more)
+
 ### Community 115 - "huge/index.ts"
-Cohesion: 0.06
-Nodes (42): Add01Icon, Add01IconHandle, Add01IconProps, Alert02Icon, Alert02IconHandle, Alert02IconProps, ArrowUpRight01Icon, ArrowUpRight01IconHandle (+34 more)
+Cohesion: 0.17
+Nodes (15): Add01Icon, Add01IconHandle, Add01IconProps, ChartLineIcon, ChartLineIconHandle, ChartLineIconProps, CodeIcon, CodeIconHandle (+7 more)
 
 ### Community 116 - "award-0-1-icon.tsx"
 Cohesion: 0.50
 Nodes (3): Award01Icon, Award01IconHandle, Award01IconProps
 
-### Community 117 - "SkillsToolsCombobox.tsx"
-Cohesion: 0.24
-Nodes (10): BASE_CATALOG, CANONICAL_MAP, canonicalizeSkill(), CatalogGroup, FlatOption, getHouseRecommendedTools(), HOUSE_CORE_EXPANSIONS, HOUSE_EXTRA_RECOMMENDED (+2 more)
-
-### Community 118 - "bell-ring-icon.tsx"
+### Community 117 - "alert-0-2-icon.tsx"
 Cohesion: 0.50
-Nodes (3): BellRingIcon, BellRingIconHandle, BellRingIconProps
+Nodes (3): Alert02Icon, Alert02IconHandle, Alert02IconProps
+
+### Community 118 - "arrow-right-0-2-icon.tsx"
+Cohesion: 0.50
+Nodes (3): ArrowRight02Icon, ArrowRight02IconHandle, ArrowRight02IconProps
 
 ### Community 119 - "OpportunityCompose.tsx"
 Cohesion: 0.33
 Nodes (9): OpportunityCompose, addDaysYmd(), addMonthsYmd(), ALL_HOUSES, FieldErrors, formatDeadlinePreview(), OPPORTUNITY_TYPES, OpportunityCompose() (+1 more)
 
-### Community 120 - "chart-line-icon.tsx"
-Cohesion: 0.50
-Nodes (3): ChartLineIcon, ChartLineIconHandle, ChartLineIconProps
+### Community 120 - "opportunities.ts"
+Cohesion: 0.19
+Nodes (11): logAction(), HouseFilterSchema, OpportunityTypeFilterSchema, router, CreateOpportunityPayload, CreateOpportunitySchema, OpportunityTypeEnum, ToggleBookmarkPayload (+3 more)
 
 ### Community 121 - "cryptid-loader.tsx"
-Cohesion: 0.29
-Nodes (6): CIPHER_PRISM_BARS, CryptidCipherLoaderProps, CryptidStrobeSpinnerProps, DEFAULT_CIPHER_PHRASES, LOADER_SIZES, STROBE_MICRO_BARS
+Cohesion: 0.25
+Nodes (7): CIPHER_PRISM_BARS, CryptidCipherLoader(), CryptidCipherLoaderProps, CryptidStrobeSpinnerProps, DEFAULT_CIPHER_PHRASES, LOADER_SIZES, STROBE_MICRO_BARS
 
-### Community 122 - "src/iam.ts"
-Cohesion: 0.22
-Nodes (8): IAM_EXCLUSIVE_PERMISSIONS, IAM_PERMISSIONS, PERMISSION_CATALOG, PermissionEffectEnum, PermissionEnum, PermissionGroup, PermissionOverrideInput, STAFF_DASHBOARD_PERMISSIONS
+### Community 122 - "ModernLanding.tsx"
+Cohesion: 0.18
+Nodes (9): Home, ContributorsSection(), EXTERNAL_LINKS, Footer(), PLATFORM_LINKS, TRUST_LINKS, LandingLenisContext, FAQ_ITEMS (+1 more)
 
 ### Community 123 - "fire-icon.tsx"
 Cohesion: 0.50
 Nodes (3): FireIcon, FireIconHandle, FireIconProps
 
-### Community 124 - "admin.ts"
-Cohesion: 0.23
-Nodes (9): logAction(), entryWhere(), getParticipation(), getStudentEntries(), ParticipationFilter, ParticipationReport, CreateSheetSchema, router (+1 more)
+### Community 124 - "batch.test.ts"
+Cohesion: 0.28
+Nodes (11): resolveYearQuery(), BatchDerivationInput, deriveStudentBatch(), EMPTY_BATCH_INFO, extractAdmissionYearFromEmail(), extractAdmissionYearFromRollNo(), formatYearLabel(), getAcademicStartYear() (+3 more)
 
-### Community 125 - "vite.config.ts"
+### Community 125 - "file-check-icon.tsx"
 Cohesion: 0.50
-Nodes (3): @tailwindcss/vite, vite, @vitejs/plugin-react
+Nodes (3): FileCheckIcon, FileCheckIconHandle, FileCheckIconProps
 
 ### Community 126 - "sticky-note-polaroid-frame.tsx"
 Cohesion: 0.29
 Nodes (3): StickyNotePolaroidFrame, StickyNotePolaroidFrameProps, toCssSize()
 
-### Community 128 - "FoldText.tsx"
-Cohesion: 0.38
-Nodes (6): clamp(), FoldText(), FoldTextProps, HINGE_CONFIG, HingeType, renderWhitespace()
-
-### Community 129 - "qr-code-scan-icon.tsx"
+### Community 127 - "home-0-1-icon.tsx"
 Cohesion: 0.50
-Nodes (3): QrCodeScanIcon, QrCodeScanIconHandle, QrCodeScanIconProps
+Nodes (3): Home01Icon, Home01IconHandle, Home01IconProps
 
-### Community 132 - "settings-0-1-icon.tsx"
+### Community 128 - "id-verified-icon.tsx"
+Cohesion: 0.50
+Nodes (3): IdVerifiedIcon, IdVerifiedIconHandle, IdVerifiedIconProps
+
+### Community 129 - "layers-0-1-icon.tsx"
+Cohesion: 0.50
+Nodes (3): Layers01Icon, Layers01IconHandle, Layers01IconProps
+
+### Community 131 - "settings-0-1-icon.tsx"
 Cohesion: 0.50
 Nodes (3): Settings01Icon, Settings01IconHandle, Settings01IconProps
 
-### Community 133 - "arrow-right-0-2-icon.tsx"
+### Community 132 - "sparkles-icon.tsx"
 Cohesion: 0.50
-Nodes (3): ArrowRight02Icon, ArrowRight02IconHandle, ArrowRight02IconProps
+Nodes (3): SparklesIcon, SparklesIconHandle, SparklesIconProps
+
+### Community 133 - "trophy-icon.tsx"
+Cohesion: 0.50
+Nodes (3): TrophyIcon, TrophyIconHandle, TrophyIconProps
 
 ### Community 134 - "check-icon.tsx"
 Cohesion: 0.50
 Nodes (3): CheckIcon, CheckIconHandle, CheckIconProps
 
-### Community 135 - "code-icon.tsx"
+### Community 135 - "arrow-up-right-0-1-icon.tsx"
 Cohesion: 0.50
-Nodes (3): CodeIcon, CodeIconHandle, CodeIconProps
+Nodes (3): ArrowUpRight01Icon, ArrowUpRight01IconHandle, ArrowUpRight01IconProps
 
-### Community 136 - "compass-0-1-icon.tsx"
-Cohesion: 0.50
-Nodes (3): Compass01Icon, Compass01IconHandle, Compass01IconProps
+### Community 136 - "SkillsToolsCombobox.tsx"
+Cohesion: 0.24
+Nodes (10): BASE_CATALOG, CANONICAL_MAP, canonicalizeSkill(), CatalogGroup, FlatOption, getHouseRecommendedTools(), HOUSE_CORE_EXPANSIONS, HOUSE_EXTRA_RECOMMENDED (+2 more)
 
 ### Community 137 - "user-group-icon.tsx"
 Cohesion: 0.50
@@ -633,61 +654,97 @@ Nodes (9): DOSSIER_SPECIMEN_DECK, getAvatarUrl(), HeroLeaderboardMockup(), HOUSE
 Cohesion: 0.50
 Nodes (3): SecurityLockIcon, SecurityLockIconHandle, SecurityLockIconProps
 
-### Community 141 - "trophy-icon.tsx"
-Cohesion: 0.50
-Nodes (3): TrophyIcon, TrophyIconHandle, TrophyIconProps
-
-### Community 142 - "mailer.ts"
-Cohesion: 0.67
-Nodes (3): nodemailer, getTransporter(), sendEmail()
-
-### Community 143 - "HallOfFame.tsx"
-Cohesion: 0.29
-Nodes (7): HallOfFame, formatSpotlightDate(), HallOfFame(), SpotlightAuthor, SpotlightItem, SpotlightLink, TaggedStudent
-
-### Community 144 - "houseStandings.ts"
-Cohesion: 0.29
-Nodes (7): ALL_HOUSES, calculateFairHouseStandings(), FairHouseStanding, FairHouseStandingsResult, getFairHouseStandings(), HOUSE_DISPLAY_NAME, RawHouseRosterStat
-
-### Community 146 - "layers-0-1-icon.tsx"
-Cohesion: 0.50
-Nodes (3): Layers01Icon, Layers01IconHandle, Layers01IconProps
-
-### Community 148 - "scripts"
+### Community 141 - "scripts"
 Cohesion: 0.18
 Nodes (11): scripts, build, dev, dev:worker, job:anchor, job:sync, start, start:worker (+3 more)
+
+### Community 143 - "GitHubStarButton.tsx"
+Cohesion: 0.31
+Nodes (8): CachedStars, formatStarCount(), GITHUB_REPO_SLUG, GITHUB_REPO_URL, GitHubStarButton(), GitHubStarButtonProps, readCachedStars(), writeCachedStars()
+
+### Community 144 - "HousesShowcase.tsx"
+Cohesion: 0.36
+Nodes (7): DEPARTMENT_PILLARS, DepartmentPillars(), HallOfFamePayload, HouseStandingEntry, renderHouseIcon(), HousesShowcase(), HousesShowcaseProps
+
+### Community 146 - "FoldText.tsx"
+Cohesion: 0.32
+Nodes (7): clamp(), FoldText(), FoldTextProps, HINGE_CONFIG, HingeType, renderWhitespace(), gsap
+
+### Community 147 - "LenisCascadeDeck.tsx"
+Cohesion: 0.47
+Nodes (5): CASCADE_CARDS, CascadeCardSpec, easeOutCubic(), LenisCascadeDeck(), renderCascadeIcon()
+
+### Community 149 - "SpaceParticles.tsx"
+Cohesion: 0.40
+Nodes (3): DUST_COLORS, Particle, SpaceParticlesProps
 
 ### Community 150 - "github-icon.tsx"
 Cohesion: 0.50
 Nodes (3): GithubIcon, GithubIconHandle, GithubIconProps
 
-### Community 153 - "sparkles-icon.tsx"
+### Community 151 - "credentialId.ts"
+Cohesion: 0.90
+Nodes (4): extractCredentialId(), extractFromUrl(), finalizeCandidate(), safeDecode()
+
+### Community 152 - "badge-check-icon.tsx"
 Cohesion: 0.50
-Nodes (3): SparklesIcon, SparklesIconHandle, SparklesIconProps
+Nodes (3): BadgeCheckIcon, BadgeCheckIconHandle, BadgeCheckIconProps
+
+### Community 153 - "bell-ring-icon.tsx"
+Cohesion: 0.50
+Nodes (3): BellRingIcon, BellRingIconHandle, BellRingIconProps
 
 ### Community 156 - "spotlight-bar.tsx"
 Cohesion: 0.50
 Nodes (3): SpotlightBar, SpotlightBarProps, SpotlightSuggestion
 
+### Community 157 - "compass-0-1-icon.tsx"
+Cohesion: 0.50
+Nodes (3): Compass01Icon, Compass01IconHandle, Compass01IconProps
+
+### Community 158 - "sliders-horizontal-icon.tsx"
+Cohesion: 0.50
+Nodes (3): SlidersHorizontalIcon, SlidersHorizontalIconHandle, SlidersHorizontalIconProps
+
+### Community 159 - "terminal-icon.tsx"
+Cohesion: 0.50
+Nodes (3): TerminalIcon, TerminalIconHandle, TerminalIconProps
+
+### Community 160 - "user-icon.tsx"
+Cohesion: 0.50
+Nodes (3): UserIcon, UserIconHandle, UserIconProps
+
+### Community 161 - "eye-off-icon.tsx"
+Cohesion: 0.50
+Nodes (3): EyeOffIcon, EyeOffIconHandle, EyeOffIconProps
+
+### Community 162 - "lock-keyhole-icon.tsx"
+Cohesion: 0.50
+Nodes (3): LockKeyholeIcon, LockKeyholeIconHandle, LockKeyholeIconProps
+
+### Community 163 - "qr-code-scan-icon.tsx"
+Cohesion: 0.50
+Nodes (3): QrCodeScanIcon, QrCodeScanIconHandle, QrCodeScanIconProps
+
 ## Knowledge Gaps
-- **1008 isolated node(s):** `config`, `name`, `version`, `description`, `main` (+1003 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1246 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **18 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **1042 isolated node(s):** `config`, `name`, `version`, `description`, `main` (+1037 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1286 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **20 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `react` connect `react` to `FoldText.tsx`, `qr-code-scan-icon.tsx`, `settings-0-1-icon.tsx`, `client/package.json`, `arrow-right-0-2-icon.tsx`, `check-icon.tsx`, `code-icon.tsx`, `compass-0-1-icon.tsx`, `user-group-icon.tsx`, `security-lock-icon.tsx`, `HeroLeaderboardMockup.tsx`, `trophy-icon.tsx`, `useAuth`, `HallOfFame.tsx`, `IsometricNotaryPipeline.tsx`, `layers-0-1-icon.tsx`, `AdminIamTab.tsx`, `github-icon.tsx`, `sparkles-icon.tsx`, `ProfilePortfolio.tsx`, `spotlight-bar.tsx`, `AdminDashboard.tsx`, `ManagePerkModal.tsx`, `App.tsx`, `AdminParticipationTab.tsx`, `src/participationImport.ts`, `FooterMiniGame.tsx`, `LogoLoop.tsx`, `AuthContext.tsx`, `Verify.tsx`, `opensourceui/index.ts`, `annotated-text.tsx`, `SwapyFeatures.tsx`, `ExperienceDurationPicker.tsx`, `useLandingLenis.ts`, `api.ts`, `AccountLinker.tsx`, `thermal-receipt.tsx`, `alert.tsx`, `HousesShowcase.tsx`, `ScrollVelocity.tsx`, `terminal-log-card.tsx`, `segmented-toggle-button.tsx`, `progress-ring-card.tsx`, `stacked-cards-effect.tsx`, `SpaceParticles.tsx`, `Complaints.tsx`, `select.tsx`, `huge/index.ts`, `award-0-1-icon.tsx`, `SkillsToolsCombobox.tsx`, `bell-ring-icon.tsx`, `OpportunityCompose.tsx`, `chart-line-icon.tsx`, `cryptid-loader.tsx`, `fire-icon.tsx`, `sticky-note-polaroid-frame.tsx`, `card.tsx`?**
-  _High betweenness centrality (0.217) - this node is a cross-community bridge._
-- **Why does `lucide-react` connect `App.tsx` to `client/package.json`, `HeroLeaderboardMockup.tsx`, `useAuth`, `HallOfFame.tsx`, `AdminIamTab.tsx`, `spotlight-bar.tsx`, `ProfilePortfolio.tsx`, `AdminDashboard.tsx`, `ManagePerkModal.tsx`, `AdminParticipationTab.tsx`, `src/participationImport.ts`, `react`, `FooterMiniGame.tsx`, `AuthContext.tsx`, `Verify.tsx`, `opensourceui/index.ts`, `ExperienceDurationPicker.tsx`, `api.ts`, `AccountLinker.tsx`, `thermal-receipt.tsx`, `HousesShowcase.tsx`, `terminal-log-card.tsx`, `Complaints.tsx`, `select.tsx`, `SkillsToolsCombobox.tsx`, `OpportunityCompose.tsx`?**
-  _High betweenness centrality (0.029) - this node is a cross-community bridge._
-- **Why does `express` connect `app.ts` to `server/package.json`, `complaints.ts`, `routes/iam.ts`, `routes/auth.ts`, `googleSheetsSync.ts`, `admin.ts`, `integrations.ts`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `react` connect `react` to `id-verified-icon.tsx`, `layers-0-1-icon.tsx`, `settings-0-1-icon.tsx`, `sparkles-icon.tsx`, `client/package.json`, `check-icon.tsx`, `arrow-up-right-0-1-icon.tsx`, `trophy-icon.tsx`, `user-group-icon.tsx`, `SkillsToolsCombobox.tsx`, `security-lock-icon.tsx`, `HeroLeaderboardMockup.tsx`, `select.tsx`, `shared/src/index.ts`, `GitHubStarButton.tsx`, `HousesShowcase.tsx`, `IsometricNotaryPipeline.tsx`, `LenisCascadeDeck.tsx`, `card.tsx`, `FoldText.tsx`, `AdminIamTab.tsx`, `github-icon.tsx`, `badge-check-icon.tsx`, `bell-ring-icon.tsx`, `SpaceParticles.tsx`, `lucide-react`, `compass-0-1-icon.tsx`, `sliders-horizontal-icon.tsx`, `terminal-icon.tsx`, `AdminDashboard.tsx`, `eye-off-icon.tsx`, `lock-keyhole-icon.tsx`, `qr-code-scan-icon.tsx`, `user-icon.tsx`, `spotlight-bar.tsx`, `alert.tsx`, `googleSheetsSync.ts`, `FooterMiniGame.tsx`, `LogoLoop.tsx`, `AuthContext.tsx`, `Verify.tsx`, `opensourceui/index.ts`, `Login.tsx`, `annotated-text.tsx`, `SwapyFeatures.tsx`, `ExperienceDurationPicker.tsx`, `useLandingLenis.ts`, `api.ts`, `AccountLinker.tsx`, `thermal-receipt.tsx`, `ScrollVelocity.tsx`, `terminal-log-card.tsx`, `segmented-toggle-button.tsx`, `progress-ring-card.tsx`, `stacked-cards-effect.tsx`, `notch-navbar.tsx`, `Complaints.tsx`, `ProfilePortfolio.tsx`, `huge/index.ts`, `award-0-1-icon.tsx`, `alert-0-2-icon.tsx`, `arrow-right-0-2-icon.tsx`, `OpportunityCompose.tsx`, `cryptid-loader.tsx`, `ModernLanding.tsx`, `fire-icon.tsx`, `file-check-icon.tsx`, `sticky-note-polaroid-frame.tsx`, `home-0-1-icon.tsx`?**
+  _High betweenness centrality (0.205) - this node is a cross-community bridge._
+- **Why does `lucide-react` connect `lucide-react` to `client/package.json`, `SkillsToolsCombobox.tsx`, `HeroLeaderboardMockup.tsx`, `select.tsx`, `shared/src/index.ts`, `GitHubStarButton.tsx`, `HousesShowcase.tsx`, `AdminIamTab.tsx`, `spotlight-bar.tsx`, `AdminDashboard.tsx`, `react`, `googleSheetsSync.ts`, `FooterMiniGame.tsx`, `AuthContext.tsx`, `Verify.tsx`, `opensourceui/index.ts`, `Login.tsx`, `ExperienceDurationPicker.tsx`, `api.ts`, `AccountLinker.tsx`, `thermal-receipt.tsx`, `terminal-log-card.tsx`, `notch-navbar.tsx`, `Complaints.tsx`, `ProfilePortfolio.tsx`, `OpportunityCompose.tsx`, `ModernLanding.tsx`?**
+  _High betweenness centrality (0.032) - this node is a cross-community bridge._
+- **Why does `express` connect `app.ts` to `server/package.json`, `complaints.ts`, `routes/iam.ts`, `opportunities.ts`, `admin.ts`, `integrations.ts`?**
+  _High betweenness centrality (0.016) - this node is a cross-community bridge._
 - **What connects `config`, `name`, `version` to the rest of the system?**
-  _1008 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _1042 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `compilerOptions` be split into smaller, more focused modules?**
   _Cohesion score 0.08695652173913043 - nodes in this community are weakly interconnected._
 - **Should `server/package.json` be split into smaller, more focused modules?**
-  _Cohesion score 0.05714285714285714 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06060606060606061 - nodes in this community are weakly interconnected._
 - **Should `shared/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.09523809523809523 - nodes in this community are weakly interconnected._

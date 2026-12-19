@@ -8,7 +8,11 @@ const SAMPLE_HASH =
 const MISMATCH_HASH = `0x${'ff'.repeat(32)}`;
 const SAMPLE_TX_HASH = `0x${'ab'.repeat(32)}`;
 const SAMPLE_CONTRACT = '0x1234567890123456789012345678901234567890';
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const SAMPLE_RPC_URL = 'https://rpc-amoy.polygon.technology';
+const PROFILE_ID = 'e79e44a6-3e36-4db3-a675-5f6addf45014';
+
+type VerifyMockRecord = Record<string, unknown>;
 
 const SAMPLE_RECORD = {
   recordType: 'ACHIEVEMENT' as const,
@@ -43,7 +47,7 @@ const VIEWPORTS = [
 
 type RpcBehavior = 'verified' | 'mismatch' | 'offline';
 type ApiBehavior =
-  | { kind: 'ok'; record?: typeof SAMPLE_RECORD }
+  | { kind: 'ok'; record?: VerifyMockRecord }
   | { kind: 'not_found'; status: 400 | 404; error: string }
   | { kind: 'offline_once_then_ok' }
   | { kind: 'network_error' };
@@ -114,6 +118,7 @@ async function setupVerifyMocks(
   const apiBehavior: ApiBehavior = options.api ?? { kind: 'ok' };
   const rpcBehavior: RpcBehavior = options.rpc ?? 'verified';
   let verifyAttempts = 0;
+  let rpcCalls = 0;
 
   // Keep AuthProvider quiet when running against static vite preview
   await page.route('**/api/auth/me', async (route: Route) => {
@@ -166,6 +171,7 @@ async function setupVerifyMocks(
   });
 
   await page.route('https://rpc-amoy.polygon.technology/**', async (route: Route) => {
+    rpcCalls += 1;
     if (rpcBehavior === 'offline') {
       await route.abort('failed');
       return;
@@ -187,6 +193,7 @@ async function setupVerifyMocks(
 
   return {
     getVerifyAttempts: () => verifyAttempts,
+    getRpcCalls: () => rpcCalls,
   };
 }
 
@@ -665,5 +672,501 @@ test.describe('/verify page acceptance', () => {
     await expect(page.getByText(SAMPLE_RECORD.achievement.student)).toBeVisible();
     await expect(page.getByText(/checking public record/i)).toHaveCount(0);
     expect(errors.pageErrors).toEqual([]);
+  });
+
+  test('free-tier ZERO_ADDRESS approved achievement and certificate verify via database hash without RPC or 0x0000...0000 leakage', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+    const certId = '880e8400-e29b-41d4-a716-446655440008';
+
+    const freeTierCases = [
+      {
+        label: 'Achievement',
+        id: SAMPLE_ID,
+        record: {
+          ...SAMPLE_RECORD,
+          recordType: 'ACHIEVEMENT',
+          txHash: null,
+          isAnchored: false,
+          contractAddress: null,
+          onChainVerified: null,
+          verificationMethod: 'DATABASE_HASH',
+        },
+      },
+      {
+        label: 'Certificate',
+        id: certId,
+        record: {
+          recordType: 'CERTIFICATE',
+          achievement: {
+            id: certId,
+            title: 'CompTIA Security+ SY0-701',
+            category: 'CERTIFICATION',
+            student: 'Sreejesh S',
+            house: 'RED',
+            date: '2026-04-01T00:00:00.000Z',
+          },
+          expectedHash: SAMPLE_HASH.slice(2),
+          txHash: null,
+          isAnchored: false,
+          contractAddress: ZERO_ADDRESS,
+          rpcUrl: SAMPLE_RPC_URL,
+          network: 'polygon-amoy',
+          onChainVerified: null,
+          verificationMethod: 'DATABASE_HASH',
+        },
+      },
+    ];
+
+    for (const tc of freeTierCases) {
+      await page.unroute('**/api/integrations/verify/**');
+      await page.unroute('https://rpc-amoy.polygon.technology/**');
+      const tracker = await setupVerifyMocks(page, {
+        api: { kind: 'ok', record: tc.record },
+      });
+
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(`/verify/${tc.id}`);
+
+      await expect(page.getByText('Verified', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('This credential is authentic.')).toBeVisible();
+      await expect(page.getByText('Optional (not configured)')).toBeVisible();
+      await expect(page.getByText(tc.label, { exact: true }).first()).toBeVisible();
+      expect(tracker.getRpcCalls()).toBe(0);
+
+      await page.getByText(/technical details/i).click();
+      await expect(page.getByText(/not configured/i).first()).toBeVisible();
+      await expect(page.getByText(ZERO_ADDRESS)).toHaveCount(0);
+
+      const downloadPromise = page.waitForEvent('download');
+      await page.getByRole('button', { name: /download summary/i }).click();
+      const download = await downloadPromise;
+      const downloadPath = await download.path();
+      if (downloadPath) {
+        const content = fs.readFileSync(downloadPath, 'utf8');
+        expect(content).toContain('Optional (not configured)');
+        expect(content).not.toContain(ZERO_ADDRESS);
+      }
+
+      // Clicking "Check again" refreshes API verification cleanly without RPC calls
+      await page.getByRole('button', { name: /check again/i }).click();
+      await expect(page.getByText('This credential is authentic.')).toBeVisible();
+      expect(tracker.getVerifyAttempts()).toBeGreaterThanOrEqual(2);
+      expect(tracker.getRpcCalls()).toBe(0);
+      await assertNoJargonVisible(page);
+    }
+
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('configured contract with pending nightly anchor verifies via database with Pending nightly anchor status', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+    const tracker = await setupVerifyMocks(page, {
+      api: {
+        kind: 'ok',
+        record: {
+          ...SAMPLE_RECORD,
+          txHash: null,
+          isAnchored: false,
+          contractAddress: SAMPLE_CONTRACT,
+          verificationMethod: 'DATABASE_HASH',
+        },
+      },
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/verify/${SAMPLE_ID}`);
+
+    await expect(page.getByText('Verified', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('This credential is authentic.')).toBeVisible();
+    await expect(page.getByText('Pending nightly anchor')).toBeVisible();
+    expect(tracker.getRpcCalls()).toBe(0);
+    await assertNoJargonVisible(page);
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('configured contract with anchored record and offline RPC remains non-blocking VERIFIED', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+    await setupVerifyMocks(page, {
+      api: { kind: 'ok', record: SAMPLE_RECORD },
+      rpc: 'offline',
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/verify/${SAMPLE_ID}`);
+
+    await expect(page.getByText('Verified', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('This credential is authentic.')).toBeVisible();
+    await expect(page.getByText('Unavailable (RPC offline)')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    await assertNoJargonVisible(page);
+    expect(errors.pageErrors).toEqual([]);
+  });
+
+  test('PROFILE verification renders approved credentials with links and handles 0 approved credentials cleanly', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+    const credAchId = '111e8400-e29b-41d4-a716-446655440001';
+    const credCertId = '222e8400-e29b-41d4-a716-446655440002';
+
+    const profileWithCreds = {
+      recordType: 'PROFILE',
+      achievement: {
+        id: PROFILE_ID,
+        title: 'Sreejesh S · Student Profile',
+        category: 'PROFILE',
+        student: 'Sreejesh S',
+        house: 'RED',
+        date: '2026-01-15T00:00:00.000Z',
+      },
+      profile: {
+        id: PROFILE_ID,
+        name: 'Sreejesh S',
+        house: 'RED',
+        points: 780,
+        memberSince: '2026-01-15T00:00:00.000Z',
+        approvedAchievementsCount: 1,
+        approvedCertificatesCount: 1,
+        linkedPlatformsCount: 2,
+      },
+      credentials: [
+        {
+          id: credAchId,
+          recordType: 'ACHIEVEMENT',
+          title: 'SECE Internal CTF Winner',
+          category: 'CTF',
+          date: '2026-10-10T00:00:00.000Z',
+          expectedHash: SAMPLE_HASH.slice(2),
+          txHash: null,
+          isAnchored: false,
+        },
+        {
+          id: credCertId,
+          recordType: 'CERTIFICATE',
+          title: 'AWS Cloud Practitioner',
+          category: 'CERTIFICATION',
+          date: '2026-09-05T00:00:00.000Z',
+          expectedHash: MISMATCH_HASH.slice(2),
+          txHash: null,
+          isAnchored: false,
+        },
+      ],
+      expectedHash: SAMPLE_HASH.slice(2),
+      txHash: null,
+      isAnchored: false,
+      contractAddress: null,
+      rpcUrl: SAMPLE_RPC_URL,
+      network: 'polygon-amoy',
+      onChainVerified: null,
+      verificationMethod: 'DATABASE_HASH',
+    };
+
+    await page.route('**/api/auth/me', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: 'null' });
+    });
+
+    await page.route('**/api/integrations/verify/**', async (route) => {
+      const url = route.request().url();
+      if (url.includes(credAchId)) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ...SAMPLE_RECORD,
+            achievement: {
+              ...SAMPLE_RECORD.achievement,
+              id: credAchId,
+              title: 'SECE Internal CTF Winner',
+              student: 'Sreejesh S',
+            },
+            txHash: null,
+            isAnchored: false,
+            contractAddress: null,
+            verificationMethod: 'DATABASE_HASH',
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(profileWithCreds),
+      });
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/verify/${PROFILE_ID}`);
+
+    await expect(page.getByText('Verified', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Student profile verified.')).toBeVisible();
+    await expect(page.getByText('Student Profile', { exact: true })).toBeVisible();
+    await expect(page.getByText('Member since')).toBeVisible();
+    await expect(page.getByText('Department account')).toBeVisible();
+    await expect(page.getByText('Active', { exact: true })).toBeVisible();
+    await expect(page.getByText('Not applicable (profile)')).toBeVisible();
+    await expect(page.getByText('SECE Internal CTF Winner')).toBeVisible();
+    await expect(page.getByText('AWS Cloud Practitioner')).toBeVisible();
+
+    const verifyCredLinks = page.getByRole('link', { name: /verify credential/i });
+    const verifyCredButtons = page.getByRole('button', { name: /verify credential/i });
+    const linkCount = await verifyCredLinks.count();
+    const buttonCount = await verifyCredButtons.count();
+    expect(linkCount + buttonCount).toBe(2);
+
+    if (linkCount > 0) {
+      await verifyCredLinks.first().click();
+    } else {
+      await verifyCredButtons.first().click();
+    }
+    await expect(page).toHaveURL(new RegExp(`/verify/${credAchId}$`));
+    await expect(page.getByText('This credential is authentic.')).toBeVisible();
+
+    // Profile with 0 approved credentials
+    await page.unroute('**/api/integrations/verify/**');
+    await setupVerifyMocks(page, {
+      api: {
+        kind: 'ok',
+        record: {
+          ...profileWithCreds,
+          profile: {
+            ...profileWithCreds.profile,
+            approvedAchievementsCount: 0,
+            approvedCertificatesCount: 0,
+          },
+          credentials: [],
+        },
+      },
+    });
+
+    await page.goto(`/verify/${PROFILE_ID}?emptyProfile=1`);
+    await expect(page.getByText('Student profile verified.')).toBeVisible();
+    await expect(
+      page.getByText(/no approved achievements or certificates submitted yet/i),
+    ).toBeVisible();
+    await assertNoJargonVisible(page);
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('extracts UUIDs from pasted full/scheme-less/query URLs on /verify and from / HeroLeaderboardMockup', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+
+    await page.route('**/api/auth/me', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: 'null' });
+    });
+    await page.route('**/api/leaderboard/**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ leaderboard: [], houseStandings: [] }),
+      });
+    });
+    await page.route('**/api/integrations/verify/**', async (route) => {
+      const url = route.request().url();
+      if (url.includes(PROFILE_ID)) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            recordType: 'PROFILE',
+            achievement: {
+              id: PROFILE_ID,
+              title: 'Sreejesh S · Student Profile',
+              category: 'PROFILE',
+              student: 'Sreejesh S',
+              house: 'RED',
+              date: '2026-01-15T00:00:00.000Z',
+            },
+            profile: {
+              id: PROFILE_ID,
+              name: 'Sreejesh S',
+              house: 'RED',
+              points: 780,
+              memberSince: '2026-01-15T00:00:00.000Z',
+              approvedAchievementsCount: 0,
+              approvedCertificatesCount: 0,
+              linkedPlatformsCount: 1,
+            },
+            credentials: [],
+            expectedHash: SAMPLE_HASH.slice(2),
+            txHash: null,
+            isAnchored: false,
+            contractAddress: null,
+            rpcUrl: SAMPLE_RPC_URL,
+            network: 'polygon-amoy',
+            onChainVerified: null,
+            verificationMethod: 'DATABASE_HASH',
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ...SAMPLE_RECORD,
+          txHash: null,
+          isAnchored: false,
+          contractAddress: null,
+          verificationMethod: 'DATABASE_HASH',
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    const pastedCases = [
+      { input: `https://cryptid.sece.ac.in/verify/${SAMPLE_ID}`, expectedId: SAMPLE_ID },
+      { input: `/profile/${PROFILE_ID}`, expectedId: PROFILE_ID },
+      { input: `cryptid.sece.ac.in/profile/${PROFILE_ID}`, expectedId: PROFILE_ID },
+      { input: `/verify?id=${SAMPLE_ID}`, expectedId: SAMPLE_ID },
+    ];
+
+    for (const tc of pastedCases) {
+      await page.goto('/verify');
+      await page.fill('#verify-credential-id', tc.input);
+      await page.locator('#verify-credential-id').press('Enter');
+      await expect(page).toHaveURL(new RegExp(`/verify/${tc.expectedId}$`));
+      await expect(page.getByText('Verified', { exact: true }).first()).toBeVisible();
+    }
+
+    // HeroLeaderboardMockup Verify Credential tab on /
+    await page.goto('/');
+    await page.getByRole('tab', { name: /verify credential/i }).click();
+    await page.fill('#hero-notary-uuid', `https://cryptid.sece.ac.in/profile/${PROFILE_ID}`);
+    await page.locator('#hero-notary-uuid').press('Enter');
+
+    await expect(page).toHaveURL(new RegExp(`/verify/${PROFILE_ID}$`));
+    await expect(page.getByText('Student profile verified.')).toBeVisible();
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
+  });
+
+  test('student profile page exposes Verify proof links and Copy ID buttons for approved unanchored credentials', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const errors = trackRuntimeErrors(page);
+    const achId = '333e8400-e29b-41d4-a716-446655440003';
+    const certId = '444e8400-e29b-41d4-a716-446655440004';
+
+    await page.route('**/api/auth/me', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: 'null' });
+    });
+
+    await page.route(`**/api/users/${PROFILE_ID}/profile`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: PROFILE_ID,
+          name: 'Sreejesh S',
+          house: 'RED',
+          points: 780,
+          avatar: null,
+          bio: 'Offensive Security',
+          workDomain: 'Red Team',
+          walletAddress: null,
+          skills: ['AppSec', 'CTFs'],
+          workExperiences: [],
+          memberSince: '2026-01-15T00:00:00.000Z',
+          rankOverall: 1,
+          rankInHouse: 1,
+          profileLinks: [],
+          syncs: [],
+          certificates: [
+            {
+              id: certId,
+              name: 'CRTP Certified Red Team Professional',
+              status: 'APPROVED',
+              createdAt: '2026-03-01T00:00:00.000Z',
+              mimeType: 'application/pdf',
+              blockchainTxHash: null,
+              isAnchored: false,
+            },
+          ],
+          recentTransactions: [],
+          badges: [],
+          achievements: [
+            {
+              id: achId,
+              title: 'National Cyber Range Winner',
+              category: 'CTF',
+              position: '1st Place',
+              date: '2026-03-10T00:00:00.000Z',
+              prize: null,
+              status: 'APPROVED',
+              pointsAwarded: 100,
+              blockchainTxHash: null,
+              isAnchored: false,
+              images: [],
+            },
+          ],
+          heatmap: [],
+          activePlatforms: [],
+        }),
+      });
+    });
+
+    await page.route('**/api/integrations/verify/**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ...SAMPLE_RECORD,
+          achievement: {
+            ...SAMPLE_RECORD.achievement,
+            id: achId,
+            title: 'National Cyber Range Winner',
+            student: 'Sreejesh S',
+          },
+          txHash: null,
+          isAnchored: false,
+          contractAddress: null,
+          verificationMethod: 'DATABASE_HASH',
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/profile/${PROFILE_ID}`);
+
+    await expect(page.getByText('National Cyber Range Winner')).toBeVisible();
+    await expect(page.getByText('CRTP Certified Red Team Professional')).toBeVisible();
+
+    const achVerifyLink = page.locator(`a[href="/verify/${achId}"]`);
+    const certVerifyLink = page.locator(`a[href="/verify/${certId}"]`);
+    await expect(achVerifyLink).toBeVisible();
+    await expect(certVerifyLink).toBeVisible();
+    await expect(achVerifyLink).toContainText(/verify proof/i);
+    await expect(certVerifyLink).toContainText(/verify proof/i);
+
+    // PolygonScan should NOT be shown when unanchored (blockchainTxHash: null)
+    await expect(page.locator('a[href*="amoy.polygonscan.com"]')).toHaveCount(0);
+
+    // Copy ID buttons exist for approved unanchored credentials and copy the UUID
+    const copyIdButtons = page.getByRole('button', { name: /copy id/i });
+    await expect(copyIdButtons).toHaveCount(2);
+    await copyIdButtons.first().click();
+    await expect(
+      page.locator('[data-slot="copy-button"][data-copied="true"]').first(),
+    ).toBeVisible();
+
+    await achVerifyLink.click();
+    await expect(page).toHaveURL(new RegExp(`/verify/${achId}$`));
+    await expect(page.getByText('This credential is authentic.')).toBeVisible();
+    expect(errors.pageErrors).toEqual([]);
+    expect(errors.consoleErrors).toEqual([]);
   });
 });

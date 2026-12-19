@@ -19,6 +19,7 @@ import crypto from "crypto";
 import {
   computeAchievementHash,
   computeCertificateHash,
+  computeProfileSummaryHash,
   getConfiguredContractAddress,
   getConfiguredRpcUrl,
   verifyHashOnChain,
@@ -486,36 +487,71 @@ router.patch("/certs/reorder", requireAuth, async (req: Request, res: Response):
   }
 });
 
+const CREDENTIAL_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * GET /api/integrations/verify/:achievementId
  * Public zero-PII credential verification endpoint for external recruiters.
- * Supports both approved Achievement UUIDs and approved Certificate UUIDs.
+ * Supports approved Achievement UUIDs, approved Certificate UUIDs, and Student Profile UUIDs.
  */
 router.get("/verify/:achievementId", async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawId = (req.params.achievementId as string)?.trim();
-    if (!rawId || rawId.length > 64) {
+    const rawId =
+      typeof req.params.achievementId === "string"
+        ? req.params.achievementId.trim()
+        : "";
+    if (!rawId || rawId.length > 64 || !CREDENTIAL_UUID_REGEX.test(rawId)) {
       res.status(400).json({ error: "Invalid credential UUID" });
       return;
     }
 
+    const normalizedId = rawId.toLowerCase();
     const contractAddress = getConfiguredContractAddress();
     const rpcUrl = getConfiguredRpcUrl();
 
     // 1. Check Achievement table
     const achievement = await prisma.achievement.findUnique({
-      where: { id: rawId },
-      include: { user: { select: { name: true, house: true } } },
+      where: { id: normalizedId },
+      select: {
+        id: true,
+        userId: true,
+        title: true,
+        category: true,
+        date: true,
+        status: true,
+        pointsAwarded: true,
+        isAnchored: true,
+        blockchainTxHash: true,
+        user: { select: { name: true, house: true } },
+      },
     });
 
     if (achievement) {
+      if (achievement.status === "PENDING_VERIFICATION") {
+        res.status(400).json({ error: "Achievement is not yet approved" });
+        return;
+      }
+      if (achievement.status === "REJECTED") {
+        res.status(400).json({ error: "Achievement was not approved" });
+        return;
+      }
       if (achievement.status !== "APPROVED") {
         res.status(400).json({ error: "Achievement is not yet approved" });
         return;
       }
 
       const expectedHash = computeAchievementHash(achievement);
-      const onChainVerified = await verifyHashOnChain(expectedHash, achievement.id);
+      const onChainVerified = contractAddress
+        ? await verifyHashOnChain(expectedHash, achievement.id)
+        : null;
+      const txHash = achievement.blockchainTxHash ?? null;
+      const isAnchored = Boolean(achievement.isAnchored);
+      const verificationMethod = contractAddress
+        ? isAnchored || txHash
+          ? "DATABASE_AND_ONCHAIN"
+          : "DATABASE_HASH"
+        : "DATABASE_HASH";
 
       res.json({
         recordType: "ACHIEVEMENT",
@@ -528,52 +564,189 @@ router.get("/verify/:achievementId", async (req: Request, res: Response): Promis
           date: achievement.date,
         },
         expectedHash,
-        txHash: achievement.blockchainTxHash ?? null,
-        isAnchored: Boolean(achievement.isAnchored),
+        txHash,
+        isAnchored,
         contractAddress,
         rpcUrl,
         network: "polygon-amoy",
         onChainVerified,
+        verificationMethod,
       });
       return;
     }
 
-    // 2. Fallback: Check Certificate table (ProfilePortfolio also links `/verify/:cert.id`)
+    // 2. Check Certificate table (ProfilePortfolio also links `/verify/:cert.id`)
     const cert = await prisma.certificate.findUnique({
-      where: { id: rawId },
-      include: { user: { select: { name: true, house: true } } },
+      where: { id: normalizedId },
+      select: {
+        id: true,
+        name: true,
+        fileKey: true,
+        status: true,
+        createdAt: true,
+        isAnchored: true,
+        blockchainTxHash: true,
+        user: { select: { name: true, house: true } },
+      },
     });
 
-    if (!cert) {
+    if (cert) {
+      if (cert.status === "PENDING_VERIFICATION" || cert.status === "UPLOADED") {
+        res.status(400).json({ error: "Certificate is not yet approved" });
+        return;
+      }
+      if (cert.status.startsWith("REJECTED")) {
+        res.status(400).json({ error: "Certificate was not approved" });
+        return;
+      }
+      if (cert.status !== "APPROVED") {
+        res.status(400).json({ error: "Certificate is not yet approved" });
+        return;
+      }
+
+      const expectedHash = computeCertificateHash(cert);
+      const onChainVerified = contractAddress
+        ? await verifyHashOnChain(expectedHash, cert.id)
+        : null;
+      const txHash = cert.blockchainTxHash ?? null;
+      const isAnchored = Boolean(cert.isAnchored);
+      const verificationMethod = contractAddress
+        ? isAnchored || txHash
+          ? "DATABASE_AND_ONCHAIN"
+          : "DATABASE_HASH"
+        : "DATABASE_HASH";
+
+      res.json({
+        recordType: "CERTIFICATE",
+        achievement: {
+          id: cert.id,
+          title: cert.name || "Verified Certification",
+          category: "CERTIFICATION",
+          student: cert.user.name,
+          house: cert.user.house,
+          date: cert.createdAt,
+        },
+        expectedHash,
+        txHash,
+        isAnchored,
+        contractAddress,
+        rpcUrl,
+        network: "polygon-amoy",
+        onChainVerified,
+        verificationMethod,
+      });
+      return;
+    }
+
+    // 3. Fallback: Check Student Profile (`User` with `role: "STUDENT"`)
+    const student = await prisma.user.findFirst({
+      where: { id: normalizedId, role: "STUDENT" },
+      select: {
+        id: true,
+        name: true,
+        house: true,
+        points: true,
+        createdAt: true,
+        achievements: {
+          where: { status: "APPROVED" },
+          select: {
+            id: true,
+            userId: true,
+            title: true,
+            category: true,
+            date: true,
+            pointsAwarded: true,
+            isAnchored: true,
+            blockchainTxHash: true,
+          },
+        },
+        certificates: {
+          where: { status: "APPROVED" },
+          select: {
+            id: true,
+            name: true,
+            fileKey: true,
+            createdAt: true,
+            isAnchored: true,
+            blockchainTxHash: true,
+          },
+        },
+        profileLinks: {
+          where: { verified: true },
+          select: { provider: true },
+        },
+      },
+    });
+
+    if (!student) {
       res.status(404).json({ error: "Achievement not found" });
       return;
     }
 
-    if (cert.status !== "APPROVED") {
-      res.status(400).json({ error: "Certificate is not yet approved" });
-      return;
-    }
+    // Compute per-credential SHA-256 hashes in memory and strip userId/pointsAwarded/fileKey
+    const credentials = [
+      ...student.achievements.map((ach) => ({
+        id: ach.id,
+        recordType: "ACHIEVEMENT" as const,
+        title: ach.title,
+        category: ach.category,
+        date: ach.date,
+        expectedHash: computeAchievementHash(ach),
+        txHash: ach.blockchainTxHash ?? null,
+        isAnchored: Boolean(ach.isAnchored),
+      })),
+      ...student.certificates.map((c) => ({
+        id: c.id,
+        recordType: "CERTIFICATE" as const,
+        title: c.name || "Verified Certification",
+        category: "CERTIFICATION",
+        date: c.createdAt,
+        expectedHash: computeCertificateHash(c),
+        txHash: c.blockchainTxHash ?? null,
+        isAnchored: Boolean(c.isAnchored),
+      })),
+    ].sort((a, b) => {
+      const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
+      if (dateDiff !== 0) return dateDiff;
+      return a.id.localeCompare(b.id);
+    });
 
-    const expectedHash = computeCertificateHash(cert);
-    const onChainVerified = await verifyHashOnChain(expectedHash, cert.id);
+    const expectedHash = computeProfileSummaryHash({
+      id: student.id,
+      house: student.house,
+      points: student.points,
+      approvedIds: credentials.map((c) => c.id),
+    });
 
     res.json({
-      recordType: "CERTIFICATE",
+      recordType: "PROFILE",
       achievement: {
-        id: cert.id,
-        title: cert.name || "Verified Certification",
-        category: "CERTIFICATION",
-        student: cert.user.name,
-        house: cert.user.house,
-        date: cert.createdAt,
+        id: student.id,
+        title: `${student.name} · Student Profile`,
+        category: "PROFILE",
+        student: student.name,
+        house: student.house,
+        date: student.createdAt,
       },
+      profile: {
+        id: student.id,
+        name: student.name,
+        house: student.house,
+        points: student.points,
+        memberSince: student.createdAt,
+        approvedAchievementsCount: student.achievements.length,
+        approvedCertificatesCount: student.certificates.length,
+        linkedPlatformsCount: student.profileLinks.length,
+      },
+      credentials,
       expectedHash,
-      txHash: cert.blockchainTxHash ?? null,
-      isAnchored: Boolean(cert.isAnchored),
+      txHash: null,
+      isAnchored: false,
       contractAddress,
       rpcUrl,
       network: "polygon-amoy",
-      onChainVerified,
+      onChainVerified: null,
+      verificationMethod: "DATABASE_HASH",
     });
   } catch {
     res.status(500).json({ error: "Verification lookup failed" });

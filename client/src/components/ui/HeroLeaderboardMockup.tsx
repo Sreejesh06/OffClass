@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { api } from '../../lib/api';
+import { extractCredentialId } from '@/lib/credentialId';
 import {
   HOUSE_LIST,
   HOUSE_PALETTE,
@@ -175,7 +176,7 @@ export function HeroLeaderboardMockup() {
 
   const handleVerifySubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const cleaned = credentialUuid.trim();
+    const cleaned = extractCredentialId(credentialUuid);
     if (cleaned) {
       navigate(`/verify/${encodeURIComponent(cleaned)}`);
     } else {

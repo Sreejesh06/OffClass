@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ethers } from "ethers";
 import {
@@ -20,6 +20,7 @@ import {
   QrCodeScanIcon,
   ShieldCheckIcon,
 } from "@/components/icons/huge";
+import { extractCredentialId } from "@/lib/credentialId";
 
 // Primary contract deployed by `blockchain/contracts/CryptidRegistry.sol` & `server/src/lib/blockchain.ts`
 const CRYPTID_REGISTRY_ABI = [
@@ -69,8 +70,30 @@ function resolveContractAddress(apiAddress?: string | null): string {
   return ZERO_ADDRESS;
 }
 
+interface ProfileSummaryData {
+  id: string;
+  name: string;
+  house: string;
+  points: number;
+  memberSince: string;
+  approvedAchievementsCount: number;
+  approvedCertificatesCount: number;
+  linkedPlatformsCount: number;
+}
+
+interface ProfileCredentialItem {
+  id: string;
+  recordType: "ACHIEVEMENT" | "CERTIFICATE";
+  title: string;
+  category: string;
+  date: string;
+  expectedHash: string;
+  txHash: string | null;
+  isAnchored: boolean;
+}
+
 interface VerificationData {
-  recordType?: "ACHIEVEMENT" | "CERTIFICATE";
+  recordType?: "ACHIEVEMENT" | "CERTIFICATE" | "PROFILE";
   achievement: {
     id?: string;
     title: string;
@@ -79,6 +102,8 @@ interface VerificationData {
     house?: string;
     date: string;
   };
+  profile?: ProfileSummaryData;
+  credentials?: ProfileCredentialItem[];
   expectedHash: string;
   txHash: string | null;
   isAnchored?: boolean;
@@ -86,6 +111,7 @@ interface VerificationData {
   rpcUrl?: string | null;
   network?: string;
   onChainVerified?: boolean | null;
+  verificationMethod?: "DATABASE_HASH" | "DATABASE_AND_ONCHAIN";
 }
 
 class VerifyLookupError extends Error {
@@ -108,8 +134,20 @@ function normalizeHexDigest(hash?: string | null): string | null {
   if (!hash) return null;
   const trimmed = hash.trim();
   if (!trimmed) return null;
-  const stripped = trimmed.replace(/^0x/i, "").toLowerCase();
-  return stripped ? `0x${stripped}` : null;
+  const stripped = trimmed.replace(/^0x/i, "");
+  if (!/^[0-9a-f]{64}$/i.test(stripped)) return null;
+  return `0x${stripped.toLowerCase()}`;
+}
+
+function formatRecordDate(rawDate?: string | null): string {
+  if (!rawDate) return "Not listed";
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return rawDate;
+  return parsed.toLocaleDateString("en-IN", {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+  });
 }
 
 function formatBackendNotFoundMessage(
@@ -140,8 +178,11 @@ export function Verify() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const effectiveId =
-    params.id?.trim() || searchParams.get("id")?.trim() || undefined;
+  const rawInputId = params.id || searchParams.get("id") || "";
+  const effectiveId = useMemo(() => {
+    const extracted = extractCredentialId(rawInputId);
+    return extracted || undefined;
+  }, [rawInputId]);
 
   const [draftSearch, setDraftSearch] = useState<string | null>(null);
   const [trackedEffectiveId, setTrackedEffectiveId] = useState<
@@ -231,6 +272,19 @@ export function Verify() {
     [data?.rpcUrl],
   );
 
+  const isProfileRecord = data?.recordType === "PROFILE";
+  const hasAnchorEvidence = Boolean(data?.txHash || data?.isAnchored);
+  const isContractConfigured =
+    resolvedContractAddress.toLowerCase() !== ZERO_ADDRESS;
+  const isChainVerificationActive = Boolean(
+    effectiveId &&
+      data &&
+      !isProfileRecord &&
+      expectedHex &&
+      isContractConfigured &&
+      hasAnchorEvidence,
+  );
+
   const {
     data: currentChainResult,
     isFetching: isChainFetching,
@@ -252,20 +306,14 @@ export function Verify() {
       data?.isAnchored ?? null,
     ],
     queryFn: async () => {
-      if (!effectiveId || !expectedHex) {
+      if (
+        !effectiveId ||
+        !expectedHex ||
+        !isContractConfigured ||
+        !hasAnchorEvidence ||
+        isProfileRecord
+      ) {
         return { status: "OFFLINE", onChainHash: null };
-      }
-
-      const hasAnchorEvidence = Boolean(data?.txHash || data?.isAnchored);
-
-      if (resolvedContractAddress.toLowerCase() === ZERO_ADDRESS) {
-        return {
-          status: "OFFLINE",
-          onChainHash: null,
-          reason: "UNCONFIGURED",
-          rpcNote:
-            "Public verification is not configured on this server right now.",
-        };
       }
 
       const rawDigest = expectedHex.replace(/^0x/i, "").toLowerCase();
@@ -327,17 +375,6 @@ export function Verify() {
             // Contract is pure CryptidRegistry (expected)
           }
 
-          if (!hasAnchorEvidence) {
-            return {
-              status: "OFFLINE",
-              onChainHash: null,
-              reason: "PENDING_ANCHOR",
-              contractMethod: "CryptidRegistry.verifyHash(string)",
-              rpcNote:
-                "Department faculty approved this credential, and it is waiting to be recorded publicly.",
-            };
-          }
-
           return {
             status: "FAILED",
             onChainHash: ZERO_BYTES32,
@@ -370,21 +407,7 @@ export function Verify() {
               onChainHash: null,
               reason: "NETWORK_ERROR",
               rpcNote:
-                "The public verification network returned an empty response. Try checking again.",
-            };
-          }
-
-          if (
-            fetchedHex.toLowerCase() === ZERO_BYTES32 &&
-            !hasAnchorEvidence
-          ) {
-            return {
-              status: "OFFLINE",
-              onChainHash: null,
-              reason: "PENDING_ANCHOR",
-              contractMethod: "AchievementAnchor.achievementHashes(bytes32)",
-              rpcNote:
-                "Department faculty approved this credential, and it is waiting to be recorded publicly.",
+                "The optional public blockchain check returned an empty response.",
             };
           }
 
@@ -404,34 +427,34 @@ export function Verify() {
           onChainHash: null,
           reason: "NETWORK_ERROR",
           rpcNote:
-            "Could not reach the public verification network right now. Try checking again in a moment.",
+            "The optional public blockchain check could not be reached right now.",
         };
       }
     },
-    enabled: Boolean(effectiveId && expectedHex),
+    enabled: isChainVerificationActive,
     retry: false,
   });
 
   const onChainHash = currentChainResult?.onChainHash ?? null;
 
   const triggerVerifyNavigation = (rawValue: string) => {
-    const trimmed = rawValue.trim();
-    if (!trimmed) return;
+    const extracted = extractCredentialId(rawValue);
+    if (!extracted) return;
     setDraftSearch(null);
-    if (trimmed === effectiveId) {
+    if (extracted === effectiveId) {
       void refetchVerify();
       return;
     }
-    navigate(`/verify/${encodeURIComponent(trimmed)}`);
+    navigate(`/verify/${encodeURIComponent(extracted)}`);
   };
 
   // Strict state machine:
   // - IDLE: no ID provided
-  // - LOADING: API or chain lookup in flight
+  // - LOADING: API or active Case D chain lookup in flight
   // - NOT_FOUND: HTTP 404 / unapproved 400
-  // - OFFLINE: API unreachable / 5xx / RPC failure / missing fingerprint / awaiting anchoring
+  // - OFFLINE: API unreachable / 5xx / missing fingerprint (Case A)
   // - FAILED: genuine fingerprint mismatch (expectedHex !== onChainHash)
-  // - VERIFIED: exact match confirmed
+  // - VERIFIED: PROFILE, DB+hash verified (Case B/C), or Case D confirmed / non-blocking RPC offline
   const pipelineStatus: NotaryPipelineStatus = useMemo(() => {
     if (!effectiveId) return "IDLE";
     if (isLoading) return "LOADING";
@@ -441,8 +464,14 @@ export function Verify() {
     if (!data) {
       return "LOADING";
     }
+    if (isProfileRecord) {
+      return "VERIFIED";
+    }
     if (!expectedHex) {
       return "OFFLINE";
+    }
+    if (!isContractConfigured || !hasAnchorEvidence) {
+      return "VERIFIED";
     }
     if (isChainFetching || !currentChainResult) {
       return "LOADING";
@@ -461,28 +490,31 @@ export function Verify() {
     ) {
       return "VERIFIED";
     }
+    if (currentChainResult.status === "FAILED") {
+      return "FAILED";
+    }
+    if (currentChainResult.reason === "NETWORK_ERROR") {
+      return "VERIFIED";
+    }
     return currentChainResult.status;
   }, [
     effectiveId,
     isLoading,
     error,
     data,
+    isProfileRecord,
     expectedHex,
+    isContractConfigured,
+    hasAnchorEvidence,
     isChainFetching,
     currentChainResult,
     onChainHash,
   ]);
 
-  const formattedDate = useMemo(() => {
-    if (!data?.achievement.date) return "Not listed";
-    const parsed = new Date(data.achievement.date);
-    if (Number.isNaN(parsed.getTime())) return data.achievement.date;
-    return parsed.toLocaleDateString("en-IN", {
-      year: "numeric",
-      month: "short",
-      day: "2-digit",
-    });
-  }, [data]);
+  const formattedDate = useMemo(
+    () => formatRecordDate(data?.achievement.date),
+    [data],
+  );
 
   const shareUrl =
     typeof window !== "undefined" && effectiveId
@@ -496,15 +528,66 @@ export function Verify() {
 
   const houseLabel = formatHouseLabel(data?.achievement.house);
   const recordTypeLabel =
-    data?.recordType === "CERTIFICATE"
-      ? "Certificate"
-      : data?.recordType === "ACHIEVEMENT"
-        ? "Achievement"
-        : null;
+    data?.recordType === "PROFILE"
+      ? "Student Profile"
+      : data?.recordType === "CERTIFICATE"
+        ? "Certificate"
+        : data?.recordType === "ACHIEVEMENT"
+          ? "Achievement"
+          : null;
+
+  const displayContractAddress = isProfileRecord
+    ? "Not applicable (profile verification)"
+    : !isContractConfigured
+      ? "Not configured (database verification)"
+      : resolvedContractAddress;
+
+  const displayRpcUrl =
+    isProfileRecord || !isContractConfigured ? "Not applicable" : resolvedRpcUrl;
 
   const statusMeta = useMemo(() => {
     switch (pipelineStatus) {
       case "VERIFIED":
+        if (isProfileRecord) {
+          return {
+            badge: "Verified",
+            heading: "Student profile verified.",
+            description:
+              "This ID matches an active student profile in the department database.",
+            colorVar: "var(--house-green)",
+            publicRecordLabel: "Not applicable (profile)",
+          };
+        }
+        if (!isContractConfigured) {
+          return {
+            badge: "Verified",
+            heading: "This credential is authentic.",
+            description:
+              "Department faculty approved this record, and its SHA-256 digital fingerprint is verified against the department database.",
+            colorVar: "var(--house-green)",
+            publicRecordLabel: "Optional (not configured)",
+          };
+        }
+        if (!hasAnchorEvidence) {
+          return {
+            badge: "Verified",
+            heading: "This credential is authentic.",
+            description:
+              "Department faculty approved this record and its SHA-256 digital fingerprint is verified in the department database. Public blockchain anchoring is queued for the nightly sync.",
+            colorVar: "var(--house-green)",
+            publicRecordLabel: "Pending nightly anchor",
+          };
+        }
+        if (currentChainResult?.reason === "NETWORK_ERROR") {
+          return {
+            badge: "Verified",
+            heading: "This credential is authentic.",
+            description:
+              "Department faculty approved this record and its SHA-256 digital fingerprint is verified in the department database. The optional public blockchain check could not be reached right now.",
+            colorVar: "var(--house-green)",
+            publicRecordLabel: "Unavailable (RPC offline)",
+          };
+        }
         return {
           badge: "Verified",
           heading: "This credential is authentic.",
@@ -524,25 +607,12 @@ export function Verify() {
         };
       case "OFFLINE":
         return {
-          badge: !expectedHex
-            ? "Check unavailable"
-            : currentChainResult?.reason === "PENDING_ANCHOR"
-              ? "Pending public record"
-              : "Check unavailable",
-          heading: !expectedHex
-            ? "Public record proof unavailable."
-            : currentChainResult?.reason === "PENDING_ANCHOR"
-              ? "Approved by faculty, awaiting public record."
-              : "Could not complete public check.",
-          description: !expectedHex
-            ? "We found the approved department record, but its digital fingerprint is not available yet."
-            : currentChainResult?.rpcNote ||
-              "We found the approved department record, but could not finish the public check right now.",
+          badge: "Check unavailable",
+          heading: "Public record proof unavailable.",
+          description:
+            "We found the approved department record, but its digital fingerprint is not available yet.",
           colorVar: "var(--accent-amber)",
-          publicRecordLabel:
-            expectedHex && currentChainResult?.reason === "PENDING_ANCHOR"
-              ? "Pending"
-              : "Unavailable",
+          publicRecordLabel: "Unavailable",
         };
       default:
         return {
@@ -554,7 +624,13 @@ export function Verify() {
           publicRecordLabel: "Checking…",
         };
     }
-  }, [pipelineStatus, currentChainResult, expectedHex]);
+  }, [
+    pipelineStatus,
+    isProfileRecord,
+    isContractConfigured,
+    hasAnchorEvidence,
+    currentChainResult,
+  ]);
 
   const handleDownloadSummary = () => {
     if (!effectiveId || !data) return;
@@ -568,11 +644,13 @@ export function Verify() {
       `Category: ${data.achievement.category}`,
       ...(recordTypeLabel ? [`Record type: ${recordTypeLabel}`] : []),
       ...(houseLabel ? [`House: ${houseLabel}`] : []),
-      `Approved date: ${formattedDate}`,
+      `${isProfileRecord ? "Member since" : "Approved date"}: ${formattedDate}`,
       `Credential ID: ${effectiveId}`,
       "",
       "VERIFICATION CHECKS",
-      "Faculty approval: Approved",
+      isProfileRecord
+        ? "Department account: Active"
+        : "Faculty approval: Approved",
       `Digital fingerprint: ${expectedHex ? "Computed" : "Pending"}`,
       `Public record: ${statusMeta.publicRecordLabel}`,
       "Privacy: Personal details stay private",
@@ -580,8 +658,8 @@ export function Verify() {
       "TECHNICAL DETAILS",
       `Expected fingerprint: ${expectedHex ?? "Unavailable"}`,
       `Public record result: ${onChainHash ?? statusMeta.publicRecordLabel}`,
-      `Contract address: ${resolvedContractAddress}`,
-      `Network URL: ${resolvedRpcUrl}`,
+      `Contract address: ${displayContractAddress}`,
+      `Network URL: ${displayRpcUrl}`,
       ...(data.txHash
         ? [`PolygonScan: https://amoy.polygonscan.com/tx/${data.txHash}`]
         : []),
@@ -894,7 +972,7 @@ export function Verify() {
                 undefined
               }
               onClick={() =>
-                void (expectedHex ? refetchChain() : refetchVerify())
+                void (isChainVerificationActive ? refetchChain() : refetchVerify())
               }
               className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:bg-secondary active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5400]/40 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
             >
@@ -955,7 +1033,7 @@ export function Verify() {
 
               <div className="min-w-0">
                 <dt className="text-xs font-medium text-muted-foreground">
-                  Approved date
+                  {isProfileRecord ? "Member since" : "Approved date"}
                 </dt>
                 <dd className="mt-1 font-mono text-sm font-medium text-foreground tabular-nums break-words [overflow-wrap:anywhere]">
                   {formattedDate}
@@ -984,6 +1062,79 @@ export function Verify() {
             </dl>
           </section>
 
+          {/* Student Profile Summary & Approved Credentials (for PROFILE lookups) */}
+          {isProfileRecord ? (
+            <section
+              aria-label="Verified credentials"
+              className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+                <div>
+                  <h3 className="font-display text-lg font-semibold text-foreground">
+                    Verified Credentials
+                  </h3>
+                  {data.profile ? (
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {data.profile.points.toLocaleString()} term points ·{" "}
+                      {data.profile.approvedAchievementsCount} achievements ·{" "}
+                      {data.profile.approvedCertificatesCount} certificates ·{" "}
+                      {data.profile.linkedPlatformsCount} linked platforms
+                    </p>
+                  ) : null}
+                </div>
+
+                {data.profile?.id ? (
+                  <Link
+                    to={`/profile/${data.profile.id}`}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-secondary px-3.5 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:text-[#FF5400]"
+                  >
+                    <span>Open student profile</span>
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </Link>
+                ) : null}
+              </div>
+
+              {data.credentials && data.credentials.length > 0 ? (
+                <div className="divide-y divide-border rounded-xl border border-border bg-background/60">
+                  {data.credentials.map((cred) => (
+                    <div
+                      key={cred.id}
+                      className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-foreground break-words [overflow-wrap:anywhere]">
+                            {cred.title}
+                          </span>
+                          <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                            {cred.recordType === "CERTIFICATE"
+                              ? "Certificate"
+                              : "Achievement"}
+                          </span>
+                        </div>
+                        <p className="font-mono text-xs text-muted-foreground tabular-nums">
+                          {cred.category} · {formatRecordDate(cred.date)}
+                        </p>
+                      </div>
+
+                      <Link
+                        to={`/verify/${cred.id}`}
+                        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-house-green/30 bg-house-green/10 px-3 font-mono text-xs font-semibold text-house-green transition-colors duration-150 hover-fine:hover:bg-house-green/20"
+                      >
+                        <ShieldCheckIcon size={13} />
+                        <span>Verify credential</span>
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="rounded-xl border border-dashed border-border bg-secondary/25 px-4 py-5 text-sm leading-relaxed text-muted-foreground">
+                  This student has no approved achievements or certificates submitted yet. Their department standing and synced platform stats are shown on their profile.
+                </p>
+              )}
+            </section>
+          ) : null}
+
           {/* Plain-Language Verification Summary & Actions */}
           <section
             aria-label="Verification summary"
@@ -1002,14 +1153,14 @@ export function Verify() {
             <div className="divide-y divide-border rounded-xl border border-border bg-background/60">
               <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                 <span className="font-medium text-foreground">
-                  Faculty approval
+                  {isProfileRecord ? "Department account" : "Faculty approval"}
                 </span>
                 <span
                   style={{ color: "var(--house-green)" }}
                   className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold"
                 >
                   <CheckIcon size={13} />
-                  <span>Approved</span>
+                  <span>{isProfileRecord ? "Active" : "Approved"}</span>
                 </span>
               </div>
 
@@ -1120,8 +1271,13 @@ export function Verify() {
                   {pipelineStatus === "LOADING"
                     ? "Checking public record…"
                     : onChainHash ||
-                      currentChainResult?.rpcNote ||
-                      "Not recorded yet"}
+                      (isProfileRecord
+                        ? "Verified against department student database"
+                        : !isContractConfigured
+                          ? "Database SHA-256 verification (optional contract not configured)"
+                          : !hasAnchorEvidence
+                            ? "Database SHA-256 verification (queued for nightly anchor)"
+                            : currentChainResult?.rpcNote || "Not recorded yet")}
                 </p>
               </div>
 
@@ -1131,7 +1287,7 @@ export function Verify() {
                     Contract address
                   </span>
                   <p className="break-all font-mono text-xs text-foreground tabular-nums select-all">
-                    {resolvedContractAddress}
+                    {displayContractAddress}
                   </p>
                 </div>
 
@@ -1140,7 +1296,7 @@ export function Verify() {
                     Network URL
                   </span>
                   <p className="break-all font-mono text-xs text-foreground tabular-nums">
-                    {resolvedRpcUrl}
+                    {displayRpcUrl}
                   </p>
                 </div>
               </div>
