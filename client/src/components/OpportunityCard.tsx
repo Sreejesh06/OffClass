@@ -41,7 +41,7 @@ export interface OpportunityCardProps {
   };
   isBookmarked: boolean;
   isLookingForTeammate: boolean;
-  userRole: 'STUDENT' | 'TEACHER' | 'ADMIN';
+  userRole: 'STUDENT' | 'TEACHER' | 'IAM';
   onSubmitProof?: () => void;
 }
 
@@ -88,7 +88,7 @@ export function OpportunityCard({
   userRole,
   onSubmitProof,
 }: OpportunityCardProps) {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const queryClient = useQueryClient();
   const [showInterested, setShowInterested] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -170,7 +170,7 @@ export function OpportunityCard({
   };
 
   const canDelete =
-    user?.id === opportunity.postedById || user?.role === 'ADMIN';
+    user?.id === opportunity.postedById || hasPermission('opportunities:manage');
   const typeStyle = TYPE_STYLES[opportunity.type] ?? TYPE_STYLES.OTHER;
   const interestedCount = opportunity._count?.bookmarks ?? 0;
 
@@ -194,7 +194,7 @@ export function OpportunityCard({
                   <span className="truncate font-semibold text-foreground">
                     {opportunity.postedBy?.name || 'Faculty'}
                   </span>
-                  {opportunity.postedBy?.role === 'ADMIN' ? (
+                  {opportunity.postedBy?.role === 'IAM' ? (
                     <CheckCircle2 size={13} className="shrink-0 text-[#FF5400]" />
                   ) : null}
                   <span className="text-muted-foreground">·</span>
@@ -203,7 +203,7 @@ export function OpportunityCard({
                   </span>
                 </div>
 
-                {opportunity.postedBy?.role !== 'ADMIN' &&
+                {opportunity.postedBy?.role !== 'IAM' &&
                 opportunity.postedBy?.house ? (() => {
                   const authorHouse = getHousePalette(opportunity.postedBy.house);
                   return authorHouse ? (
@@ -248,6 +248,7 @@ export function OpportunityCard({
                 type="button"
                 onClick={handleBookmarkClick}
                 disabled={bookmarkMutation.isPending}
+                aria-pressed={isBookmarked}
                 aria-label={isBookmarked ? 'Remove bookmark' : 'Save opportunity'}
                 className={cn(
                   'inline-flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors duration-150',
@@ -266,7 +267,7 @@ export function OpportunityCard({
 
           {/* Inline Delete Confirmation (replaces window.confirm!) */}
           {confirmingDelete ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-house-red/30 bg-house-red/10 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-house-red/30 bg-house-red/10 px-3 py-2 text-xs">
               <span className="font-medium text-house-red">
                 Delete this opportunity post?
               </span>
@@ -274,7 +275,7 @@ export function OpportunityCard({
                 <button
                   type="button"
                   onClick={() => setConfirmingDelete(false)}
-                  className="rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-muted-foreground cursor-pointer"
+                  className="inline-flex h-8 items-center rounded-full border border-border bg-card px-3 text-[11px] font-semibold text-muted-foreground hover-fine:hover:text-foreground cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -282,7 +283,7 @@ export function OpportunityCard({
                   type="button"
                   disabled={deleteMutation.isPending}
                   onClick={() => deleteMutation.mutate()}
-                  className="inline-flex items-center gap-1 rounded-full bg-house-red px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50 cursor-pointer"
+                  className="inline-flex h-8 items-center gap-1 rounded-full bg-house-red px-3 text-[11px] font-semibold text-white disabled:opacity-50 cursor-pointer"
                 >
                   {deleteMutation.isPending ? (
                     <CryptidStrobeSpinner size={11} aria-hidden />
@@ -290,6 +291,17 @@ export function OpportunityCard({
                   <span>{deleteMutation.isPending ? 'Deleting…' : 'Delete'}</span>
                 </button>
               </div>
+            </div>
+          ) : null}
+
+          {bookmarkMutation.isError || deleteMutation.isError ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-house-red/30 bg-house-red/10 px-3 py-2 text-xs font-medium text-house-red"
+            >
+              {deleteMutation.isError
+                ? 'Could not delete this post. Please try again.'
+                : 'Could not update your saved status. Please try again.'}
             </div>
           ) : null}
 
@@ -412,6 +424,7 @@ export function OpportunityCard({
             {userRole === 'STUDENT' ? (
               <button
                 type="button"
+                aria-pressed={isLookingForTeammate}
                 onClick={handleFindTeamClick}
                 disabled={bookmarkMutation.isPending}
                 className={cn(

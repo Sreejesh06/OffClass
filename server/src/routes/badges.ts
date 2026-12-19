@@ -3,7 +3,7 @@ import { prisma } from "../lib/db.js";
 import {
   requireAuth,
   optionalAuth,
-  requireRole,
+  requirePermission,
 } from "../middlewares/requireAuth.js";
 import { z } from "zod";
 
@@ -51,7 +51,7 @@ const CreateBadgeSchema = z.object({
 router.post(
   "/",
   requireAuth,
-  requireRole(["ADMIN"]),
+  requirePermission("badges:create"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const data = CreateBadgeSchema.parse(req.body);
@@ -74,7 +74,7 @@ const AwardBadgeSchema = z.object({
 router.post(
   "/award",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("badges:award"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const { userId, badgeId } = AwardBadgeSchema.parse(req.body);

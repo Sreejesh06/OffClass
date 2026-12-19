@@ -1,8 +1,9 @@
 import { Router, type Request, type Response } from "express";
-import { requireAuth, requireRole } from "../middlewares/requireAuth.js";
+import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { prisma } from "../lib/db.js";
 import { getOverallKey, getHouseKey } from "../lib/leaderboard.js";
 import { redis } from "../lib/redis.js";
+import { getSystemConfig } from "../lib/systemConfig.js";
 import { z } from "zod";
 import { notifyAdminsAndTeachers } from "../lib/notifications.js";
 
@@ -28,6 +29,13 @@ const RedeemSchema = z.object({
 // 2. Redeem a perk
 router.post("/:id/redeem", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
+    const config = await getSystemConfig();
+    if (!config.redemptionsEnabled) {
+      res.status(503).json({
+        error: "Perk redemptions are temporarily paused by the department IAM administrator.",
+      });
+      return;
+    }
     const itemId = req.params.id as string;
     const parsed = RedeemSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -219,7 +227,7 @@ const PerkSchema = z.object({
 router.post(
   "/",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("perks:manage"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const data = PerkSchema.parse(req.body);
@@ -238,7 +246,7 @@ router.post(
 router.put(
   "/:id",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("perks:manage"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const data = PerkSchema.parse(req.body);
@@ -260,7 +268,7 @@ router.put(
 router.delete(
   "/:id",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("perks:manage"),
   async (req: Request, res: Response): Promise<void> => {
     const id = req.params.id as string;
     try {

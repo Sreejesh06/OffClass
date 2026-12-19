@@ -1,4 +1,4 @@
-import { useState, useEffect, type HTMLAttributes } from "react";
+import { useState, useEffect, useRef, type HTMLAttributes } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowUpRight, LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -32,7 +32,7 @@ function BarNavLink({
       to={href}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "relative inline-flex items-center px-2.5 xl:px-3 py-1.5 rounded-full text-xs xl:text-[13.5px] whitespace-nowrap transition-[color,background-color] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+        "relative inline-flex min-h-9 items-center px-3 py-2 rounded-full text-[13px] whitespace-nowrap transition-[color,background-color] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
         isActive
           ? "font-semibold text-foreground bg-secondary/75"
           : "font-medium text-muted-foreground hover-fine:hover:text-foreground hover-fine:hover:bg-secondary/50"
@@ -42,7 +42,7 @@ function BarNavLink({
       {isActive && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-3 bottom-0.5 h-[2px] rounded-full bg-[#FF5400]"
+          className="pointer-events-none absolute inset-x-3 bottom-1 h-[2px] rounded-full bg-[#FF5400]"
         />
       )}
     </Link>
@@ -51,7 +51,9 @@ function BarNavLink({
 
 export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const { user, logout } = useAuth();
+  const mobileToggleRef = useRef<HTMLButtonElement | null>(null);
+  const wasMobileMenuOpenRef = useRef(false);
+  const { user, logout, canAccessAdminConsole } = useAuth();
   const location = useLocation();
   const { house, isDarkMode, toggleDarkMode } = useTheme();
   const prefersReducedMotion = useReducedMotion();
@@ -61,48 +63,81 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
   }, [location.pathname]);
 
   useEffect(() => {
-    if (!isMobileMenuOpen) return;
+    if (!isMobileMenuOpen) {
+      if (wasMobileMenuOpenRef.current) {
+        wasMobileMenuOpenRef.current = false;
+        mobileToggleRef.current?.focus();
+      }
+      return;
+    }
+
+    wasMobileMenuOpenRef.current = true;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") setIsMobileMenuOpen(false);
     }
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [isMobileMenuOpen]);
 
+  const isIam = user?.role === "IAM";
+  const isAdminActive = isRouteActive(location.pathname, "/admin");
+
+  const staffConsoleLabel =
+    user?.role === "TEACHER"
+      ? "Faculty"
+      : isIam
+        ? "IAM Console"
+        : "Console";
+
   const primaryItems: NavItem[] = [
-    { label: "Home", href: "/" },
     { label: "Houses", href: "/houses" },
     { label: "Leaderboard", href: "/leaderboard" },
     { label: "Hall of Fame", href: "/hall-of-fame" },
     { label: "Verify", href: "/verify" },
+    ...(!isIam ? [{ label: "Speak Up", href: "/complaints" }] : []),
   ];
 
   const memberItems: NavItem[] = user
     ? [
         { label: "Opportunities", href: "/opportunities" },
         { label: "Redeem", href: "/redeem" },
-        { label: "Speak Up", href: "/complaints" },
-        ...(user.role === "ADMIN" || user.role === "TEACHER"
-          ? [{ label: "Admin", href: "/admin" }]
+        ...(!isIam && canAccessAdminConsole
+          ? [{ label: staffConsoleLabel, href: "/admin" }]
           : []),
       ]
     : [];
 
   const mobileItems: NavItem[] = user
-    ? [
-        { label: "Home", href: "/" },
-        { label: "Profile", href: "/profile" },
-        { label: "Houses", href: "/houses" },
-        { label: "Leaderboard", href: "/leaderboard" },
-        { label: "Opportunities", href: "/opportunities" },
-        { label: "Hall of Fame", href: "/hall-of-fame" },
-        { label: "Redeem", href: "/redeem" },
-        { label: "Speak Up", href: "/complaints" },
-        { label: "Verify", href: "/verify" },
-        ...(user.role === "ADMIN" || user.role === "TEACHER"
-          ? [{ label: "Admin", href: "/admin" }]
-          : []),
-      ]
+    ? isIam
+      ? [
+          { label: "IAM Console", href: "/admin" },
+          { label: "Leaderboard", href: "/leaderboard" },
+          { label: "Hall of Fame", href: "/hall-of-fame" },
+          { label: "Opportunities", href: "/opportunities" },
+          { label: "Redeem", href: "/redeem" },
+          { label: "Houses", href: "/houses" },
+          { label: "Verify", href: "/verify" },
+        ]
+      : [
+          { label: "Home", href: "/" },
+          { label: "Profile", href: "/profile" },
+          { label: "Houses", href: "/houses" },
+          { label: "Leaderboard", href: "/leaderboard" },
+          { label: "Opportunities", href: "/opportunities" },
+          { label: "Hall of Fame", href: "/hall-of-fame" },
+          { label: "Redeem", href: "/redeem" },
+          { label: "Speak Up", href: "/complaints" },
+          { label: "Verify", href: "/verify" },
+          ...(canAccessAdminConsole
+            ? [{ label: staffConsoleLabel, href: "/admin" }]
+            : []),
+        ]
     : [
         { label: "Home", href: "/" },
         { label: "Houses", href: "/houses" },
@@ -113,6 +148,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
       ];
 
   const hasHouse = house !== "none";
+  const isProfileActive = isRouteActive(location.pathname, "/profile");
 
   return (
     <>
@@ -123,16 +159,17 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
         )}
         {...props}
       >
-        <div className="pointer-events-auto mx-auto flex max-w-6xl items-center justify-between gap-2 rounded-full border border-border/80 bg-card/88 backdrop-blur-md px-2.5 sm:px-3.5 py-1.5 shadow-[0_8px_28px_-12px_rgba(0,0,0,0.22)]">
+        <div className="pointer-events-auto mx-auto flex max-w-6xl items-center justify-between gap-1.5 sm:gap-2 rounded-full border border-border/80 bg-card/88 backdrop-blur-md px-2 sm:px-3.5 py-1.5 shadow-[0_8px_28px_-12px_rgba(0,0,0,0.22)]">
           {/* Left: Mobile Toggle + Brand Lockup */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0 shrink">
             <button
+              ref={mobileToggleRef}
               type="button"
               onClick={() => setIsMobileMenuOpen((prev) => !prev)}
               aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={isMobileMenuOpen}
               aria-controls="cryptid-mobile-drawer"
-              className="inline-flex lg:hidden size-8 items-center justify-center rounded-full border border-border bg-secondary/75 text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              className="inline-flex lg:hidden size-10 items-center justify-center rounded-full border border-border bg-secondary/75 text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
               {isMobileMenuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
             </button>
@@ -140,8 +177,8 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
             <Link
               to="/"
               aria-label="Cryptid Home"
-              title={hasHouse ? `Active house: ${house.toUpperCase()}` : "Cryptid · SECE Cybersecurity"}
-              className="group inline-flex items-center rounded-full px-1.5 py-0.5 transition-opacity duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              title={hasHouse ? `Home · Active house: ${house.toUpperCase()}` : "Home · Cryptid · SECE Cybersecurity"}
+              className="group inline-flex min-h-9 items-center rounded-full px-1 sm:px-2 py-1 ring-1 ring-transparent transition-[opacity,box-shadow,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/45 hover-fine:hover:ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
               <CryptidLogo
                 variant="full"
@@ -184,12 +221,12 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
           </nav>
 
           {/* Right: Theme Toggle, Notifications, Account Action */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={toggleDarkMode}
               aria-label={isDarkMode ? "Switch to light theme" : "Switch to dark theme"}
-              className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+              className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
             >
               {isDarkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
@@ -199,7 +236,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
             {!user ? (
               <Link
                 to="/login"
-                className="group inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-3.5 pr-1 py-1 text-xs xl:text-[13px] font-semibold whitespace-nowrap transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
+                className="group inline-flex min-h-9 items-center gap-1.5 sm:gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-2.5 sm:pl-3.5 pr-1 sm:pr-1.5 py-1 text-xs xl:text-[13px] font-semibold whitespace-nowrap transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
               >
                 <span>Sign in</span>
                 <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#FF5400] text-white transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:translate-x-0.5 hover-fine:group-hover:-translate-y-0.5">
@@ -209,16 +246,19 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
             ) : (
               <div className="flex items-center gap-1">
                 <Link
-                  to="/profile"
-                  aria-current={isRouteActive(location.pathname, "/profile") ? "page" : undefined}
-                  className="group inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-3 pr-1 py-1 text-xs xl:text-[13px] font-semibold whitespace-nowrap transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
+                  to={isIam ? "/admin" : "/profile"}
+                  aria-current={(isIam ? isAdminActive : isProfileActive) ? "page" : undefined}
+                  className={cn(
+                    "group inline-flex min-h-9 items-center gap-1.5 sm:gap-2 rounded-full bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] pl-2.5 sm:pl-3 pr-1 sm:pr-1.5 py-1 text-xs xl:text-[13px] font-semibold whitespace-nowrap transition-[transform,opacity,box-shadow] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45",
+                    (isIam ? isAdminActive : isProfileActive) && "ring-2 ring-[#FF5400]/75 ring-offset-2 ring-offset-card"
+                  )}
                 >
                   <span
-                    className="size-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: "var(--accent-house)" }}
+                    className="hidden sm:inline-block size-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: isIam ? "#FF5400" : "var(--accent-house)" }}
                     aria-hidden="true"
                   />
-                  <span>Profile</span>
+                  <span>{isIam ? "IAM" : "Profile"}</span>
                   <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#FF5400] text-white transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:translate-x-0.5 hover-fine:group-hover:-translate-y-0.5">
                     <ArrowUpRight className="size-3.5 stroke-[2.25]" aria-hidden="true" />
                   </span>
@@ -229,7 +269,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
                   onClick={() => logout()}
                   aria-label="Sign out"
                   title="Sign out"
-                  className="hidden lg:inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                  className="hidden lg:inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
                 >
                   <LogOut className="size-3.5" />
                 </button>
@@ -255,6 +295,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
             <motion.div
               id="cryptid-mobile-drawer"
               role="dialog"
+              aria-modal="true"
               aria-label="Mobile navigation"
               data-lenis-prevent=""
               initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -14 }}

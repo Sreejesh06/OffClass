@@ -1,7 +1,13 @@
-import { useState, useRef, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, Upload } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
+import { AlertCircle, Check, Upload } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
 import { UserIcon } from '@/components/icons/huge';
 import { api } from '../lib/api';
 import { cn } from '@/lib/cn';
@@ -11,11 +17,28 @@ export interface AvatarModalProps {
   onClose: () => void;
 }
 
-const AVATAR_SEEDS = ['Felix', 'Aneka', 'Oliver', 'Zoe', 'Leo', 'Mia', 'Noah', 'Ava'];
+const AVATAR_SEEDS = [
+  'Felix',
+  'Aneka',
+  'Oliver',
+  'Zoe',
+  'Leo',
+  'Mia',
+  'Noah',
+  'Ava',
+];
+
+const ALLOWED_AVATAR_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
 
 export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
   const [selected, setSelected] = useState<string | null>(currentAvatar);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
 
@@ -24,6 +47,7 @@ export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
       await api.patch('/users/me/avatar', { avatar });
     },
     onSuccess: () => {
+      setUploadError(null);
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
       void queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
       onClose();
@@ -32,41 +56,89 @@ export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
 
   const handleFileUpload = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    const resetInput = () => {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    };
     if (!file) return;
+
+    setUploadError(null);
+
+    if (!ALLOWED_AVATAR_TYPES.has(file.type)) {
+      setUploadError('Unsupported image format. Choose a JPG, PNG, WebP, or GIF photo.');
+      resetInput();
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError('Image is over 5 MB. Choose a smaller photo.');
+      resetInput();
+      return;
+    }
 
     setIsProcessing(true);
     const reader = new FileReader();
+    reader.onerror = () => {
+      setUploadError('Could not read that file. Try another image.');
+      setIsProcessing(false);
+      resetInput();
+    };
     reader.onload = (event) => {
       const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const MAX_SIZE = 150;
-        const width = img.width;
-        const height = img.height;
-
-        const minDim = Math.min(width, height);
-        const sx = (width - minDim) / 2;
-        const sy = (height - minDim) / 2;
-
-        canvas.width = MAX_SIZE;
-        canvas.height = MAX_SIZE;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, MAX_SIZE, MAX_SIZE);
-          const base64Str = canvas.toDataURL('image/jpeg', 0.8);
-          setSelected(base64Str);
-        }
+      img.onerror = () => {
+        setUploadError(
+          'Could not decode that image. Convert to JPG or PNG and try again.',
+        );
         setIsProcessing(false);
+        resetInput();
       };
-      img.src = event.target?.result as string;
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          const MAX_SIZE = 150;
+          const width = img.width;
+          const height = img.height;
+
+          const minDim = Math.min(width, height);
+          const sx = (width - minDim) / 2;
+          const sy = (height - minDim) / 2;
+
+          canvas.width = MAX_SIZE;
+          canvas.height = MAX_SIZE;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            setUploadError('Could not process image in this browser. Try again.');
+          } else {
+            ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, MAX_SIZE, MAX_SIZE);
+            const base64Str = canvas.toDataURL('image/jpeg', 0.8);
+            setSelected(base64Str);
+          }
+        } catch {
+          setUploadError('Could not resize that photo. Try a different image.');
+        } finally {
+          setIsProcessing(false);
+          resetInput();
+        }
+      };
+      img.src = (event.target?.result as string) || '';
     };
     reader.readAsDataURL(file);
   };
 
   const isBase64 = selected?.startsWith('data:image');
+  const saveErrorMessage = mutation.isError
+    ? ((mutation.error as { response?: { data?: { error?: string } } })?.response
+        ?.data?.error ||
+      'Could not save avatar. Check your connection and try again.')
+    : null;
+  const activeError = uploadError || saveErrorMessage;
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent className="sm:max-w-md p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border">
         <DialogHeader className="px-6 py-4 border-b border-border bg-card">
           <div className="flex items-center gap-3">
@@ -85,10 +157,22 @@ export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
         </DialogHeader>
 
         <div className="p-6 overflow-y-auto space-y-5">
+          {activeError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-house-red/25 bg-house-red/10 p-3 text-xs font-medium text-house-red"
+            >
+              <AlertCircle size={15} className="mt-0.5 shrink-0" />
+              <span>{activeError}</span>
+            </div>
+          ) : null}
+
           <div>
             <input
+              id="avatar-file-input"
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              aria-label="Upload custom profile photo"
               className="hidden"
               ref={fileInputRef}
               onChange={handleFileUpload}
@@ -133,7 +217,10 @@ export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
                   <button
                     key={seed}
                     type="button"
-                    onClick={() => setSelected(seed)}
+                    onClick={() => {
+                      setUploadError(null);
+                      setSelected(seed);
+                    }}
                     className={cn(
                       'relative overflow-hidden rounded-2xl border-2 p-1.5 cursor-pointer transition-[transform,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
                       isSelected
@@ -173,7 +260,12 @@ export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
             onClick={() => {
               if (selected) mutation.mutate(selected);
             }}
-            disabled={!selected || selected === currentAvatar || mutation.isPending}
+            disabled={
+              !selected ||
+              selected === currentAvatar ||
+              mutation.isPending ||
+              isProcessing
+            }
             className="h-9 rounded-full bg-[#FF5400] px-5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
             {mutation.isPending ? 'Saving…' : 'Save avatar'}

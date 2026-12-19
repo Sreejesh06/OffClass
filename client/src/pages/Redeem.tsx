@@ -1,10 +1,14 @@
 import { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
+  ArrowUpRight,
   CheckCircle2,
   Edit3,
   Gift,
   Lock,
   Plus,
+  RefreshCw,
   Trash2,
   XCircle,
 } from 'lucide-react';
@@ -43,7 +47,7 @@ interface Perk {
 }
 
 export function Redeem() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const queryClient = useQueryClient();
   const [selectedPerk, setSelectedPerk] = useState<Perk | null>(null);
   const [isManageModalOpen, setIsManageModalOpen] = useState(false);
@@ -55,6 +59,8 @@ export function Redeem() {
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
   const [claimedTicketCode, setClaimedTicketCode] = useState<string | null>(null);
   const [redeemErrorMsg, setRedeemErrorMsg] = useState<string | null>(null);
+  const [remainingBalanceAfterRedeem, setRemainingBalanceAfterRedeem] = useState<number | null>(null);
+  const [perkFilter, setPerkFilter] = useState<'all' | 'affordable'>('all');
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/perks/${id}`),
@@ -64,7 +70,12 @@ export function Redeem() {
     },
   });
 
-  const { data: catalogueData, isLoading } = useQuery({
+  const {
+    data: catalogueData,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['perks'],
     queryFn: async () => {
       const res = await api.get('/perks');
@@ -78,7 +89,28 @@ export function Redeem() {
   );
   const userPoints = user?.points || 0;
   const housePalette = getHousePalette(user?.house);
-  const isStaff = user?.role === 'ADMIN' || user?.role === 'TEACHER';
+  const isStaff = hasPermission('perks:manage');
+
+  const affordableCount = useMemo(
+    () =>
+      catalogue.filter(
+        (p) =>
+          (p.quantityRemaining === null || p.quantityRemaining > 0) &&
+          userPoints >= p.cost,
+      ).length,
+    [catalogue, userPoints],
+  );
+
+  const visibleCatalogue = useMemo(() => {
+    if (perkFilter === 'affordable') {
+      return catalogue.filter(
+        (p) =>
+          (p.quantityRemaining === null || p.quantityRemaining > 0) &&
+          userPoints >= p.cost,
+      );
+    }
+    return catalogue;
+  }, [catalogue, perkFilter, userPoints]);
 
   const unlockStats = useMemo(() => {
     const inStockItems = catalogue.filter(
@@ -118,6 +150,9 @@ export function Redeem() {
       const code = data?.ticketCode || data?.redemption?.ticketCode || null;
       setClaimedTicketCode(code);
       setRedeemErrorMsg(null);
+      if (selectedPerk) {
+        setRemainingBalanceAfterRedeem(Math.max(0, userPoints - selectedPerk.cost));
+      }
       void queryClient.invalidateQueries({ queryKey: ['perks'] });
       void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
@@ -156,6 +191,7 @@ export function Redeem() {
     setSelectedPerk(null);
     setClaimedTicketCode(null);
     setRedeemErrorMsg(null);
+    setRemainingBalanceAfterRedeem(null);
   };
 
   const isOpen = status !== 'idle';
@@ -246,7 +282,10 @@ export function Redeem() {
               </div>
               {housePalette ? (
                 <span className="mt-1 block font-mono text-[11px] text-[#B5AEA7]">
-                  {housePalette.name} &middot; {unlockStats.unlockedCount}/{unlockStats.totalCount} available
+                  {housePalette.name}
+                  {!isLoading && !isError && catalogue.length > 0
+                    ? ` · ${unlockStats.unlockedCount}/${unlockStats.totalCount} available`
+                    : ''}
                 </span>
               ) : null}
             </div>
@@ -255,48 +294,112 @@ export function Redeem() {
       </header>
 
       {/* ── Endowed Progress Summary Strip ────────────────────────────────── */}
-      <section aria-label="Available perks progress">
-        <ProgressRingCard
-          compact
-          title="Perks available"
-          subtitle={
-            unlockStats.nextTarget
-              ? `Need ${Math.max(0, unlockStats.nextTarget.cost - userPoints).toLocaleString()} more pts for "${unlockStats.nextTarget.name}"`
-              : unlockStats.totalCount > 0
-                ? 'You have enough points for every active perk.'
-                : 'Loading active perks…'
-          }
-          progress={unlockStats.ratioPct}
-          valueText={`${unlockStats.unlockedCount}/${unlockStats.totalCount}`}
-          progressLabel="Available"
-          ringStartColor="#FF5400"
-          ringEndColor={housePalette?.color ?? '#FF7A33'}
-          stages={
-            unlockStats.nextTarget
-              ? [
-                  {
-                    label: `Next: ${unlockStats.nextTarget.name}`,
-                    value: Math.min(
-                      100,
-                      Math.round(
-                        (userPoints / Math.max(1, unlockStats.nextTarget.cost)) *
-                          100,
+      {!isLoading && !isError && catalogue.length > 0 ? (
+        <section aria-label="Available perks progress">
+          <ProgressRingCard
+            compact
+            title="Perks available"
+            subtitle={
+              unlockStats.nextTarget
+                ? `Need ${Math.max(0, unlockStats.nextTarget.cost - userPoints).toLocaleString()} more pts for "${unlockStats.nextTarget.name}"`
+                : unlockStats.totalCount > 0
+                  ? 'You have enough points for every active perk.'
+                  : 'All published perks are currently out of stock.'
+            }
+            progress={unlockStats.ratioPct}
+            valueText={`${unlockStats.unlockedCount}/${unlockStats.totalCount}`}
+            progressLabel="Available"
+            ringStartColor="#FF5400"
+            ringEndColor={housePalette?.color ?? '#FF7A33'}
+            stages={
+              unlockStats.nextTarget
+                ? [
+                    {
+                      label: `Next: ${unlockStats.nextTarget.name}`,
+                      value: Math.min(
+                        100,
+                        Math.round(
+                          (userPoints / Math.max(1, unlockStats.nextTarget.cost)) *
+                            100,
+                        ),
                       ),
-                    ),
-                    displayValue: `${Math.min(
-                      100,
-                      Math.round(
-                        (userPoints / Math.max(1, unlockStats.nextTarget.cost)) *
-                          100,
-                      ),
-                    )}%`,
-                    color: 'bg-[#FF5400]',
-                  },
-                ]
-              : []
-          }
-        />
-      </section>
+                      displayValue: `${Math.min(
+                        100,
+                        Math.round(
+                          (userPoints / Math.max(1, unlockStats.nextTarget.cost)) *
+                            100,
+                        ),
+                      )}%`,
+                      color: 'bg-[#FF5400]',
+                    },
+                  ]
+                : []
+            }
+          />
+        </section>
+      ) : null}
+
+      {/* ── Sticky Filter & Balance Context Bar ──────────────────────────── */}
+      {!isLoading && !isError && catalogue.length > 0 ? (
+        <div className="sticky top-[4.5rem] z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/90 bg-card/95 px-4 py-2.5 backdrop-blur-md shadow-[0_6px_20px_-14px_rgba(0,0,0,0.2)]">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter perks">
+            <button
+              type="button"
+              aria-pressed={perkFilter === 'all'}
+              onClick={() => setPerkFilter('all')}
+              className={cn(
+                'inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5400]/40 tabular-nums',
+                perkFilter === 'all'
+                  ? 'bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E]'
+                  : 'border border-border bg-secondary/55 text-muted-foreground hover-fine:hover:text-foreground',
+              )}
+            >
+              <span>All perks</span>
+              <span className="opacity-75">({catalogue.length})</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={perkFilter === 'affordable'}
+              onClick={() => setPerkFilter('affordable')}
+              className={cn(
+                'inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5400]/40 tabular-nums',
+                perkFilter === 'affordable'
+                  ? 'bg-[#FF5400] text-white'
+                  : 'border border-border bg-secondary/55 text-muted-foreground hover-fine:hover:text-foreground',
+              )}
+            >
+              <span>Affordable now</span>
+              <span className="opacity-85">({affordableCount})</span>
+            </button>
+          </div>
+
+          <div className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-secondary/60 px-3.5 py-1.5 font-mono text-xs tabular-nums">
+            <span className="text-muted-foreground">Balance:</span>
+            <strong className="font-bold text-foreground">
+              {userPoints.toLocaleString()} pts
+            </strong>
+          </div>
+        </div>
+      ) : null}
+
+      {deleteMutation.isError ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-house-red/30 bg-house-red/10 px-4 py-3 text-xs font-medium text-house-red"
+        >
+          <span className="flex items-center gap-2">
+            <AlertCircle size={15} className="shrink-0" />
+            <span>Could not delete that perk. Please try again.</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => deleteMutation.reset()}
+            className="min-h-8 cursor-pointer rounded-full border border-house-red/30 px-3 font-semibold hover-fine:hover:bg-house-red/15"
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       {/* ── Catalogue Grid ────────────────────────────────────────────────── */}
       {isLoading ? (
@@ -309,15 +412,93 @@ export function Redeem() {
             ]}
           />
         </div>
-      ) : catalogue.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border bg-card py-16 px-6 text-center">
-          <p className="text-sm font-medium text-muted-foreground">
-            No perks are available yet. Check back after faculty publish this term&apos;s catalogue.
+      ) : isError ? (
+        <div
+          role="alert"
+          className="flex flex-col items-center justify-center rounded-2xl border border-house-red/30 bg-card py-14 px-6 text-center"
+        >
+          <span className="mb-3 inline-flex size-12 items-center justify-center rounded-xl border border-house-red/30 bg-house-red/10 text-house-red">
+            <AlertCircle size={22} />
+          </span>
+          <h2 className="font-display-condensed text-2xl font-bold text-foreground">
+            Could not load perks.
+          </h2>
+          <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
+            The perks catalogue did not respond. Check your connection and try again.
           </p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="mt-5 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-[#0A0A0A] px-5 py-2 text-xs font-semibold text-white transition-opacity duration-150 hover-fine:hover:opacity-90 dark:bg-[#F4EFEA] dark:text-[#100F0E]"
+          >
+            <RefreshCw size={14} />
+            <span>Retry</span>
+          </button>
+        </div>
+      ) : catalogue.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card py-16 px-6 text-center">
+          <span className="mb-4 inline-flex size-12 items-center justify-center rounded-xl border border-border bg-secondary text-[#FF5400]">
+            <Gift size={22} />
+          </span>
+          <h2 className="font-display-condensed text-3xl font-bold text-foreground">
+            No perks published yet.
+          </h2>
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+            {isStaff
+              ? 'Publish this term\u2019s catalogue so students can redeem points for passes, CTF slots, badges, or referrals.'
+              : 'Check back after faculty publish this term\u2019s catalogue. Meanwhile, earn points on the board or review your balance.'}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+            {isStaff ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setPerkToEdit(null);
+                  setIsManageModalOpen(true);
+                }}
+                className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-[#FF5400] px-5 py-2.5 text-xs font-semibold text-white transition-opacity duration-150 hover-fine:hover:opacity-90 active:scale-[0.98]"
+              >
+                <Plus size={14} strokeWidth={2.5} />
+                <span>Add your first perk</span>
+              </button>
+            ) : (
+              <>
+                <Link
+                  to="/opportunities"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#0A0A0A] px-5 py-2.5 text-xs font-semibold text-white transition-opacity duration-150 hover-fine:hover:opacity-90 dark:bg-[#F4EFEA] dark:text-[#100F0E]"
+                >
+                  <span>Browse opportunities</span>
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </Link>
+                <Link
+                  to="/profile"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-5 py-2.5 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary/70"
+                >
+                  <span>View your points</span>
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+      ) : visibleCatalogue.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card py-14 px-6 text-center">
+          <p className="text-sm font-medium text-foreground">
+            No perks match your current balance yet ({userPoints.toLocaleString()} pts).
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Switch back to view all published perks and see how close you are.
+          </p>
+          <button
+            type="button"
+            onClick={() => setPerkFilter('all')}
+            className="mt-5 inline-flex min-h-9 cursor-pointer items-center rounded-full border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover-fine:hover:bg-secondary/70"
+          >
+            Show all perks
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {catalogue.map((perk) => {
+          {visibleCatalogue.map((perk) => {
             const isAvailable =
               perk.quantityRemaining === null || perk.quantityRemaining > 0;
             const canAfford = userPoints >= perk.cost;
@@ -381,9 +562,16 @@ export function Redeem() {
                   </div>
 
                   {/* Title & Description */}
-                  <h2 className="font-display-condensed text-2xl font-bold tracking-tight text-foreground">
-                    {perk.name}
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display-condensed text-2xl font-bold tracking-tight text-foreground">
+                      {perk.name}
+                    </h2>
+                    {isStaff && perk.isActive === false ? (
+                      <span className="rounded-full border border-accent-amber/35 bg-accent-amber/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-accent-amber">
+                        Paused
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                     {perk.description}
                   </p>
@@ -520,8 +708,16 @@ export function Redeem() {
       )}
 
       {/* ── Redemption Confirmation & 3-Step Fulfillment Dialog ───────────── */}
-      <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && handleReset()}>
-        <DialogContent className="sm:max-w-md bg-card text-card-foreground border-border">
+      <Dialog
+        open={isOpen}
+        onOpenChange={(open: boolean) => {
+          if (!open && status !== 'processing') handleReset();
+        }}
+      >
+        <DialogContent
+          showCloseButton={status !== 'processing'}
+          className="sm:max-w-md bg-card text-card-foreground border-border"
+        >
           {status === 'confirm' && selectedPerk ? (
             <>
               <DialogHeader>
@@ -660,6 +856,12 @@ export function Redeem() {
                   is saved and queued for faculty review.
                 </DialogDescription>
               </div>
+              <div className="w-full rounded-xl border border-border bg-secondary/40 px-3.5 py-2.5 font-mono text-xs tabular-nums">
+                <span className="text-muted-foreground">Updated balance: </span>
+                <strong className="font-bold text-house-green">
+                  {(remainingBalanceAfterRedeem ?? userPoints).toLocaleString()} pts remaining
+                </strong>
+              </div>
               {claimedTicketCode ? (
                 <div className="w-full rounded-xl border border-border bg-secondary/50 p-3.5 space-y-2">
                   <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
@@ -678,9 +880,19 @@ export function Redeem() {
                   </div>
                 </div>
               ) : null}
-              <Button onClick={handleReset} className="w-full mt-2">
-                Done
-              </Button>
+              <div className="mt-2 flex w-full flex-col gap-2 sm:flex-row">
+                <Link
+                  to="/profile"
+                  onClick={handleReset}
+                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary/70"
+                >
+                  <span>View point history</span>
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </Link>
+                <Button onClick={handleReset} className="min-h-10 flex-1">
+                  Done
+                </Button>
+              </div>
             </div>
           ) : null}
 

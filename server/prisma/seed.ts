@@ -40,6 +40,8 @@ async function main() {
   await prisma.profileLink.deleteMany();
   await prisma.workExperience.deleteMany();
   await prisma.leaderboardSnapshot.deleteMany();
+  await prisma.userPermissionOverride.deleteMany();
+  await prisma.rolePolicy.deleteMany();
   await prisma.user.deleteMany();
 
   const passwordHash = await bcrypt.hash(adminPassword, 10);
@@ -47,8 +49,8 @@ async function main() {
   // 2. Create Core Users
   const admin = await prisma.user.create({
     data: {
-      email: 'admin@sece.ac.in', name: 'System Admin', passwordHash,
-      role: 'ADMIN', house: 'PURPLE', points: 9999
+      email: 'admin@sece.ac.in', name: 'System IAM', passwordHash,
+      role: 'IAM', house: 'PURPLE', points: 9999
     }
   });
 
@@ -93,14 +95,41 @@ async function main() {
   await prisma.profileLink.createMany({
     data: [
       { userId: student.id, provider: 'GITHUB', externalHandle: 'alex-cipher', verified: true },
-      { userId: student.id, provider: 'HTB', externalHandle: 'alexcipher', verified: true }
+      { userId: student.id, provider: 'HTB', externalHandle: '4935', verified: true }
     ]
   });
 
   await prisma.profileSync.createMany({
     data: [
-      { userId: student.id, provider: 'GITHUB', status: 'SUCCESS', parsedStats: { publicRepos: 12, followers: 45, totalCommits: 340 }, rawSnapshot: {} },
-      { userId: student.id, provider: 'HTB', status: 'SUCCESS', parsedStats: { rank: 'Hacker', systemOwns: 15, userOwns: 22 }, rawSnapshot: {} }
+      {
+        userId: student.id,
+        provider: 'GITHUB',
+        status: 'SYNCED',
+        parsedStats: {
+          publicRepos: 12,
+          followers: 45,
+          publicGists: 3,
+          totalContributions: 340,
+          score: 419,
+          calendar: {}
+        },
+        rawSnapshot: {}
+      },
+      {
+        userId: student.id,
+        provider: 'HTB',
+        status: 'SYNCED',
+        parsedStats: {
+          userOwns: 22,
+          systemOwns: 15,
+          challengeSolves: 18,
+          rank: 'Hacker',
+          ranking: 1420,
+          points: 42,
+          respects: 19
+        },
+        rawSnapshot: {}
+      }
     ]
   });
 

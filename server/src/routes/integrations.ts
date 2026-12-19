@@ -10,8 +10,10 @@ import {
 import { getQueue } from "../lib/queue.js";
 import { processSyncJob } from "../workers/syncWorker.js";
 import { prisma } from "../lib/db.js";
+import { hasPermission } from "../lib/iam.js";
 import { fileTypeFromBuffer } from "file-type";
 import type { Provider } from "@prisma/client";
+import { ProviderSchema, SUPPORTED_PROVIDERS, type SupportedProvider } from "shared";
 import { z } from "zod";
 import crypto from "crypto";
 import {
@@ -26,16 +28,9 @@ import { syncLinkedSheet, SheetSyncError } from "../lib/googleSheetsSync.js";
 
 const router: IRouter = Router();
 
-const ProviderSchema = z.enum([
-  "GITHUB",
-  "CODEFORCES",
-  "LEETCODE",
-  "GFG",
-  "HTB",
-  "THM",
-]);
+const UnlinkProviderSchema = z.enum([...SUPPORTED_PROVIDERS, "THM"]);
 
-const ProviderRegex: Record<string, { regex: RegExp; description: string }> = {
+const ProviderRegex: Record<SupportedProvider, { regex: RegExp; description: string }> = {
   GITHUB: {
     regex: /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/,
     description: "Valid GitHub username required",
@@ -50,15 +45,11 @@ const ProviderRegex: Record<string, { regex: RegExp; description: string }> = {
   },
   GFG: {
     regex: /^[a-zA-Z0-9_-]{3,50}$/,
-    description: "Valid GeeksForGeeks username required",
+    description: "Valid GeeksforGeeks username required",
   },
   HTB: {
     regex: /^\d{1,10}$/,
-    description: "HackTheBox numeric user ID required",
-  },
-  THM: {
-    regex: /^[a-zA-Z0-9_.-]{3,30}$/,
-    description: "Valid TryHackMe username required",
+    description: "HackTheBox numeric User ID required (digits only)",
   },
 };
 
@@ -134,7 +125,10 @@ router.post("/link", requireAuth, async (req: Request, res: Response): Promise<v
 router.get("/links", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
     const links = await prisma.profileLink.findMany({
-      where: { userId: req.user!.userId },
+      where: {
+        userId: req.user!.userId,
+        provider: { in: [...SUPPORTED_PROVIDERS] },
+      },
     });
     res.json({ links });
   } catch {
@@ -144,26 +138,25 @@ router.get("/links", requireAuth, async (req: Request, res: Response): Promise<v
 
 router.delete("/link/:provider", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
-    const provider = ProviderSchema.parse(
+    const provider = UnlinkProviderSchema.parse(
       (req.params.provider as string).toUpperCase()
     ) as Provider;
-    await prisma.profileLink.delete({
-      where: { userId_provider: { userId: req.user!.userId, provider } },
+    const userId = req.user!.userId;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.profileLink.delete({
+        where: { userId_provider: { userId, provider } },
+      });
+      await tx.profileSync.deleteMany({
+        where: { userId, provider },
+      });
     });
+
     res.json({ message: "Link removed" });
   } catch {
     res.status(400).json({ error: "Failed to remove link" });
   }
 });
-
-const SyncProviderSchema = z.enum([
-  "GITHUB",
-  "CODEFORCES",
-  "LEETCODE",
-  "GFG",
-  "HTB",
-  "THM",
-]);
 
 router.post("/sync/:provider", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
@@ -173,7 +166,7 @@ router.post("/sync/:provider", requireAuth, async (req: Request, res: Response):
       return;
     }
 
-    const provider = SyncProviderSchema.parse(rawProvider.toUpperCase()) as Provider;
+    const provider = ProviderSchema.parse(rawProvider.toUpperCase()) as Provider;
     const userId = req.user!.userId;
 
     // Confirm the user has linked this platform
@@ -224,6 +217,17 @@ router.post("/sync/:provider", requireAuth, async (req: Request, res: Response):
     }
 
     const queue = getQueue(provider);
+    await prisma.profileSync.upsert({
+      where: { userId_provider: { userId, provider } },
+      update: { status: "PENDING", lastError: null },
+      create: {
+        userId,
+        provider,
+        rawSnapshot: {},
+        parsedStats: {},
+        status: "PENDING",
+      },
+    });
     await queue.add(
       `sync-${provider}-${userId}`,
       {
@@ -247,7 +251,10 @@ router.post("/sync/:provider", requireAuth, async (req: Request, res: Response):
 router.get("/sync/status", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
     const syncs = await prisma.profileSync.findMany({
-      where: { userId: req.user!.userId },
+      where: {
+        userId: req.user!.userId,
+        provider: { in: [...SUPPORTED_PROVIDERS] },
+      },
       select: {
         provider: true,
         parsedStats: true,
@@ -376,12 +383,10 @@ router.get("/certs/:id/view", requireAuth, async (req: Request, res: Response): 
       return;
     }
 
-    // Enforce ownership: only the cert owner or an admin/teacher can view it
-    const requestorRole = req.user!.role;
+    // Enforce ownership: only the cert owner or a reviewer with approvals:review can view it
     if (
       cert.userId !== req.user!.userId &&
-      requestorRole !== "ADMIN" &&
-      requestorRole !== "TEACHER"
+      !hasPermission(req.user, "approvals:review")
     ) {
       res.status(403).json({ error: "Forbidden" });
       return;

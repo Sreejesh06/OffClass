@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api } from "../lib/api";
 import { CryptidLogo } from "@/components/CryptidLogo";
@@ -31,18 +31,28 @@ interface PasswordRule {
   met: boolean;
 }
 
-export function Signup() {
-  const navigate = useNavigate();
+interface SignupFieldErrors {
+  name?: string;
+  email?: string;
+  password?: string;
+  confirmPassword?: string;
+}
 
+export function Signup() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
+  const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
+  const [resendStatus, setResendStatus] = useState<
+    "idle" | "sending" | "sent" | "error"
+  >("idle");
+  const [resendFeedback, setResendFeedback] = useState("");
 
   const passwordRules: readonly PasswordRule[] = useMemo(
     () => [
@@ -64,65 +74,114 @@ export function Signup() {
     [passwordRules],
   );
 
+  const hasConfirmInput = confirmPassword.length > 0;
+  const passwordsMatch = hasConfirmInput && password === confirmPassword;
+
+  const clearFieldError = (field: keyof SignupFieldErrors) => {
+    setFieldErrors((prev) =>
+      prev[field] ? { ...prev, [field]: undefined } : prev,
+    );
+    if (formError) setFormError(null);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setFormError(null);
 
-    if (!name || !email || !password || !confirmPassword) {
-      setError("Enter your name, college email, and password.");
-      return;
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    const nextErrors: SignupFieldErrors = {};
+
+    if (!cleanName) {
+      nextErrors.name = "Enter your full name.";
     }
 
-    if (!email.endsWith("@sece.ac.in")) {
-      setError("Use your @sece.ac.in college email.");
-      return;
+    if (!cleanEmail) {
+      nextErrors.email = "Enter your @sece.ac.in college email.";
+    } else if (!cleanEmail.endsWith("@sece.ac.in")) {
+      nextErrors.email = "Use your official @sece.ac.in college email.";
     }
 
-    if (password !== confirmPassword) {
-      setError("Passwords do not match. Retype both fields to match.");
-      return;
+    if (!password) {
+      nextErrors.password = "Create a password.";
+    } else if (password.length < 8) {
+      nextErrors.password = "Password is too short. Use at least 8 characters.";
+    } else if (!/[A-Z]/.test(password)) {
+      nextErrors.password =
+        "Password needs an uppercase letter. Add A through Z.";
+    } else if (!/[a-z]/.test(password)) {
+      nextErrors.password =
+        "Password needs a lowercase letter. Add a through z.";
+    } else if (!/[0-9]/.test(password)) {
+      nextErrors.password = "Password needs a number. Add a digit from 0 to 9.";
+    } else if (!/[^A-Za-z0-9]/.test(password)) {
+      nextErrors.password =
+        "Password needs a symbol. Add a character like ! or @.";
     }
 
-    if (password.length < 8) {
-      setError("Password is too short. Use at least 8 characters.");
-      return;
+    if (!confirmPassword) {
+      nextErrors.confirmPassword = "Confirm your password.";
+    } else if (password !== confirmPassword) {
+      nextErrors.confirmPassword =
+        "Passwords do not match. Retype both fields to match.";
     }
 
-    if (!/[A-Z]/.test(password)) {
-      setError("Password needs an uppercase letter. Add A through Z.");
-      return;
-    }
+    setFieldErrors(nextErrors);
 
-    if (!/[a-z]/.test(password)) {
-      setError("Password needs a lowercase letter. Add a through z.");
-      return;
-    }
+    const firstInvalidId = nextErrors.name
+      ? "name"
+      : nextErrors.email
+        ? "email"
+        : nextErrors.password
+          ? "password"
+          : nextErrors.confirmPassword
+            ? "confirmPassword"
+            : null;
 
-    if (!/[0-9]/.test(password)) {
-      setError("Password needs a number. Add a digit from 0 to 9.");
-      return;
-    }
-
-    if (!/[^A-Za-z0-9]/.test(password)) {
-      setError("Password needs a symbol. Add a character like ! or @.");
+    if (firstInvalidId) {
+      document.getElementById(firstInvalidId)?.focus();
       return;
     }
 
     setIsLoading(true);
     try {
-      await api.post("/auth/signup", { name, email, password });
-      setIsSuccess(true);
-      setTimeout(() => {
-        navigate("/login");
-      }, 3000);
+      await api.post("/auth/signup", {
+        name: cleanName,
+        email: cleanEmail,
+        password,
+      });
+      setRegisteredEmail(cleanEmail);
     } catch (err: unknown) {
       const apiErr = err as ApiErrorShape;
-      setError(
+      setFormError(
         apiErr?.response?.data?.error ||
           "Could not create your account. Check your details and try again.",
       );
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!registeredEmail) return;
+    setResendStatus("sending");
+    setResendFeedback("");
+    try {
+      const res = await api.post("/auth/resend-verification", {
+        email: registeredEmail,
+      });
+      setResendStatus("sent");
+      setResendFeedback(
+        res.data?.message ||
+          "Verification link resent. Check your @sece.ac.in inbox.",
+      );
+    } catch (err: unknown) {
+      const apiErr = err as ApiErrorShape;
+      setResendStatus("error");
+      setResendFeedback(
+        apiErr?.response?.data?.error ||
+          "Could not resend the verification link. Wait a moment and try again.",
+      );
     }
   };
 
@@ -151,8 +210,9 @@ export function Signup() {
         </header>
 
         <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-4 sm:px-6 py-6 md:py-10">
-          {isSuccess ? (
+          {registeredEmail ? (
             <div
+              role="status"
               style={{
                 borderColor:
                   "color-mix(in srgb, var(--house-green) 40%, transparent)",
@@ -179,25 +239,44 @@ export function Signup() {
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   Check your{" "}
                   <strong className="font-mono font-semibold text-foreground">
-                    {email || "@sece.ac.in"}
+                    {registeredEmail}
                   </strong>{" "}
-                  inbox and open the verification link before signing in.
+                  inbox and open the verification link before signing in. Your
+                  house is assigned automatically once verified.
                 </p>
               </div>
 
-              <div className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary/60 px-4 py-3 font-mono text-xs text-muted-foreground">
-                <CryptidStrobeSpinner
-                  size={13}
-                  className="text-[#FF5400]"
-                  aria-hidden
-                />
-                <span>Taking you to sign in…</span>
-              </div>
+              {resendFeedback ? (
+                <p
+                  className={`text-xs font-medium ${
+                    resendStatus === "sent"
+                      ? "text-[var(--house-green)]"
+                      : "text-[var(--house-red)]"
+                  }`}
+                >
+                  {resendFeedback}
+                </p>
+              ) : null}
 
-              <div className="flex justify-center pt-1">
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                 <Two26ActionPill to="/login" variant="ink" size="md">
                   Go to sign in
                 </Two26ActionPill>
+                <button
+                  type="button"
+                  disabled={resendStatus === "sending"}
+                  onClick={() => void handleResendVerification()}
+                  className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-4 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary/80 disabled:opacity-60"
+                >
+                  {resendStatus === "sending" ? (
+                    <>
+                      <CryptidStrobeSpinner size={12} aria-hidden />
+                      <span>Sending…</span>
+                    </>
+                  ) : (
+                    <span>Resend link</span>
+                  )}
+                </button>
               </div>
             </div>
           ) : (
@@ -219,14 +298,18 @@ export function Signup() {
 
                 <div className="relative z-10 space-y-5">
                   <div className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-[#B5AEA7]">
-                    <span className="size-1.5 rounded-full bg-[#FF5400]" aria-hidden="true" />
+                    <span
+                      className="size-1.5 rounded-full bg-[#FF5400]"
+                      aria-hidden="true"
+                    />
                     <span>SECE Student Sign Up</span>
                   </div>
 
                   <h2 className="font-display-condensed text-4xl lg:text-5xl font-bold tracking-tight text-[#F4EFEA]">
                     Claim your
                     <span className="mt-1 block">
-                      <span className="italic text-[#FF5400]">proof</span> of work.
+                      <span className="italic text-[#FF5400]">proof</span> of
+                      work.
                     </span>
                   </h2>
 
@@ -279,6 +362,9 @@ export function Signup() {
                       Use your college email to set up your profile and receive
                       a verification link.
                     </p>
+                    <p className="text-xs text-muted-foreground md:hidden">
+                      Your house is assigned automatically after email verification.
+                    </p>
                   </div>
 
                   <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -294,10 +380,23 @@ export function Signup() {
                         type="text"
                         autoComplete="name"
                         value={name}
-                        onChange={(e) => setName(e.target.value)}
+                        onChange={(e) => {
+                          setName(e.target.value);
+                          clearFieldError("name");
+                        }}
+                        aria-invalid={Boolean(fieldErrors.name) || undefined}
                         placeholder="e.g. Ananya Krishnan"
-                        className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20 motion-reduce:transition-none"
+                        className={`w-full rounded-xl border bg-background px-4 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
+                          fieldErrors.name
+                            ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
+                            : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
+                        }`}
                       />
+                      {fieldErrors.name ? (
+                        <p className="text-xs font-medium text-[var(--house-red)]">
+                          {fieldErrors.name}
+                        </p>
+                      ) : null}
                     </div>
 
                     <div className="space-y-1.5">
@@ -312,10 +411,23 @@ export function Signup() {
                         type="email"
                         autoComplete="email"
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          clearFieldError("email");
+                        }}
+                        aria-invalid={Boolean(fieldErrors.email) || undefined}
                         placeholder="student@sece.ac.in"
-                        className="w-full rounded-xl border border-border bg-background px-4 py-2.5 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20 motion-reduce:transition-none"
+                        className={`w-full rounded-xl border bg-background px-4 py-2.5 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
+                          fieldErrors.email
+                            ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
+                            : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
+                        }`}
                       />
+                      {fieldErrors.email ? (
+                        <p className="text-xs font-medium text-[var(--house-red)]">
+                          {fieldErrors.email}
+                        </p>
+                      ) : null}
                     </div>
 
                     <div className="space-y-2">
@@ -337,9 +449,22 @@ export function Signup() {
                           type={showPassword ? "text" : "password"}
                           autoComplete="new-password"
                           value={password}
-                          onChange={(e) => setPassword(e.target.value)}
+                          onChange={(e) => {
+                            setPassword(e.target.value);
+                            clearFieldError("password");
+                            if (fieldErrors.confirmPassword) {
+                              clearFieldError("confirmPassword");
+                            }
+                          }}
+                          aria-invalid={
+                            Boolean(fieldErrors.password) || undefined
+                          }
                           placeholder="••••••••"
-                          className="w-full rounded-xl border border-border bg-background py-2.5 pr-11 pl-4 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20 motion-reduce:transition-none"
+                          className={`w-full rounded-xl border bg-background py-2.5 pr-11 pl-4 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
+                            fieldErrors.password
+                              ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
+                              : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
+                          }`}
                         />
                         <button
                           type="button"
@@ -356,6 +481,12 @@ export function Signup() {
                           )}
                         </button>
                       </div>
+
+                      {fieldErrors.password ? (
+                        <p className="text-xs font-medium text-[var(--house-red)]">
+                          {fieldErrors.password}
+                        </p>
+                      ) : null}
 
                       {/* Live 5-Rule Password Strength Checklist */}
                       <div className="space-y-2 rounded-xl border border-border bg-secondary/45 p-3">
@@ -407,21 +538,48 @@ export function Signup() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label
-                        htmlFor="confirmPassword"
-                        className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
-                      >
-                        Confirm password
-                      </label>
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="confirmPassword"
+                          className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
+                        >
+                          Confirm password
+                        </label>
+                        {hasConfirmInput ? (
+                          <span
+                            className={`font-mono text-[11px] font-semibold ${
+                              passwordsMatch
+                                ? "text-[var(--house-green)]"
+                                : "text-[var(--house-red)]"
+                            }`}
+                          >
+                            {passwordsMatch
+                              ? "Passwords match"
+                              : "Doesn't match yet"}
+                          </span>
+                        ) : null}
+                      </div>
                       <div className="relative">
                         <input
                           id="confirmPassword"
                           type={showConfirmPassword ? "text" : "password"}
                           autoComplete="new-password"
                           value={confirmPassword}
-                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          onChange={(e) => {
+                            setConfirmPassword(e.target.value);
+                            clearFieldError("confirmPassword");
+                          }}
+                          aria-invalid={
+                            Boolean(fieldErrors.confirmPassword) || undefined
+                          }
                           placeholder="••••••••"
-                          className="w-full rounded-xl border border-border bg-background py-2.5 pr-11 pl-4 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20 motion-reduce:transition-none"
+                          className={`w-full rounded-xl border bg-background py-2.5 pr-11 pl-4 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
+                            fieldErrors.confirmPassword
+                              ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
+                              : passwordsMatch
+                                ? "border-[var(--house-green)] focus:border-[var(--house-green)] focus:ring-[var(--house-green)]/20"
+                                : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
+                          }`}
                         />
                         <button
                           type="button"
@@ -442,9 +600,14 @@ export function Signup() {
                           )}
                         </button>
                       </div>
+                      {fieldErrors.confirmPassword ? (
+                        <p className="text-xs font-medium text-[var(--house-red)]">
+                          {fieldErrors.confirmPassword}
+                        </p>
+                      ) : null}
                     </div>
 
-                    {error ? (
+                    {formError ? (
                       <div
                         role="alert"
                         style={{
@@ -457,7 +620,7 @@ export function Signup() {
                         className="flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-xs font-semibold"
                       >
                         <Alert02Icon size={16} className="mt-0.5 shrink-0" />
-                        <span>{error}</span>
+                        <span>{formError}</span>
                       </div>
                     ) : null}
 

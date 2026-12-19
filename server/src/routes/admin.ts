@@ -2,10 +2,10 @@ import { Router, type Router as IRouter, type Request, type Response } from "exp
 import crypto from "crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
-import { requireAuth, requireRole } from "../middlewares/requireAuth.js";
+import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { prisma } from "../lib/db.js";
 import { logAction } from "../lib/audit.js";
-import { ImportRequestSchema, parseGoogleSheetUrl } from "shared";
+import { ImportRequestSchema, parseGoogleSheetUrl, SUPPORTED_PROVIDERS } from "shared";
 import { runImport } from "../lib/participationImport.js";
 import { getParticipation, getStudentEntries, type ParticipationFilter } from "../lib/participation.js";
 import {
@@ -29,7 +29,7 @@ const router: IRouter = Router();
 router.get(
   "/export/students",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("reports:export"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const actorId = req.user!.userId;
@@ -45,6 +45,7 @@ router.get(
           house: true,
           points: true,
           profileLinks: {
+            where: { provider: { in: [...SUPPORTED_PROVIDERS] } },
             select: { provider: true, externalHandle: true, verified: true },
           },
         },
@@ -65,7 +66,7 @@ router.get(
 router.get(
   "/approvals",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("approvals:review"),
   async (_req: Request, res: Response): Promise<void> => {
     try {
       const [certs, houseTransfers, achievements] = await Promise.all([
@@ -127,7 +128,7 @@ router.get(
 router.post(
   "/approve",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("approvals:review"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const { items, action } = req.body;
@@ -350,7 +351,7 @@ router.post(
 router.post(
   "/house-transfers/:id/review",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("approvals:review"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const id = req.params["id"] as string;
@@ -458,7 +459,7 @@ router.post(
 router.get(
   "/students/at-risk",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("participation:view"),
   async (_req: Request, res: Response): Promise<void> => {
     try {
       const cutoffDate = new Date(Date.now() - 21 * 24 * 60 * 60 * 1000);
@@ -503,7 +504,7 @@ router.get(
 router.post(
   "/achievements/:id/review",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("approvals:review"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const id = req.params.id as string;
@@ -605,7 +606,7 @@ router.post(
 router.get(
   "/redemptions",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("redemptions:fulfill"),
   async (_req, res) => {
     try {
       const redemptions = await prisma.redemption.findMany({
@@ -630,7 +631,7 @@ router.get(
 router.patch(
   "/redemptions/:id",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("redemptions:fulfill"),
   async (req, res) => {
     try {
       const { action } = req.body;
@@ -733,7 +734,7 @@ router.patch(
 router.get(
   "/users/search",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission(["discipline:manage", "approvals:review", "badges:award", "iam:manage"]),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
@@ -772,7 +773,7 @@ router.get(
 router.get(
   "/discipline",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("discipline:manage"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const userId =
@@ -796,7 +797,7 @@ router.get(
 router.post(
   "/discipline",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("discipline:manage"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const { userId, violation, pointsDeducted, evidence, termName } = req.body;
@@ -882,7 +883,7 @@ router.post(
 router.post(
   "/term/reset",
   requireAuth,
-  requireRole(["ADMIN"]),
+  requirePermission("term:reset"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const termName =
@@ -957,7 +958,7 @@ router.post(
 router.get(
   "/rubric",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission(["rubric:edit", "approvals:review", "import:sheets", "participation:view"]),
   async (_req: Request, res: Response): Promise<void> => {
     try {
       const rubric = await prisma.pointsRubric.findMany({
@@ -973,7 +974,7 @@ router.get(
 router.patch(
   "/rubric/:id",
   requireAuth,
-  requireRole(["ADMIN"]),
+  requirePermission("rubric:edit"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const id = req.params.id as string;
@@ -1012,7 +1013,7 @@ router.patch(
 router.post(
   "/achievements/import",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("import:sheets"),
   async (req: Request, res: Response): Promise<void> => {
     const parsed = ImportRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1051,7 +1052,7 @@ function parseParticipationFilter(q: Request["query"]): ParticipationFilter | nu
 router.get(
   "/participation",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("participation:view"),
   async (req: Request, res: Response): Promise<void> => {
     const batch = String(req.query.batch ?? "").trim().toUpperCase();
     const filter = parseParticipationFilter(req.query);
@@ -1071,7 +1072,7 @@ router.get(
 router.get(
   "/participation/:userId",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("participation:view"),
   async (req: Request, res: Response): Promise<void> => {
     const filter = parseParticipationFilter(req.query);
     if (!filter) {
@@ -1106,7 +1107,7 @@ const UpdateSheetSchema = z.object({
 router.get(
   "/sheets",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("import:sheets"),
   async (_req: Request, res: Response): Promise<void> => {
     try {
       const sheets = await prisma.linkedSheet.findMany({
@@ -1122,7 +1123,7 @@ router.get(
 router.post(
   "/sheets",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("import:sheets"),
   async (req: Request, res: Response): Promise<void> => {
     const parsed = CreateSheetSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1197,7 +1198,7 @@ router.post(
 router.post(
   "/sheets/:id/sync",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("import:sheets"),
   async (req: Request, res: Response): Promise<void> => {
     const id = String(req.params.id ?? "");
     try {
@@ -1219,7 +1220,7 @@ router.post(
 router.patch(
   "/sheets/:id",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("import:sheets"),
   async (req: Request, res: Response): Promise<void> => {
     const id = String(req.params.id ?? "");
     const parsed = UpdateSheetSchema.safeParse(req.body);
@@ -1272,7 +1273,7 @@ router.patch(
 router.delete(
   "/sheets/:id",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("import:sheets"),
   async (req: Request, res: Response): Promise<void> => {
     const id = String(req.params.id ?? "");
     try {

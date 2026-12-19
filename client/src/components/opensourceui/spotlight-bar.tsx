@@ -35,6 +35,7 @@ export type SpotlightBarProps = Readonly<
     leadingIcon?: ReactNode;
     trailingSlot?: ReactNode;
     inputClassName?: string;
+    inputId?: string;
     onSubmit?: (value: string) => void;
     onSelectSuggestion?: (id: string, suggestion: SpotlightSuggestion) => void;
   } & Omit<ComponentPropsWithoutRef<"form">, "onSubmit">
@@ -56,13 +57,15 @@ export const SpotlightBar = forwardRef<HTMLFormElement, SpotlightBarProps>(
       leadingIcon,
       trailingSlot,
       inputClassName,
+      inputId: providedInputId,
       onSubmit,
       onSelectSuggestion,
       ...props
     },
     ref,
   ) => {
-    const inputId = useId();
+    const generatedInputId = useId();
+    const inputId = providedInputId ?? generatedInputId;
     const listboxId = useId();
     const inputRef = useRef<HTMLInputElement | null>(null);
     const containerRef = useRef<HTMLFormElement | null>(null);
@@ -187,7 +190,7 @@ export const SpotlightBar = forwardRef<HTMLFormElement, SpotlightBarProps>(
       >
         <div
           className={cn(
-            "flex items-center gap-2.5 rounded-2xl border border-border bg-card px-3.5 py-2.5 text-card-foreground",
+            "flex items-center gap-2 rounded-2xl border border-border bg-card px-3.5 py-0.5 text-card-foreground",
             "shadow-[0_1px_2px_rgba(13,13,13,0.04)]",
             "transition-[border-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
             "focus-within:border-[#FF5400] focus-within:ring-2 focus-within:ring-[#FF5400]/20",
@@ -221,7 +224,7 @@ export const SpotlightBar = forwardRef<HTMLFormElement, SpotlightBarProps>(
             onKeyDown={onKeyDown}
             placeholder={placeholder}
             className={cn(
-              "min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground",
+              "h-10 min-w-0 flex-1 bg-transparent py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground",
               inputClassName,
             )}
           />
@@ -233,7 +236,7 @@ export const SpotlightBar = forwardRef<HTMLFormElement, SpotlightBarProps>(
                 setValue("");
                 inputRef.current?.focus();
               }}
-              className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-secondary hover:text-foreground active:scale-[0.95] motion-reduce:transition-none"
+              className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-secondary hover:text-foreground active:scale-[0.95] motion-reduce:transition-none"
             >
               <X size={14} strokeWidth={2} aria-hidden />
             </button>

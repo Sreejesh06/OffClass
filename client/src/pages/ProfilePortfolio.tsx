@@ -1,5 +1,5 @@
-import { useState, useMemo, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState, useMemo, type ReactNode } from 'react';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   Briefcase,
   Calendar,
+  CheckCircle2,
   Clock,
   ExternalLink,
   Pencil,
@@ -18,7 +19,6 @@ import {
   SiGithub,
   SiCodeforces,
   SiHackthebox,
-  SiTryhackme,
   SiLeetcode,
   SiGeeksforgeeks,
 } from 'react-icons/si';
@@ -29,7 +29,7 @@ import {
   ProgressRingCard,
   SegmentedToggleButton,
 } from '@/components/opensourceui';
-import { resolveHousePalette } from '@/lib/houses';
+import { getHousePalette, resolveHousePalette } from '@/lib/houses';
 import {
   Award01Icon,
   CodeIcon,
@@ -49,7 +49,10 @@ import { TransactionHistory } from '../components/TransactionHistory';
 import { HouseTransferModal } from '../components/HouseTransferModal';
 import { AchievementModal } from '../components/AchievementModal';
 import { AvatarModal } from '../components/AvatarModal';
-import { ProfileEditorModal } from '../components/ProfileEditorModal';
+import {
+  ProfileEditorModal,
+  type ProfileEditorSection,
+} from '../components/ProfileEditorModal';
 import { CertificateUploadModal } from '../components/CertificateUploadModal';
 import { BadgeWallet } from '../components/BadgeWallet';
 
@@ -115,63 +118,87 @@ interface ProfileData {
 
 // ─── Platform Metadata ────────────────────────────────────────────────────────
 
+const SUPPORTED_PROVIDERS = new Set([
+  'GITHUB',
+  'HTB',
+  'CODEFORCES',
+  'LEETCODE',
+  'GFG',
+]);
+
 const PROVIDER_NAMES: Record<string, string> = {
   GITHUB: 'GitHub',
+  HTB: 'HackTheBox',
   CODEFORCES: 'Codeforces',
   LEETCODE: 'LeetCode',
   GFG: 'GeeksforGeeks',
-  HTB: 'HackTheBox',
-  THM: 'TryHackMe',
 };
 
 const PROVIDER_ICONS: Record<string, ReactNode> = {
   GITHUB: <SiGithub size={16} />,
+  HTB: <SiHackthebox size={16} />,
   CODEFORCES: <SiCodeforces size={16} />,
   LEETCODE: <SiLeetcode size={16} />,
   GFG: <SiGeeksforgeeks size={16} />,
-  HTB: <SiHackthebox size={16} />,
-  THM: <SiTryhackme size={16} />,
 };
 
 const PROVIDER_URLS: Record<string, (h: string) => string> = {
   GITHUB: (h: string) => `https://github.com/${h}`,
+  HTB: (h: string) => `https://app.hackthebox.com/profile/${h}`,
   CODEFORCES: (h: string) => `https://codeforces.com/profile/${h}`,
-  LEETCODE: (h: string) => `https://leetcode.com/${h}`,
-  GFG: (h: string) => `https://auth.geeksforgeeks.org/user/${h}`,
-  HTB: (h: string) => `https://app.hackthebox.com/users/${h}`,
-  THM: (h: string) => `https://tryhackme.com/p/${h}`,
+  LEETCODE: (h: string) => `https://leetcode.com/u/${h}`,
+  GFG: (h: string) => `https://www.geeksforgeeks.org/user/${h}/`,
 };
 
 const STAT_LABELS: Record<string, string> = {
-  publicRepos: 'Repos',
+  // GitHub (canonical + legacy snake_case)
+  publicRepos: 'Public repos',
+  public_repos: 'Public repos',
   repos: 'Repos',
+  followers: 'Followers',
+  publicGists: 'Public gists',
+  public_gists: 'Public gists',
+  totalContributions: '365d contributions',
+  contributions: 'Contributions',
   totalCommits: 'Commits',
   commits: 'Commits',
-  contributions: 'Contributions',
-  followers: 'Followers',
+  score: 'Score',
+  // HackTheBox
+  userOwns: 'User owns',
+  ownedUser: 'User owns',
+  systemOwns: 'System owns',
+  rootOwns: 'Root owns',
+  ownedRoot: 'Root owns',
+  challengeSolves: 'Challenge solves',
+  rank: 'Rank',
+  ranking: 'Global rank',
+  points: 'Platform pts',
+  respects: 'Respects',
+  respect: 'Respects',
+  // Codeforces
   rating: 'Rating',
   maxRating: 'Peak rating',
-  rank: 'Rank',
-  maxRank: 'Max rank',
+  maxRank: 'Peak rank',
+  solvedCount: 'Solved',
+  // LeetCode
+  totalSolved: 'Total solved',
   solved: 'Solved',
-  totalSolved: 'Solved',
   problemsSolved: 'Solved',
   easySolved: 'Easy',
   mediumSolved: 'Medium',
   hardSolved: 'Hard',
-  ownedRoot: 'Root owns',
-  rootOwns: 'Root owns',
-  systemOwns: 'System owns',
-  ownedUser: 'User owns',
-  userOwns: 'User owns',
-  respect: 'Respect',
-  points: 'Platform pts',
-  codingScore: 'Score',
-  score: 'Score',
-  completedRooms: 'Rooms',
-  roomsCompleted: 'Rooms',
-  badges: 'Badges',
+  contestRating: 'Contest rating',
+  contestGlobalRanking: 'Contest rank',
+  contestsAttended: 'Contests',
   streak: 'Streak',
+  // GeeksforGeeks
+  codingScore: 'Coding score',
+  totalProblemsSolved: 'Problems solved',
+  instituteRank: 'Institute rank',
+  currentStreak: 'Current streak',
+  maxStreak: 'Max streak',
+  basicSolved: 'Basic',
+  badges: 'Badges',
 };
 
 function humanizeStatKey(key: string): string {
@@ -202,19 +229,26 @@ function extractParsedMetrics(
 
   const entries: { label: string; value: string }[] = [];
   for (const [key, rawVal] of Object.entries(parsedStats)) {
-    if (ignoredKeys.has(key) || rawVal === null || rawVal === undefined) continue;
-    if (typeof rawVal === 'number') {
+    if (
+      key.startsWith('_') ||
+      ignoredKeys.has(key) ||
+      rawVal === null ||
+      rawVal === undefined
+    ) {
+      continue;
+    }
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {
       entries.push({
         label: humanizeStatKey(key),
         value: rawVal.toLocaleString(),
       });
-    } else if (typeof rawVal === 'string' && rawVal.trim().length > 0 && rawVal.length <= 24) {
+    } else if (typeof rawVal === 'string' && rawVal.trim().length > 0 && rawVal.length <= 40) {
       entries.push({
         label: humanizeStatKey(key),
-        value: rawVal,
+        value: rawVal.trim(),
       });
     }
-    if (entries.length >= 4) break;
+    if (entries.length >= 6) break;
   }
   return entries;
 }
@@ -243,7 +277,11 @@ function ActivityHeatmap({
   } | null>(null);
 
   const availablePlatforms = useMemo(() => {
-    return ['All', ...[...(activePlatforms || [])].sort()];
+    const filtered = (activePlatforms || []).filter((p) => {
+      const upper = p.trim().toUpperCase();
+      return upper !== 'THM' && upper !== 'TRYHACKME';
+    });
+    return ['All', ...filtered.sort()];
   }, [activePlatforms]);
 
   const cells = useMemo(() => {
@@ -493,15 +531,45 @@ export function ProfilePortfolio() {
 
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showIntegrationsModal, setShowIntegrationsModal] = useState(false);
+  const [integrationsInitialPlatform, setIntegrationsInitialPlatform] =
+    useState<string | undefined>(undefined);
   const [showAchievementModal, setShowAchievementModal] = useState(false);
   const [showAvatarModal, setShowAvatarModal] = useState(false);
-  const [showProfileEditor, setShowProfileEditor] = useState(false);
+  const [profileEditorSection, setProfileEditorSection] =
+    useState<ProfileEditorSection | null>(null);
   const [showCertificateModal, setShowCertificateModal] = useState(false);
   const [hasDismissedOnboarding, setHasDismissedOnboarding] = useState(false);
   const [ledgerFilter, setLedgerFilter] = useState<'ALL' | 'ACTIVITY' | 'ACHIEVEMENTS'>('ALL');
   const [confirmDeleteCertId, setConfirmDeleteCertId] = useState<string | null>(null);
   const [certActionError, setCertActionError] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<{ src: string; title: string } | null>(null);
+  const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const bannerTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerSavedBanner = (message: string) => {
+    setSavedBanner(message);
+    if (bannerTimerRef.current !== null) {
+      window.clearTimeout(bannerTimerRef.current);
+    }
+    bannerTimerRef.current = window.setTimeout(() => {
+      setSavedBanner(null);
+    }, 4000);
+  };
+
+  const openIntegrationsModal = (platformId?: string) => {
+    setIntegrationsInitialPlatform(platformId);
+    setShowIntegrationsModal(true);
+  };
+
+  const isIamSelfProfile = !userId && user?.role === 'IAM';
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['profile', userId || user?.id],
@@ -511,16 +579,22 @@ export function ProfilePortfolio() {
       const res = await api.get(`/users/${targetId}/profile`);
       return res.data as ProfileData;
     },
-    enabled: !!(userId || user?.id),
+    enabled: !isIamSelfProfile && !!(userId || user?.id),
   });
 
   const { data: transferStatus } = useQuery({
     queryKey: ['house-transfer', userId || 'me'],
     queryFn: async () => {
       const res = await api.get('/users/me/house-transfer');
-      return res.data as { hasPending?: boolean };
+      return res.data as {
+        hasPending?: boolean;
+        request?: {
+          targetHouse?: string;
+          createdAt?: string;
+        } | null;
+      };
     },
-    enabled: (!userId || userId === user?.id) && !!user,
+    enabled: !isIamSelfProfile && (!userId || userId === user?.id) && !!user,
   });
 
   const deleteCertMutation = useMutation({
@@ -570,6 +644,10 @@ export function ProfilePortfolio() {
     );
   }
 
+  if (isIamSelfProfile) {
+    return <Navigate to="/admin" replace />;
+  }
+
   if (error || !data) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
@@ -588,13 +666,17 @@ export function ProfilePortfolio() {
       ? `${window.location.origin}/profile/${profile.id}`
       : `/profile/${profile.id}`;
 
+  const supportedProfileLinks = (profile.profileLinks || []).filter((link) =>
+    SUPPORTED_PROVIDERS.has(link.provider.toUpperCase()),
+  );
+
   const syncByProvider = new Map(
-    (profile.syncs || []).map((s) => [s.provider, s]),
+    (profile.syncs || []).map((s) => [s.provider.toUpperCase(), s]),
   );
 
   // Dossier readiness check (calm dismissible strip instead of intrusive auto-popup modal)
   const hasIdentity = Boolean(profile.bio && profile.workDomain);
-  const hasLinkedAccounts = (profile.profileLinks?.length ?? 0) > 0;
+  const hasLinkedAccounts = supportedProfileLinks.length > 0;
   const hasCredentials =
     (profile.achievements?.length ?? 0) > 0 ||
     (profile.certificates?.length ?? 0) > 0;
@@ -610,9 +692,40 @@ export function ProfilePortfolio() {
     (profile.certificates || []).filter((c) => c.isAnchored || c.blockchainTxHash)
       .length;
 
+  const pendingTransferTarget = getHousePalette(
+    transferStatus?.request?.targetHouse,
+  );
+  const pendingTransferDate = transferStatus?.request?.createdAt
+    ? new Date(transferStatus.request.createdAt).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : null;
+
   return (
     <main className="w-full pb-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6 font-sans">
+        {savedBanner ? (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-house-green/35 bg-house-green/10 px-4 py-3 text-sm text-foreground"
+          >
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 size={17} className="shrink-0 text-house-green" />
+              <span className="font-semibold">{savedBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSavedBanner(null)}
+              aria-label="Dismiss confirmation"
+              className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        ) : null}
+
         {/* ── Calm Dismissible Dossier Readiness Card (Owner Only) ─────────── */}
         {showReadinessStrip ? (
           <div className="relative">
@@ -620,7 +733,7 @@ export function ProfilePortfolio() {
               type="button"
               onClick={() => setHasDismissedOnboarding(true)}
               aria-label="Dismiss readiness guide"
-              className="absolute top-3.5 right-3.5 z-10 inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
+              className="absolute top-3.5 right-3.5 z-10 inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
             >
               <X size={14} />
             </button>
@@ -633,25 +746,32 @@ export function ProfilePortfolio() {
               progressLabel="Complete"
               ringStartColor="#FF5400"
               ringEndColor={housePalette.color}
+              onStageClick={(_stage, index) => {
+                if (index === 0) {
+                  setProfileEditorSection('identity');
+                } else if (index === 1) {
+                  openIntegrationsModal();
+                } else if (index === 2) {
+                  setShowCertificateModal(true);
+                }
+              }}
               stages={[
                 {
                   label: '1. Specialization & bio',
                   value: hasIdentity ? 100 : 20,
-                  displayValue: hasIdentity ? 'Done' : 'Pending',
+                  displayValue: hasIdentity ? 'Done' : 'Todo',
                   color: hasIdentity ? 'bg-house-green' : 'bg-[#FF5400]',
                 },
                 {
                   label: '2. Linked platforms (GitHub / HTB / CF)',
                   value: hasLinkedAccounts ? 100 : 0,
-                  displayValue: hasLinkedAccounts
-                    ? `${profile.profileLinks.length} linked`
-                    : '0 linked',
+                  displayValue: `${supportedProfileLinks.length}/5`,
                   color: hasLinkedAccounts ? 'bg-house-green' : 'bg-[#FF5400]',
                 },
                 {
                   label: '3. Certificates or CTF results',
                   value: hasCredentials ? 100 : 0,
-                  displayValue: hasCredentials ? 'Verified' : 'Add proof',
+                  displayValue: hasCredentials ? 'Done' : '0/1',
                   color: hasCredentials ? 'bg-house-green' : 'bg-[#FF5400]',
                 },
               ]}
@@ -660,7 +780,7 @@ export function ProfilePortfolio() {
                   {!hasIdentity ? (
                     <button
                       type="button"
-                      onClick={() => setShowProfileEditor(true)}
+                      onClick={() => setProfileEditorSection('identity')}
                       className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#0A0A0A] px-3.5 text-xs font-semibold text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
                     >
                       <Settings01Icon size={14} />
@@ -670,7 +790,7 @@ export function ProfilePortfolio() {
                   {!hasLinkedAccounts ? (
                     <button
                       type="button"
-                      onClick={() => setShowIntegrationsModal(true)}
+                      onClick={() => openIntegrationsModal()}
                       className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-3.5 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/80 active:scale-[0.97]"
                     >
                       <CodeIcon size={14} />
@@ -678,14 +798,24 @@ export function ProfilePortfolio() {
                     </button>
                   ) : null}
                   {!hasCredentials ? (
-                    <button
-                      type="button"
-                      onClick={() => setShowCertificateModal(true)}
-                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-3.5 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/80 active:scale-[0.97]"
-                    >
-                      <FileCheckIcon size={14} />
-                      <span>Upload certificate</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowCertificateModal(true)}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-3.5 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/80 active:scale-[0.97]"
+                      >
+                        <FileCheckIcon size={14} />
+                        <span>Upload certificate</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowAchievementModal(true)}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-3.5 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/80 active:scale-[0.97]"
+                      >
+                        <TrophyIcon size={14} />
+                        <span>Submit achievement</span>
+                      </button>
+                    </>
                   ) : null}
                 </div>
               }
@@ -771,9 +901,18 @@ export function ProfilePortfolio() {
 
                     {isOwner ? (
                       transferStatus?.hasPending ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-400/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-200">
+                        <span
+                          title={
+                            pendingTransferDate
+                              ? `Submitted ${pendingTransferDate} · awaiting faculty review`
+                              : 'Awaiting faculty review'
+                          }
+                          className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-400/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-200"
+                        >
                           <Clock size={11} />
-                          Transfer pending
+                          {pendingTransferTarget
+                            ? `Transfer to ${pendingTransferTarget.name} pending`
+                            : 'Transfer pending'}
                         </span>
                       ) : (
                         <button
@@ -831,7 +970,7 @@ export function ProfilePortfolio() {
                 {isOwner ? (
                   <button
                     type="button"
-                    onClick={() => setShowProfileEditor(true)}
+                    onClick={() => setProfileEditorSection('identity')}
                     className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#F4EFEA] px-3.5 text-xs font-semibold text-[#100F0E] transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 active:scale-[0.97]"
                   >
                     <Settings01Icon size={14} />
@@ -946,7 +1085,7 @@ export function ProfilePortfolio() {
                 {isOwner ? (
                   <button
                     type="button"
-                    onClick={() => setShowIntegrationsModal(true)}
+                    onClick={() => openIntegrationsModal()}
                     className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary/70 px-3 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary active:scale-[0.97]"
                   >
                     <Settings01Icon size={13} />
@@ -955,7 +1094,7 @@ export function ProfilePortfolio() {
                 ) : null}
               </div>
 
-              {profile.profileLinks.length === 0 ? (
+              {supportedProfileLinks.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-7 px-4 text-center">
                   <p className="text-sm text-muted-foreground">
                     {isOwner
@@ -965,7 +1104,7 @@ export function ProfilePortfolio() {
                   {isOwner ? (
                     <button
                       type="button"
-                      onClick={() => setShowIntegrationsModal(true)}
+                      onClick={() => openIntegrationsModal()}
                       className="mt-3 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#FF5400] px-4 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
                     >
                       <Plus size={13} />
@@ -975,12 +1114,15 @@ export function ProfilePortfolio() {
                 </div>
               ) : (
                 <div className="flex flex-col gap-3">
-                  {profile.profileLinks.map((link) => {
-                    const sync = syncByProvider.get(link.provider);
+                  {supportedProfileLinks.map((link) => {
+                    const providerKey = link.provider.toUpperCase();
+                    const sync = syncByProvider.get(providerKey);
                     const metrics = extractParsedMetrics(sync?.parsedStats);
                     const statusUpper = (sync?.status || '').toUpperCase();
                     const isSyncedOk =
-                      statusUpper === 'SYNCED' || statusUpper === 'COMPLETED';
+                      statusUpper === 'SYNCED' ||
+                      statusUpper === 'SUCCESS' ||
+                      statusUpper === 'COMPLETED';
                     const isFailed = statusUpper === 'FAILED';
                     const lastSyncDate = sync?.lastSyncedAt
                       ? new Date(sync.lastSyncedAt).toLocaleDateString('en-US', {
@@ -991,18 +1133,18 @@ export function ProfilePortfolio() {
 
                     return (
                       <div
-                        key={link.provider}
+                        key={providerKey}
                         className="rounded-xl border border-border bg-secondary/30 p-3.5 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-foreground/25 hover-fine:hover:bg-secondary/50"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
                             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground">
-                              {PROVIDER_ICONS[link.provider] ?? <CodeIcon size={15} />}
+                              {PROVIDER_ICONS[providerKey] ?? <CodeIcon size={15} />}
                             </span>
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-sm font-semibold text-foreground">
-                                  {PROVIDER_NAMES[link.provider] ?? link.provider}
+                                  {PROVIDER_NAMES[providerKey] ?? providerKey}
                                 </span>
                                 <span
                                   title={
@@ -1032,7 +1174,7 @@ export function ProfilePortfolio() {
 
                           <a
                             href={
-                              PROVIDER_URLS[link.provider]?.(link.externalHandle) ||
+                              PROVIDER_URLS[providerKey]?.(link.externalHandle) ||
                               '#'
                             }
                             target="_blank"
@@ -1040,13 +1182,29 @@ export function ProfilePortfolio() {
                             className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground transition-colors duration-150 hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:text-[#FF5400]"
                           >
                             <span className="max-w-[110px] truncate">
-                              {link.provider === 'HTB'
+                              {providerKey === 'HTB'
                                 ? `#${link.externalHandle}`
                                 : link.externalHandle}
                             </span>
                             <ArrowUpRight size={12} />
                           </a>
                         </div>
+
+                        {isFailed && isOwner ? (
+                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-house-red/25 bg-house-red/10 px-2.5 py-1.5">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-house-red">
+                              <AlertCircle size={13} className="shrink-0" />
+                              <span>Sync failed</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openIntegrationsModal(providerKey)}
+                              className="inline-flex min-h-[28px] items-center rounded-md border border-house-red/30 bg-card px-2.5 text-[11px] font-semibold text-house-red transition-colors duration-150 hover-fine:hover:bg-house-red hover-fine:hover:text-white cursor-pointer"
+                            >
+                              Fix handle
+                            </button>
+                          </div>
+                        ) : null}
 
                         {metrics.length > 0 ? (
                           <div className="mt-3 grid grid-cols-2 gap-2 pt-2.5 border-t border-border/70">
@@ -1082,7 +1240,8 @@ export function ProfilePortfolio() {
                   {isOwner ? (
                     <button
                       type="button"
-                      onClick={() => setShowProfileEditor(true)}
+                      onClick={() => setProfileEditorSection('skills')}
+                      aria-label="Edit skills"
                       className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-secondary/60 text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
                       title="Edit skills"
                     >
@@ -1103,9 +1262,21 @@ export function ProfilePortfolio() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">
-                    No skills listed yet. Add tools and languages in Edit profile.
-                  </p>
+                  <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-5 px-4 text-center space-y-2.5">
+                    <p className="text-xs text-muted-foreground">
+                      No skills listed yet. Pick tools from your house stack or add custom ones.
+                    </p>
+                    {isOwner ? (
+                      <button
+                        type="button"
+                        onClick={() => setProfileEditorSection('skills')}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:text-[#FF5400]"
+                      >
+                        <Plus size={13} />
+                        <span>Add skills</span>
+                      </button>
+                    ) : null}
+                  </div>
                 )}
               </div>
             ) : null}
@@ -1252,10 +1423,22 @@ export function ProfilePortfolio() {
                   })}
                 </div>
               ) : (
-                <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-8 px-4 text-center text-sm text-muted-foreground">
-                  {isOwner
-                    ? 'No achievements logged yet. Submit a CTF result, hackathon, or paper.'
-                    : 'No verified achievements yet.'}
+                <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-7 px-4 text-center space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    {isOwner
+                      ? 'No achievements logged yet. Submit a CTF result, hackathon, or paper.'
+                      : 'No verified achievements yet.'}
+                  </p>
+                  {isOwner ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowAchievementModal(true)}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#FF5400] px-4 text-xs font-semibold text-white transition-[transform,opacity] duration-150 active:scale-[0.97]"
+                    >
+                      <Plus size={13} />
+                      <span>Submit achievement</span>
+                    </button>
+                  ) : null}
                 </div>
               )}
             </div>
@@ -1353,17 +1536,17 @@ export function ProfilePortfolio() {
                                   e.stopPropagation();
                                   setConfirmDeleteCertId(cert.id);
                                 }}
-                                aria-label="Delete certificate"
-                                className="rounded-lg p-1.5 text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-house-red/10 hover-fine:hover:text-house-red cursor-pointer"
+                                aria-label={`Delete certificate ${cert.name}`}
+                                className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-house-red/10 hover-fine:hover:text-house-red cursor-pointer"
                               >
                                 <Trash2 size={14} />
                               </button>
                             ) : null}
                           </div>
 
-                          {/* Inline two-step delete confirmation (replaces window.confirm/alert) */}
+                          {/* Inline two-step delete confirmation */}
                           {isConfirmingDelete ? (
-                            <div className="flex items-center justify-between gap-2 rounded-lg border border-house-red/30 bg-house-red/10 px-2.5 py-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-house-red/30 bg-house-red/10 px-2.5 py-2">
                               <span className="text-[11px] font-medium text-house-red">
                                 Delete certificate?
                               </span>
@@ -1371,7 +1554,7 @@ export function ProfilePortfolio() {
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteCertId(null)}
-                                  className="rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-muted-foreground cursor-pointer"
+                                  className="h-8 rounded-md border border-border bg-card px-3 text-xs font-semibold text-muted-foreground hover-fine:hover:text-foreground cursor-pointer"
                                 >
                                   Cancel
                                 </button>
@@ -1379,7 +1562,7 @@ export function ProfilePortfolio() {
                                   type="button"
                                   disabled={deleteCertMutation.isPending}
                                   onClick={() => deleteCertMutation.mutate(cert.id)}
-                                  className="inline-flex items-center gap-1 rounded-md bg-house-red px-2 py-0.5 text-[11px] font-semibold text-white disabled:opacity-50 cursor-pointer"
+                                  className="inline-flex h-8 items-center gap-1 rounded-md bg-house-red px-3 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
                                 >
                                   {deleteCertMutation.isPending ? (
                                     <CryptidStrobeSpinner size={11} aria-hidden />
@@ -1414,9 +1597,21 @@ export function ProfilePortfolio() {
                     })}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">
-                    No certificates uploaded yet. Upload a PDF or image to earn points.
-                  </p>
+                  <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-6 px-4 text-center space-y-2.5">
+                    <p className="text-xs text-muted-foreground">
+                      No certificates uploaded yet. Upload a PDF or image to earn points.
+                    </p>
+                    {isOwner ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowCertificateModal(true)}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:text-[#FF5400]"
+                      >
+                        <Plus size={13} />
+                        <span>Upload certificate</span>
+                      </button>
+                    ) : null}
+                  </div>
                 )}
               </div>
             ) : null}
@@ -1436,7 +1631,8 @@ export function ProfilePortfolio() {
                   {isOwner ? (
                     <button
                       type="button"
-                      onClick={() => setShowProfileEditor(true)}
+                      onClick={() => setProfileEditorSection('experience')}
+                      aria-label="Edit experience"
                       className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-secondary/60 text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
                       title="Edit experience"
                     >
@@ -1479,9 +1675,21 @@ export function ProfilePortfolio() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">
-                    No roles added yet. Add internships, labs, or team roles in Edit profile.
-                  </p>
+                  <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-6 px-4 text-center space-y-2.5">
+                    <p className="text-xs text-muted-foreground">
+                      No roles added yet. Add internships, CTF teams, or lab roles.
+                    </p>
+                    {isOwner ? (
+                      <button
+                        type="button"
+                        onClick={() => setProfileEditorSection('experience')}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:text-[#FF5400]"
+                      >
+                        <Plus size={13} />
+                        <span>Add experience</span>
+                      </button>
+                    ) : null}
+                  </div>
                 )}
               </div>
             ) : null}
@@ -1543,7 +1751,13 @@ export function ProfilePortfolio() {
       ) : null}
 
       {showIntegrationsModal ? (
-        <IntegrationsModal onClose={() => setShowIntegrationsModal(false)} />
+        <IntegrationsModal
+          initialPlatform={integrationsInitialPlatform}
+          onClose={() => {
+            setShowIntegrationsModal(false);
+            setIntegrationsInitialPlatform(undefined);
+          }}
+        />
       ) : null}
 
       {showAchievementModal ? (
@@ -1560,7 +1774,7 @@ export function ProfilePortfolio() {
         />
       ) : null}
 
-      {showProfileEditor ? (
+      {profileEditorSection !== null ? (
         <ProfileEditorModal
           initialData={{
             bio: profile.bio,
@@ -1569,7 +1783,10 @@ export function ProfilePortfolio() {
             skills: profile.skills || [],
             workExperiences: profile.workExperiences || [],
           }}
-          onClose={() => setShowProfileEditor(false)}
+          house={profile.house}
+          initialSection={profileEditorSection}
+          onSaved={() => triggerSavedBanner('Profile updated')}
+          onClose={() => setProfileEditorSection(null)}
           isOnboarding={false}
         />
       ) : null}

@@ -8,7 +8,7 @@ export async function notifyUser(userId: string, title: string, message: string)
 
 export async function notifyAdminsAndTeachers(title: string, message: string) {
   const staff = await prisma.user.findMany({
-    where: { role: { in: ["ADMIN", "TEACHER"] } },
+    where: { role: { in: ["IAM", "TEACHER"] } },
     select: { id: true }
   });
   

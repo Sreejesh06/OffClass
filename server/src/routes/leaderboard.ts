@@ -4,7 +4,7 @@ import { getFairHouseStandings } from "../lib/houseStandings.js";
 import { pollLinkedSheetsIfDue } from "../lib/googleSheetsSync.js";
 import { redis } from "../lib/redis.js";
 import { prisma } from "../lib/db.js";
-import { requireAuth, requireRole } from "../middlewares/requireAuth.js";
+import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { z } from "zod";
 import type { House } from "@prisma/client";
 
@@ -217,7 +217,7 @@ router.get("/most-improved", async (_req: Request, res: Response): Promise<void>
 router.post(
   "/admin/rebuild",
   requireAuth,
-  requireRole(["ADMIN"]),
+  requirePermission("term:reset"),
   async (_req: Request, res: Response): Promise<void> => {
     try {
       const users = await prisma.user.findMany({
@@ -253,7 +253,7 @@ router.post(
 router.post(
   "/admin/snapshot",
   requireAuth,
-  requireRole(["ADMIN"]),
+  requirePermission("term:reset"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const { termName } = req.body;

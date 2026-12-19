@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link as RouterLink } from 'react-router-dom';
-import { Plus, Telescope } from 'lucide-react';
+import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { AlertCircle, Plus, RefreshCw, Telescope, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { OpportunityCard } from '../components/OpportunityCard';
@@ -44,17 +44,44 @@ interface HouseStandingRecord {
 }
 
 export function OpportunityBoard() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState<Tab>(
-    user?.role === 'STUDENT' && user?.house ? (user.house as House) : 'ALL',
-  );
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    const paramHouse = searchParams.get('house')?.trim().toUpperCase();
+    if (
+      paramHouse === 'RED' ||
+      paramHouse === 'BLUE' ||
+      paramHouse === 'GREEN' ||
+      paramHouse === 'PURPLE'
+    ) {
+      return paramHouse;
+    }
+    if (paramHouse === 'ALL') return 'ALL';
+    return user?.role === 'STUDENT' && user?.house ? (user.house as House) : 'ALL';
+  });
   const [typeFilter, setTypeFilter] = useState<OpportunityType | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [proofOpportunity, setProofOpportunity] = useState<{
     id: string;
     title: string;
   } | null>(null);
+
+  const handleTabChange = (nextTab: Tab) => {
+    setActiveTab(nextTab);
+    const nextParams = new URLSearchParams(searchParams);
+    if (
+      nextTab === 'RED' ||
+      nextTab === 'BLUE' ||
+      nextTab === 'GREEN' ||
+      nextTab === 'PURPLE'
+    ) {
+      nextParams.set('house', nextTab);
+    } else {
+      nextParams.delete('house');
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const isStudent = user?.role === 'STUDENT';
 
@@ -76,7 +103,7 @@ export function OpportunityBoard() {
   const endpoint =
     activeTab === 'MY_BOOKMARKS' ? '/opportunities/my-bookmarks' : '/opportunities';
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['opportunities', activeTab, typeFilter],
     queryFn: async () => {
       const res = await api.get(endpoint, { params: getQueryParams() });
@@ -310,15 +337,17 @@ export function OpportunityBoard() {
             </p>
           </div>
 
-          <div className="shrink-0">
-            <RouterLink
-              to="/opportunities/new"
-              className="inline-flex items-center gap-2 rounded-full bg-[#F4EFEA] px-5 py-2.5 font-sans text-sm font-semibold text-[#100F0E] transition-[opacity,transform] duration-150 hover-fine:hover:opacity-90 active:scale-[0.98]"
-            >
-              <Plus size={15} strokeWidth={2.5} />
-              <span>Post opportunity</span>
-            </RouterLink>
-          </div>
+          {hasPermission('opportunities:manage') ? (
+            <div className="shrink-0">
+              <RouterLink
+                to="/opportunities/new"
+                className="inline-flex items-center gap-2 rounded-full bg-[#F4EFEA] px-5 py-2.5 font-sans text-sm font-semibold text-[#100F0E] transition-[opacity,transform] duration-150 hover-fine:hover:opacity-90 active:scale-[0.98]"
+              >
+                <Plus size={15} strokeWidth={2.5} />
+                <span>Post opportunity</span>
+              </RouterLink>
+            </div>
+          ) : null}
         </div>
       </header>
 
@@ -355,8 +384,8 @@ export function OpportunityBoard() {
               </div>
 
               <RouterLink
-                to="/leaderboard"
-                className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#C2410C] dark:text-[#FF7A38] hover-fine:hover:underline"
+                to={`/leaderboard?house=${dashboardHouse.toLowerCase()}`}
+                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 -mx-3 font-mono text-xs font-semibold text-[#C2410C] dark:text-[#FF7A38] transition-colors duration-150 hover-fine:hover:bg-[#FF5400]/10 hover-fine:hover:underline"
               >
                 View full House Cup ↗
               </RouterLink>
@@ -417,15 +446,16 @@ export function OpportunityBoard() {
         ) : null}
 
         {/* Main Opportunity Feed */}
-        <main className="min-w-0 flex-1 w-full flex flex-col gap-5">
+        <section aria-label="Opportunity feed" className="min-w-0 flex-1 w-full flex flex-col gap-5">
           {/* Controls Panel: SegmentedToggleButton + SpotlightBar + Category Pills */}
           <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3.5">
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
               <SegmentedToggleButton
-                size="sm"
+                size="md"
+                className="[&_button]:min-h-9"
                 options={segmentedOptions}
                 value={activeTab}
-                onValueChange={(val) => setActiveTab(val as Tab)}
+                onValueChange={(val) => handleTabChange(val as Tab)}
               />
 
               <div className="w-full xl:max-w-xs">
@@ -438,16 +468,17 @@ export function OpportunityBoard() {
             </div>
 
             {activeTab !== 'MY_BOOKMARKS' ? (
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              <div className="flex flex-wrap gap-1.5 pt-1" role="group" aria-label="Filter by category">
                 {types.map((type) => {
                   const isActive = typeFilter === type.id;
                   return (
                     <button
                       key={type.id}
                       type="button"
+                      aria-pressed={isActive}
                       onClick={() => setTypeFilter(type.id)}
                       className={cn(
-                        'rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer transition-[transform,background-color,color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                        'inline-flex min-h-9 items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition-[transform,background-color,color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5400]/40',
                         isActive
                           ? 'border-transparent bg-[#0A0A0A] text-white dark:bg-[#F4EFEA] dark:text-[#100F0E]'
                           : 'border-border bg-secondary/45 text-muted-foreground hover-fine:hover:bg-secondary hover-fine:hover:text-foreground',
@@ -457,6 +488,69 @@ export function OpportunityBoard() {
                     </button>
                   );
                 })}
+              </div>
+            ) : null}
+
+            {/* Live Results Count & Active Filter Chips */}
+            {!isLoading && !isError ? (
+              <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-3 text-xs">
+                <span className="font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+                  Showing {opportunities.length}{' '}
+                  {opportunities.length === 1 ? 'opportunity' : 'opportunities'}
+                </span>
+
+                {activeTab !== 'ALL' ? (
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('ALL')}
+                    className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-border bg-secondary/65 px-2.5 text-[11px] font-semibold text-foreground hover-fine:hover:bg-secondary"
+                  >
+                    <span>
+                      {activeTab === 'MY_BOOKMARKS'
+                        ? 'Saved'
+                        : `${HOUSE_PALETTE[activeTab].shortName} House`}
+                    </span>
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                ) : null}
+
+                {typeFilter !== 'ALL' && activeTab !== 'MY_BOOKMARKS' ? (
+                  <button
+                    type="button"
+                    onClick={() => setTypeFilter('ALL')}
+                    className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-border bg-secondary/65 px-2.5 text-[11px] font-semibold text-foreground hover-fine:hover:bg-secondary"
+                  >
+                    <span>
+                      {types.find((t) => t.id === typeFilter)?.label ?? typeFilter}
+                    </span>
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                ) : null}
+
+                {searchQuery.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-border bg-secondary/65 px-2.5 text-[11px] font-semibold text-foreground hover-fine:hover:bg-secondary"
+                  >
+                    <span>&ldquo;{searchQuery.trim()}&rdquo;</span>
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                ) : null}
+
+                {(activeTab !== 'ALL' || typeFilter !== 'ALL' || searchQuery.trim() !== '') ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleTabChange('ALL');
+                      setTypeFilter('ALL');
+                      setSearchQuery('');
+                    }}
+                    className="ml-auto inline-flex min-h-7 cursor-pointer items-center rounded-full px-2.5 font-mono text-[11px] font-semibold text-[#C2410C] dark:text-[#FF7A38] hover-fine:hover:bg-[#FF5400]/10"
+                  >
+                    Clear all
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -471,6 +565,29 @@ export function OpportunityBoard() {
                 ]}
               />
             </div>
+          ) : isError ? (
+            <div
+              role="alert"
+              className="flex flex-col items-center justify-center rounded-2xl border border-house-red/30 bg-card py-14 px-6 text-center"
+            >
+              <span className="mb-3 inline-flex size-11 items-center justify-center rounded-xl border border-house-red/30 bg-house-red/10 text-house-red">
+                <AlertCircle size={20} />
+              </span>
+              <h3 className="font-display-condensed text-2xl font-bold text-foreground">
+                Could not load opportunities.
+              </h3>
+              <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                The opportunities feed did not respond. Check your connection and try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className="mt-4 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-[#0A0A0A] px-5 py-2 text-xs font-semibold text-white transition-opacity duration-150 hover-fine:hover:opacity-90 dark:bg-[#F4EFEA] dark:text-[#100F0E]"
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+            </div>
           ) : opportunities.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border bg-card py-16 px-6 text-center flex flex-col items-center">
               <Telescope size={40} className="mb-3 text-muted-foreground/45" />
@@ -482,16 +599,27 @@ export function OpportunityBoard() {
                   ? 'No saved opportunities yet. Bookmark any opportunity to keep it here.'
                   : 'No opportunities match your filters. Reset filters or post a new one.'}
               </p>
-              {activeTab !== 'MY_BOOKMARKS' &&
-              (typeFilter !== 'ALL' || searchQuery.trim() !== '' || activeTab !== 'ALL') ? (
+              {activeTab === 'MY_BOOKMARKS' ? (
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveTab('ALL');
+                    handleTabChange('ALL');
                     setTypeFilter('ALL');
                     setSearchQuery('');
                   }}
-                  className="mt-4 inline-flex h-9 cursor-pointer items-center rounded-full border border-border bg-secondary px-4 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary/80"
+                  className="mt-4 inline-flex min-h-9 cursor-pointer items-center rounded-full bg-[#0A0A0A] px-4 py-2 text-xs font-semibold text-white transition-opacity duration-150 hover-fine:hover:opacity-90 dark:bg-[#F4EFEA] dark:text-[#100F0E]"
+                >
+                  Browse all opportunities
+                </button>
+              ) : typeFilter !== 'ALL' || searchQuery.trim() !== '' || activeTab !== 'ALL' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleTabChange('ALL');
+                    setTypeFilter('ALL');
+                    setSearchQuery('');
+                  }}
+                  className="mt-4 inline-flex min-h-9 cursor-pointer items-center rounded-full border border-border bg-secondary px-4 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary/80"
                 >
                   Reset filters
                 </button>
@@ -520,7 +648,7 @@ export function OpportunityBoard() {
               ))}
             </div>
           )}
-        </main>
+        </section>
       </div>
 
       {proofOpportunity ? (

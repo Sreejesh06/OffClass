@@ -1,9 +1,14 @@
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  STAFF_DASHBOARD_PERMISSIONS,
+  type Permission,
+  type Role as SharedRole,
+} from 'shared';
 import { useTheme, type House } from '../components/ThemeProvider';
 import { api } from '../lib/api';
 
-export type Role = 'STUDENT' | 'TEACHER' | 'ADMIN';
+export type Role = SharedRole;
 
 export interface User {
   id: string;
@@ -14,18 +19,22 @@ export interface User {
   points: number;
   avatar?: string | null;
   isTotpEnabled?: boolean;
+  permissions?: Permission[];
 }
 
 export interface LoginResult {
   requireTotp?: boolean;
   tempToken?: string;
+  user?: User | null;
 }
 
 interface AuthContextType {
   user: User | null;
   login: (usernameOrEmail: string, password?: string) => Promise<LoginResult>;
-  verifyTotp: (tempToken: string, code: string) => Promise<void>;
+  verifyTotp: (tempToken: string, code: string) => Promise<User | null>;
   logout: () => Promise<void>;
+  hasPermission: (permission: Permission) => boolean;
+  canAccessAdminConsole: boolean;
   isLoading: boolean;
 }
 
@@ -41,22 +50,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const { data } = await api.get('/auth/me');
         return data;
-      } catch (err) {
+      } catch {
         return null;
       }
     },
     retry: false,
-    staleTime: Infinity, // don't auto-refetch unnecessarily
+    staleTime: 60_000, // refresh permissions smoothly without spamming
   });
 
-  // Sync house theme when user changes
+  // Sync house theme when user changes (IAM stays neutral console theme)
   useEffect(() => {
-    if (user && user.house) {
+    if (user && user.role === 'IAM') {
+      setHouse('none');
+    } else if (user && user.house) {
       setHouse(user.house);
     } else if (user === null && !isLoading) {
       setHouse('none');
     }
   }, [user, isLoading, setHouse]);
+
+  const hasPermission = useCallback(
+    (permission: Permission): boolean => {
+      if (!user) return false;
+      if (user.role === 'IAM') return true;
+      return Boolean(user.permissions?.includes(permission));
+    },
+    [user],
+  );
+
+  const canAccessAdminConsole = useMemo(() => {
+    if (!user) return false;
+    if (user.role === 'IAM') return true;
+    const perms = user.permissions ?? [];
+    return STAFF_DASHBOARD_PERMISSIONS.some((p) => perms.includes(p));
+  }, [user]);
 
   const login = async (
     usernameOrEmail: string,
@@ -73,13 +100,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { requireTotp: true, tempToken: data.tempToken };
     }
 
-    await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
-    return { requireTotp: false };
+    const nextUser = await queryClient.fetchQuery<User | null>({
+      queryKey: ['auth', 'me'],
+      queryFn: async () => {
+        try {
+          const { data: me } = await api.get('/auth/me');
+          return me;
+        } catch {
+          return null;
+        }
+      },
+      staleTime: 0,
+    });
+    return { requireTotp: false, user: nextUser };
   };
 
-  const verifyTotp = async (tempToken: string, code: string): Promise<void> => {
+  const verifyTotp = async (tempToken: string, code: string): Promise<User | null> => {
     await api.post('/auth/login/totp', { tempToken, code: code.trim() });
-    await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
+    return queryClient.fetchQuery<User | null>({
+      queryKey: ['auth', 'me'],
+      queryFn: async () => {
+        try {
+          const { data: me } = await api.get('/auth/me');
+          return me;
+        } catch {
+          return null;
+        }
+      },
+      staleTime: 0,
+    });
   };
 
   const logout = async () => {
@@ -94,7 +143,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user: user || null, login, verifyTotp, logout, isLoading }}
+      value={{
+        user: user || null,
+        login,
+        verifyTotp,
+        logout,
+        hasPermission,
+        canAccessAdminConsole,
+        isLoading,
+      }}
     >
       {children}
     </AuthContext.Provider>

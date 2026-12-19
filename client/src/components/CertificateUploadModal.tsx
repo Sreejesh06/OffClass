@@ -1,4 +1,10 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
 import { CertificateUpload } from './CertificateUpload';
 import { FileCheckIcon } from '@/components/icons/huge';
 
@@ -6,9 +12,16 @@ export interface CertificateUploadModalProps {
   onClose: () => void;
 }
 
-export function CertificateUploadModal({ onClose }: CertificateUploadModalProps) {
+export function CertificateUploadModal({
+  onClose,
+}: CertificateUploadModalProps) {
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border">
         <DialogHeader className="px-6 py-4 border-b border-border bg-card">
           <div className="flex items-center gap-3">
@@ -20,14 +33,14 @@ export function CertificateUploadModal({ onClose }: CertificateUploadModalProps)
                 Upload Certificate
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                PDF, JPG, or PNG up to 10 MB. Added to your profile after faculty review.
+                Faculty review uploaded certificates before they appear on your profile and award points.
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
         <div className="p-6 overflow-y-auto">
-          <CertificateUpload />
+          <CertificateUpload onClose={onClose} />
         </div>
       </DialogContent>
     </Dialog>

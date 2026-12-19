@@ -144,6 +144,7 @@
 }
 
 :root {
+  color-scheme: light;
   --font-display: 'Crimson Pro', Georgia, serif;
   --font-heading: 'Crimson Pro', Georgia, serif;
   --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
@@ -213,6 +214,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   /* Dark Obsidian Palette */
   --canvas-blush: #161413;
   --crypto-bg: #100F0E;

@@ -37,9 +37,9 @@ const CASCADE_CARDS: readonly CascadeCardSpec[] = [
   {
     index: '01',
     tag: 'SYNC',
-    title: '6-Platform Sync',
+    title: '5-Platform Sync',
     summary:
-      'Background workers sync commits, HTB roots, and contest ratings nightly and on demand.',
+      'Background workers sync contributions, HTB roots, and contest ratings nightly and on demand.',
     metric: 'POSTGRES 17 + REDIS',
     accentColor: '#FF5400',
     surfaceTint: 'color-mix(in srgb, #FF5400 10%, transparent)',

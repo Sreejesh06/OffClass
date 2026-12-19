@@ -169,11 +169,11 @@ describe("Backend Production Readiness, Contracts & Anti-Replay Regressions", ()
         name: "Admin",
         passwordHash: "hash",
         house: "RED",
-        role: "ADMIN",
+        role: "IAM",
       },
     });
 
-    const adminToken = generateAccessToken(admin.id, "ADMIN");
+    const adminToken = generateAccessToken(admin.id, "IAM");
 
     const cert = await prisma.certificate.create({
       data: {

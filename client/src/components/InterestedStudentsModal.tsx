@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   Dialog,
@@ -50,13 +50,19 @@ export function InterestedStudentsModal({
 }: InterestedStudentsModalProps) {
   const { user } = useAuth();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['opportunities', opportunityId, 'interested'],
     queryFn: async () => {
       const res = await api.get(`/opportunities/${opportunityId}/interested`);
       return (res.data.interested || []) as InterestedStudent[];
     },
   });
+
+  const isStaffViewer = user?.role !== 'STUDENT';
+  const allEmails = (data ?? [])
+    .map((item) => item.user.email)
+    .filter(Boolean)
+    .join(', ');
 
   const getAvatarUrl = (
     avatarStr: string | null | undefined,
@@ -73,28 +79,40 @@ export function InterestedStudentsModal({
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-lg max-h-[82vh] flex flex-col p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border">
-        <DialogHeader className="px-6 py-4 border-b border-border bg-card shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-xl border border-[#FF5400]/25 bg-[#FF5400]/10 text-[#FF5400]">
-              <UserGroupIcon size={18} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
-                  {user?.role === 'STUDENT'
-                    ? 'Find Teammates'
-                    : 'Interested Students'}
-                </DialogTitle>
-                {data ? (
-                  <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground tabular-nums">
-                    {data.length}
-                  </span>
-                ) : null}
+        <DialogHeader className="px-6 py-4 pr-12 border-b border-border bg-card shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#FF5400]/25 bg-[#FF5400]/10 text-[#FF5400]">
+                <UserGroupIcon size={18} />
               </div>
-              <DialogDescription className="truncate text-xs text-muted-foreground mt-0.5">
-                {opportunityTitle}
-              </DialogDescription>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
+                    {user?.role === 'STUDENT'
+                      ? 'Find Teammates'
+                      : 'Interested Students'}
+                  </DialogTitle>
+                  {data ? (
+                    <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground tabular-nums">
+                      {data.length}
+                    </span>
+                  ) : null}
+                </div>
+                <DialogDescription className="truncate text-xs text-muted-foreground mt-0.5">
+                  {opportunityTitle}
+                </DialogDescription>
+              </div>
             </div>
+
+            {isStaffViewer && data && data.length > 0 && allEmails ? (
+              <CopyButton
+                value={allEmails}
+                label="Copy all emails"
+                copiedLabel="Copied emails"
+                size="sm"
+                className="shrink-0"
+              />
+            ) : null}
           </div>
         </DialogHeader>
 
@@ -102,6 +120,21 @@ export function InterestedStudentsModal({
           {isLoading ? (
             <div className="py-10 text-center font-mono text-xs text-muted-foreground">
               Loading students…
+            </div>
+          ) : isError ? (
+            <div
+              role="alert"
+              className="flex flex-col items-center gap-3 rounded-xl border border-house-red/30 bg-house-red/10 py-8 px-4 text-center text-xs font-medium text-house-red"
+            >
+              <span>Could not load interested students.</span>
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-house-red/35 bg-card px-3.5 text-xs font-semibold text-foreground hover-fine:hover:bg-secondary"
+              >
+                <RefreshCw size={12} aria-hidden="true" />
+                <span>Retry</span>
+              </button>
             </div>
           ) : !data || data.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-10 px-4 text-center text-sm text-muted-foreground">

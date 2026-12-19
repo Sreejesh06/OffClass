@@ -117,7 +117,13 @@ export function Verify() {
     setDraftSearch({ forId: id, value: nextValue });
   };
 
-  const { data, error, isLoading } = useQuery<
+  const {
+    data,
+    error,
+    isLoading,
+    isFetching: isVerifyFetching,
+    refetch: refetchVerify,
+  } = useQuery<
     VerificationData | null,
     VerifyLookupError
   >({
@@ -133,7 +139,7 @@ export function Verify() {
       } catch {
         throw new VerifyLookupError(
           "OFFLINE",
-          "Verification service is unreachable. Try the interactive SHA-256 hash demo above, or check again shortly.",
+          "Verification service is unreachable. Try again shortly, or test the SHA-256 demo below.",
         );
       }
 
@@ -156,7 +162,7 @@ export function Verify() {
 
         throw new VerifyLookupError(
           "OFFLINE",
-          `Verification service is offline (HTTP ${res.status}). Try the interactive SHA-256 hash demo above while it reconnects.`,
+          "Verification service is temporarily unavailable. Try again shortly, or test the SHA-256 demo below.",
           res.status,
         );
       }
@@ -164,7 +170,7 @@ export function Verify() {
       if (!contentType.includes("application/json")) {
         throw new VerifyLookupError(
           "OFFLINE",
-          "Verification service returned an unexpected response. Try the interactive SHA-256 hash demo above.",
+          "Verification service returned an unexpected response. Try again shortly, or test the SHA-256 demo below.",
         );
       }
 
@@ -367,9 +373,12 @@ export function Verify() {
 
   const triggerVerifyNavigation = (rawValue: string) => {
     const trimmed = rawValue.trim();
-    if (trimmed) {
-      navigate(`/verify/${trimmed}`);
+    if (!trimmed) return;
+    if (trimmed === id) {
+      void refetchVerify();
+      return;
     }
+    navigate(`/verify/${trimmed}`);
   };
 
   // Strict distinction:
@@ -568,7 +577,9 @@ export function Verify() {
       ? `${window.location.origin}/verify/${id}`
       : id || "";
 
-  const isBusy = Boolean(id && (isLoading || pipelineStatus === "LOADING"));
+  const isBusy = Boolean(
+    id && (isLoading || isVerifyFetching || pipelineStatus === "LOADING"),
+  );
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 px-4 py-4 font-sans sm:px-6 md:py-8">
@@ -621,11 +632,24 @@ export function Verify() {
       {/* UUID Search / Jump Bar */}
       <section
         aria-label="Verify credential by ID"
-        className="rounded-2xl border border-border bg-card p-4 sm:p-5"
+        className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-2.5"
       >
+        <div className="space-y-0.5">
+          <label
+            htmlFor="verify-credential-id"
+            className="block font-mono text-xs font-semibold uppercase tracking-wider text-foreground"
+          >
+            Credential ID
+          </label>
+          <p className="text-xs text-muted-foreground">
+            Paste the UUID from a student&apos;s verified badge, certificate card, or shared verification URL.
+          </p>
+        </div>
+
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <SpotlightBar
             className="flex-1"
+            inputId="verify-credential-id"
             value={searchId}
             onValueChange={setSearchId}
             onSubmit={triggerVerifyNavigation}
@@ -682,31 +706,50 @@ export function Verify() {
                   backgroundColor: "var(--card)",
                 }
           }
-          className="flex items-start gap-3.5 rounded-3xl border p-5 sm:p-6"
+          className="flex flex-col gap-4 rounded-3xl border p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6"
         >
-          <Alert02Icon
-            size={22}
-            className="mt-0.5 shrink-0"
-            style={{
-              color:
-                error.kind === "OFFLINE"
-                  ? "var(--accent-amber)"
-                  : "var(--muted-foreground)",
-            }}
-          />
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-foreground">
-              {error.kind === "OFFLINE"
-                ? "Verification service temporarily offline"
-                : "No approved credential found for this ID"}
-            </h2>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {error.message}
-            </p>
-            <p className="font-mono text-xs text-muted-foreground tabular-nums">
-              Credential ID: {id}
-            </p>
+          <div className="flex items-start gap-3.5">
+            <Alert02Icon
+              size={22}
+              className="mt-0.5 shrink-0"
+              style={{
+                color:
+                  error.kind === "OFFLINE"
+                    ? "var(--accent-amber)"
+                    : "var(--muted-foreground)",
+              }}
+            />
+            <div className="space-y-1">
+              <h2 className="text-base font-bold text-foreground">
+                {error.kind === "OFFLINE"
+                  ? "Verification service temporarily offline"
+                  : "No approved credential found for this ID"}
+              </h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {error.message}
+              </p>
+              <p className="font-mono text-xs text-muted-foreground tabular-nums">
+                Credential ID: {id}
+              </p>
+            </div>
           </div>
+
+          {error.kind === "OFFLINE" ? (
+            <button
+              type="button"
+              disabled={isVerifyFetching}
+              aria-busy={isVerifyFetching || undefined}
+              onClick={() => void refetchVerify()}
+              className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary disabled:opacity-50"
+            >
+              {isVerifyFetching ? (
+                <CryptidStrobeSpinner size={13} aria-hidden />
+              ) : (
+                <RefreshCw size={13} aria-hidden />
+              )}
+              <span>{isVerifyFetching ? "Retrying…" : "Retry verification"}</span>
+            </button>
+          ) : null}
         </section>
       ) : null}
 
@@ -1043,7 +1086,7 @@ export function Verify() {
                     onClick={() => {
                       void refetchChain();
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-3 py-1 text-xs font-semibold text-foreground transition-[transform,border-color,background-color,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
+                    className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-3.5 py-1.5 text-xs font-semibold text-foreground transition-[transform,border-color,background-color,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
                   >
                     {pipelineStatus === "LOADING" ? (
                       <CryptidStrobeSpinner size={12} aria-hidden />

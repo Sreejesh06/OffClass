@@ -1,6 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, Info } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
 import { ShieldCheckIcon } from '@/components/icons/huge';
 import { CryptidStrobeSpinner } from '@/components/opensourceui';
 import { HOUSE_PALETTE } from '@/lib/houses';
@@ -27,13 +33,27 @@ export function HouseTransferModal({
     availableHouses[0] || 'BLUE',
   );
   const [reason, setReason] = useState('');
+  const [reasonTouched, setReasonTouched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const trimmedLen = reason.trim().length;
+  const showShortWarning = reasonTouched && trimmedLen < 10;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (reason.trim().length < 10) {
+    setReasonTouched(true);
+    if (trimmedLen < 10) {
       setError('Please provide a reason of at least 10 characters.');
       return;
     }
@@ -47,7 +67,7 @@ export function HouseTransferModal({
         reason: reason.trim(),
       });
       setSubmitted(true);
-      setTimeout(() => {
+      closeTimerRef.current = window.setTimeout(() => {
         onSuccess();
         onClose();
       }, 1400);
@@ -56,8 +76,10 @@ export function HouseTransferModal({
         typeof err === 'object' &&
         err !== null &&
         'response' in err &&
-        typeof (err as { response?: { data?: { error?: string } } }).response?.data?.error === 'string'
-          ? (err as { response: { data: { error: string } } }).response.data.error
+        typeof (err as { response?: { data?: { error?: string } } }).response
+          ?.data?.error === 'string'
+          ? (err as { response: { data: { error: string } } }).response.data
+              .error
           : 'Could not submit transfer request. Check your reason and try again.';
       setError(msg);
     } finally {
@@ -66,7 +88,15 @@ export function HouseTransferModal({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          if (submitted) onSuccess();
+          onClose();
+        }
+      }}
+    >
       <DialogContent className="sm:max-w-md p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border max-h-[90vh] flex flex-col">
         {submitted ? (
           <div className="flex flex-col items-center justify-center text-center p-10">
@@ -100,6 +130,7 @@ export function HouseTransferModal({
 
             <form
               onSubmit={handleSubmit}
+              noValidate
               className="p-6 overflow-y-auto flex flex-col gap-5"
             >
               <div className="flex items-start gap-2.5 rounded-xl border border-border bg-secondary/45 p-3 text-xs text-muted-foreground leading-relaxed">
@@ -110,10 +141,17 @@ export function HouseTransferModal({
               </div>
 
               <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">
+                <span
+                  id="house-transfer-destination-label"
+                  className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-2"
+                >
                   Destination House
-                </label>
-                <div className="flex flex-col gap-2">
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="house-transfer-destination-label"
+                  className="flex flex-col gap-2"
+                >
                   {availableHouses.map((houseKey) => {
                     const entry = HOUSE_PALETTE[houseKey];
                     const isSelected = targetHouse === houseKey;
@@ -122,6 +160,8 @@ export function HouseTransferModal({
                       <button
                         key={houseKey}
                         type="button"
+                        role="radio"
+                        aria-checked={isSelected}
                         onClick={() => setTargetHouse(houseKey)}
                         style={
                           isSelected
@@ -146,7 +186,9 @@ export function HouseTransferModal({
                           />
                           <div>
                             <div
-                              style={isSelected ? { color: entry.color } : undefined}
+                              style={
+                                isSelected ? { color: entry.color } : undefined
+                              }
                               className={cn(
                                 'text-sm font-semibold',
                                 !isSelected && 'text-foreground',
@@ -195,27 +237,38 @@ export function HouseTransferModal({
                   <span
                     className={cn(
                       'font-mono text-[11px] font-semibold tabular-nums',
-                      reason.trim().length < 10
+                      showShortWarning
                         ? 'text-house-red'
                         : 'text-muted-foreground',
                     )}
                   >
-                    {reason.length}/500
+                    Min 10 chars · {reason.length}/500
                   </span>
                 </div>
                 <textarea
                   id="house-transfer-reason"
                   value={reason}
-                  onChange={(e) => setReason(e.target.value)}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  onBlur={() => setReasonTouched(true)}
+                  aria-invalid={showShortWarning || undefined}
                   maxLength={500}
                   rows={3}
                   placeholder="Describe your research focus, project alignment, or track shift (min 10 characters)…"
-                  className="w-full resize-none rounded-xl border border-border bg-background p-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20"
+                  className={cn(
+                    'w-full resize-none rounded-xl border bg-background p-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20',
+                    showShortWarning ? 'border-house-red' : 'border-border',
+                  )}
                 />
               </div>
 
               {error ? (
-                <div className="flex items-start gap-2 rounded-xl border border-house-red/25 bg-house-red/10 p-3 text-xs font-medium text-house-red">
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-house-red/25 bg-house-red/10 p-3 text-xs font-medium text-house-red"
+                >
                   <AlertCircle size={15} className="mt-0.5 shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -232,7 +285,7 @@ export function HouseTransferModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={loading || reason.trim().length < 10}
+                  disabled={loading || trimmedLen < 10}
                   className="inline-flex h-9 items-center gap-2 rounded-full bg-[#0A0A0A] px-5 text-xs font-semibold text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
                   {loading ? (

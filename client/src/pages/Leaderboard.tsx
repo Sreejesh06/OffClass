@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
   ArrowDownRight,
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   Minus,
+  RefreshCw,
 } from "lucide-react";
 import type { House } from "../components/ThemeProvider";
 import { useAuth } from "../contexts/AuthContext";
@@ -254,14 +256,18 @@ function PodiumCard({
 
 export function Leaderboard() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<House | "overall">("overall");
+  const [activeTab, setActiveTab] = useState<House | "overall">(() => {
+    const paramHouse = normalizeHouseId(searchParams.get("house"));
+    return paramHouse ?? "overall";
+  });
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
   const perPage = 50;
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["leaderboard", activeTab],
     queryFn: async () => {
       const endpoint =
@@ -454,6 +460,13 @@ export function Leaderboard() {
   const handleTabChange = (tab: House | "overall") => {
     setActiveTab(tab);
     setPage(1);
+    const nextParams = new URLSearchParams(searchParams);
+    if (tab === "overall" || tab === "none") {
+      nextParams.delete("house");
+    } else {
+      nextParams.set("house", tab);
+    }
+    setSearchParams(nextParams, { replace: true });
   };
 
   const activeHouseMeta =
@@ -558,7 +571,7 @@ export function Leaderboard() {
                 role="tab"
                 aria-selected={activeTab === "overall"}
                 onClick={() => handleTabChange("overall")}
-                className={`cursor-pointer rounded-full px-3.5 py-1.5 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
+                className={`inline-flex min-h-9 cursor-pointer items-center rounded-full px-4 py-2 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
                   activeTab === "overall"
                     ? "bg-[#F4EFEA] text-[#100F0E]"
                     : "border border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]"
@@ -579,7 +592,7 @@ export function Leaderboard() {
                     style={{
                       borderColor: isSelected ? house.darkHex : undefined,
                     }}
-                    className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
+                    className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border px-4 py-2 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
                       isSelected
                         ? "bg-white/12 text-[#F4EFEA]"
                         : "border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]"
@@ -994,6 +1007,29 @@ export function Leaderboard() {
               ]}
             />
           </div>
+        ) : isError ? (
+          <div
+            role="alert"
+            className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-destructive/30 bg-card px-6 py-16 text-center"
+          >
+            <span className="inline-flex size-11 items-center justify-center rounded-xl border border-destructive/30 bg-destructive/10 text-destructive">
+              <AlertCircle size={20} aria-hidden="true" />
+            </span>
+            <p className="text-base font-semibold text-foreground">
+              Could not load leaderboard standings.
+            </p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              The standings service did not respond. Check your connection and try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="mt-2 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-ink px-5 py-2 text-xs font-semibold text-ink-foreground transition-opacity duration-150 hover-fine:hover:opacity-90 active:scale-[0.97] motion-reduce:transition-none"
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          </div>
         ) : allEntries.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-card px-6 py-16 text-center">
             <p className="text-base font-semibold text-foreground">
@@ -1159,9 +1195,9 @@ export function Leaderboard() {
                         to={`/profile/${entry.id}`}
                         onClick={(e) => e.stopPropagation()}
                         aria-label={`View ${entry.name}'s profile`}
-                        className="inline-flex size-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors duration-150 hover-fine:group-hover:border-foreground/30 hover-fine:group-hover:text-foreground motion-reduce:transition-none"
+                        className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors duration-150 hover-fine:group-hover:border-foreground/30 hover-fine:group-hover:text-foreground motion-reduce:transition-none"
                       >
-                        <ArrowUpRight size={14} strokeWidth={2.2} />
+                        <ArrowUpRight size={15} strokeWidth={2.2} />
                       </Link>
                     </div>
                   </div>

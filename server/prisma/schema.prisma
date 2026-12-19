@@ -50,7 +50,9 @@ model User {
   lastLoginAt   DateTime?
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
-  disciplineRecords DisciplineRecord[]
+  tokenVersion        Int       @default(0)
+  disciplineRecords   DisciplineRecord[]
+  permissionOverrides UserPermissionOverride[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -132,7 +134,52 @@ enum Provider {
 enum Role {
   STUDENT
   TEACHER
-  ADMIN
+  IAM
+}
+
+enum PermissionEffect {
+  ALLOW
+  DENY
+}
+
+model RolePolicy {
+  role        Role     @id
+  permissions String[] @default([])
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+model UserPermissionOverride {
+  id          String           @id @default(uuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission  String
+  effect      PermissionEffect
+  grantedById String?
+  reason      String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([userId, permission])
+  @@index([userId])
+}
+
+model SystemConfig {
+  id                       String   @id @default("singleton")
+  allowedEmailDomains      String[] @default(["@sece.ac.in"])
+  openSignupEnabled        Boolean  @default(true)
+  requireEmailVerification Boolean  @default(false)
+  requireStaffTotp         Boolean  @default(false)
+  activeTermName           String   @default("Current")
+  complaintsEnabled        Boolean  @default(true)
+  redemptionsEnabled       Boolean  @default(true)
+  houseTransfersEnabled    Boolean  @default(true)
+  blockchainAnchoring      Boolean  @default(true)
+  maintenanceMode          Boolean  @default(false)
+  maintenanceMessage       String?
+  categoryWeights          Json?
+  updatedById              String?
+  updatedAt                DateTime @updatedAt
 }
 
 enum House {

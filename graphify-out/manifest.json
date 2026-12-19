@@ -144,9 +144,9 @@
     "semantic_hash": ""
   },
   "client/src/contexts/AuthContext.tsx": {
-    "mtime": 1797666845.041139,
-    "seen": 1797667196.826035,
-    "ast_hash": "124b991c7bf23e135fa5afa8e0a0723f",
+    "mtime": 1797669120.3864725,
+    "seen": 1797669324.744714,
+    "ast_hash": "2c52b0939843e6d740b6a1d17c8be5e7",
     "semantic_hash": ""
   },
   "client/src/lib/api.ts": {
@@ -156,15 +156,15 @@
     "semantic_hash": ""
   },
   "client/src/pages/AdminDashboard.tsx": {
-    "mtime": 1797668041.21383,
-    "seen": 1797668523.172564,
-    "ast_hash": "38ede8f1834c2a6ca25a59313ad63ca7",
+    "mtime": 1797669120.4676073,
+    "seen": 1797669324.744899,
+    "ast_hash": "7175d21b0b7d8aeac81f6c8d7efc248d",
     "semantic_hash": ""
   },
   "client/src/pages/Complaints.tsx": {
-    "mtime": 1797667858.261436,
-    "seen": 1797668523.172565,
-    "ast_hash": "05715539a38c92e157466a7aba553319",
+    "mtime": 1797669041.6370845,
+    "seen": 1797669324.7449,
+    "ast_hash": "d86608a67e8fab9ffba132ccf69a4dbb",
     "semantic_hash": ""
   },
   "client/src/pages/HallOfFame.tsx": {
@@ -180,15 +180,15 @@
     "semantic_hash": ""
   },
   "client/src/pages/Login.tsx": {
-    "mtime": 1797667931.701843,
-    "seen": 1797668523.172601,
-    "ast_hash": "4505b0eed6707dab730ea1a5f11283f3",
+    "mtime": 1797669140.2275255,
+    "seen": 1797669324.745089,
+    "ast_hash": "21c23a4d7d82c66dcb2836a164ad87bd",
     "semantic_hash": ""
   },
   "client/src/pages/ProfilePortfolio.tsx": {
-    "mtime": 1797667783.5281026,
-    "seen": 1797668523.172603,
-    "ast_hash": "af0d4c1b39d3469c4879d54ce1b35c5f",
+    "mtime": 1797669140.2714195,
+    "seen": 1797669324.745164,
+    "ast_hash": "ee16aa020e941d7550e1b2c85e45d750",
     "semantic_hash": ""
   },
   "client/src/pages/Redeem.tsx": {
@@ -372,9 +372,9 @@
     "semantic_hash": ""
   },
   "server/src/middlewares/requireAuth.ts": {
-    "mtime": 1797666665.0821254,
-    "seen": 1797667196.845557,
-    "ast_hash": "9a8dd115b6808501a8a8f894f2bdf004",
+    "mtime": 1797669066.1638768,
+    "seen": 1797669324.748346,
+    "ast_hash": "e13fdfc023870a2638fd5483db7df526",
     "semantic_hash": ""
   },
   "server/src/routes/admin.ts": {
@@ -384,9 +384,9 @@
     "semantic_hash": ""
   },
   "server/src/routes/auth.ts": {
-    "mtime": 1797666665.0883043,
-    "seen": 1797667196.845566,
-    "ast_hash": "c0ecac2fcd38bfa24162479efe44444c",
+    "mtime": 1797669066.1956844,
+    "seen": 1797669324.74838,
+    "ast_hash": "ac3b4e0acd3812219687e4dcc54b6aa9",
     "semantic_hash": ""
   },
   "server/src/routes/badges.ts": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "server/src/routes/complaints.ts": {
-    "mtime": 1797666768.6891444,
-    "seen": 1797667196.8455732,
-    "ast_hash": "43933e0ddd343226256ed3d82b403a9a",
+    "mtime": 1797669066.2207603,
+    "seen": 1797669324.7484128,
+    "ast_hash": "f2eed701a5e8b3a61358d3d9f9fbbf91",
     "semantic_hash": ""
   },
   "server/src/routes/integrations.ts": {
@@ -420,15 +420,15 @@
     "semantic_hash": ""
   },
   "server/src/routes/perks.ts": {
-    "mtime": 1797666768.8126907,
-    "seen": 1797667196.846175,
-    "ast_hash": "d2a22d5998d066eb017e56316163c58a",
+    "mtime": 1797669066.261343,
+    "seen": 1797669324.7486138,
+    "ast_hash": "0e2f2b976bf5d7c84227a0c48fc6241c",
     "semantic_hash": ""
   },
   "server/src/routes/users.ts": {
-    "mtime": 1797665002.2904692,
-    "seen": 1797665152.0193532,
-    "ast_hash": "912873e5526bae2e861a33afe98a9733",
+    "mtime": 1797669066.2899601,
+    "seen": 1797669324.748647,
+    "ast_hash": "98e24daa532a28db53e696c2e750edab",
     "semantic_hash": ""
   },
   "server/src/workers/syncWorker.ts": {
@@ -708,9 +708,9 @@
     "semantic_hash": ""
   },
   "client/src/components/ui/notch-navbar.tsx": {
-    "mtime": 1797668277.8252158,
-    "seen": 1797668523.1722538,
-    "ast_hash": "7e4d4448832864fd8475710f090bf37f",
+    "mtime": 1797669120.449904,
+    "seen": 1797669324.744555,
+    "ast_hash": "16c139f6df9e2d3c60407eb42cc53408",
     "semantic_hash": ""
   },
   "client/src/components/ui/select.tsx": {
@@ -846,9 +846,9 @@
     "semantic_hash": ""
   },
   "server/src/lib/scoring.ts": {
-    "mtime": 1797604613.6299667,
-    "seen": 1797608323.620826,
-    "ast_hash": "5d67226e4cc052dc02f8b68d54dc799d",
+    "mtime": 1797669066.31126,
+    "seen": 1797669324.7483442,
+    "ast_hash": "63c8933a901160ab4aceeb1d8e310f32",
     "semantic_hash": ""
   },
   "server/src/routes/opportunities.ts": {
@@ -2370,9 +2370,9 @@
     "semantic_hash": ""
   },
   "client/src/components/AdminIamTab.tsx": {
-    "mtime": 1797668597.8180122,
-    "seen": 1797668700.0778959,
-    "ast_hash": "8e2202e31f89106a8bd16b59638f767e",
+    "mtime": 1797669266.24703,
+    "seen": 1797669324.740777,
+    "ast_hash": "68a813a98f86d83f17b2882c08e33a7e",
     "semantic_hash": ""
   },
   "client/src/components/footer/FooterMiniGame.tsx": {
@@ -2382,9 +2382,9 @@
     "semantic_hash": ""
   },
   "server/src/__tests__/iam.test.ts": {
-    "mtime": 1797667093.8956482,
-    "seen": 1797667196.830629,
-    "ast_hash": "7e5d09d3aa77d697603c307b42a58265",
+    "mtime": 1797669266.2673762,
+    "seen": 1797669324.746872,
+    "ast_hash": "e9767c55845aa7c23175230a41e34ae5",
     "semantic_hash": ""
   },
   "server/src/lib/iam.ts": {
@@ -2394,9 +2394,9 @@
     "semantic_hash": ""
   },
   "server/src/routes/iam.ts": {
-    "mtime": 1797666723.2505774,
-    "seen": 1797667196.845877,
-    "ast_hash": "45fc2d3b1241a6a4987d7d000a235d53",
+    "mtime": 1797669027.571476,
+    "seen": 1797669324.748449,
+    "ast_hash": "2d601fca42036d6c033859a5483c1620",
     "semantic_hash": ""
   },
   "shared/src/iam.ts": {
@@ -2421,6 +2421,18 @@
     "mtime": 1797667546.2167273,
     "seen": 1797668523.169887,
     "ast_hash": "550405d524053c40e4a5309482aa9380",
+    "semantic_hash": ""
+  },
+  "client/src/components/AdminPlatformConfigView.tsx": {
+    "mtime": 1797669247.2845702,
+    "seen": 1797669324.740844,
+    "ast_hash": "e944fa24e9049cbebf9bd844cc811e48",
+    "semantic_hash": ""
+  },
+  "server/src/lib/systemConfig.ts": {
+    "mtime": 1797669027.5455093,
+    "seen": 1797669324.7483451,
+    "ast_hash": "7296ca5c6726ca2c832e4645f4827d92",
     "semantic_hash": ""
   }
 }

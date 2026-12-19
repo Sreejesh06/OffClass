@@ -10,7 +10,6 @@ import { syncAllActiveSheets } from "../lib/googleSheetsSync.js";
 import { fetchCodeforces, parseCodeforces } from "../lib/platforms/codeforces.js";
 import { fetchLeetCode, parseLeetCode } from "../lib/platforms/leetcode.js";
 import { fetchGfg, parseGfg } from "../lib/platforms/gfg.js";
-import { fetchThm, parseThm } from "../lib/platforms/thm.js";
 import { fetchHtb, parseHtb } from "../lib/platforms/htb.js";
 import { fetchGithub, parseGithub } from "../lib/platforms/github.js";
 
@@ -21,7 +20,6 @@ const FETCHERS: Partial<Record<string, FetchFn>> = {
   codeforces: fetchCodeforces,
   leetcode: fetchLeetCode,
   gfg: fetchGfg,
-  thm: fetchThm,
   htb: fetchHtb,
   github: fetchGithub,
 };
@@ -30,7 +28,6 @@ const PARSERS: Partial<Record<string, ParseFn>> = {
   codeforces: parseCodeforces,
   leetcode: parseLeetCode,
   gfg: parseGfg,
-  thm: parseThm,
   htb: parseHtb,
   github: parseGithub,
 };
@@ -39,10 +36,26 @@ const SCORE_KEYS: Record<string, string> = {
   codeforces: "solvedCount",
   leetcode: "totalSolved",
   gfg: "totalProblemsSolved",
-  thm: "points",
-  htb: "points",
   github: "score",
 };
+
+function computeProviderScore(
+  providerKey: string,
+  stats: Record<string, unknown>
+): number {
+  if (providerKey === "htb") {
+    // HTB's raw `points` decays as active machines retire; owns + challenges are strictly monotonic.
+    const userOwns = Number(stats.userOwns ?? 0) || 0;
+    const systemOwns = Number(stats.systemOwns ?? 0) || 0;
+    const challengeSolves = Number(stats.challengeSolves ?? 0) || 0;
+    const total = userOwns * 2 + systemOwns * 3 + challengeSolves;
+    return Number.isFinite(total) && total > 0 ? Math.floor(total) : 0;
+  }
+
+  const scoreKey = SCORE_KEYS[providerKey] ?? "points";
+  const raw = Number(stats[scoreKey] ?? 0);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+}
 
 /** Only job.data is read, so callers without a queue (serverless, nightly job) pass { data }. */
 export const processSyncJob = async (job: Pick<Job<SyncJobData>, "data">) => {
@@ -59,12 +72,7 @@ export const processSyncJob = async (job: Pick<Job<SyncJobData>, "data">) => {
     const rawSnapshot = await fetchFn(handle);
     const parsedStats = parseFn(rawSnapshot);
 
-    const scoreKey = SCORE_KEYS[key] ?? "points";
-    const rawNewScore = Number(parsedStats[scoreKey] ?? 0);
-    const newScore =
-      Number.isFinite(rawNewScore) && rawNewScore > 0
-        ? Math.floor(rawNewScore)
-        : 0;
+    const newScore = computeProviderScore(key, parsedStats);
 
     // Atomically compute idempotent delta against high-water mark, award points, and persist sync snapshot
     const txResult = await prisma.$transaction(async (tx) => {
@@ -77,7 +85,7 @@ export const processSyncJob = async (job: Pick<Job<SyncJobData>, "data">) => {
       });
 
       const prevStats = (prevSync?.parsedStats as Record<string, unknown> | null) ?? {};
-      const prevScore = Number(prevStats[scoreKey] ?? 0) || 0;
+      const prevScore = computeProviderScore(key, prevStats);
       const prevHighWater = Number(prevStats._highWaterScore ?? 0) || 0;
       const highWaterBefore = Math.max(0, prevScore, prevHighWater);
       const nextHighWater = Math.max(highWaterBefore, newScore);
@@ -145,10 +153,17 @@ export const processSyncJob = async (job: Pick<Job<SyncJobData>, "data">) => {
       txResult.updatedUserPoints !== null &&
       txResult.userHouse !== null
     ) {
-      const pipeline = redis.pipeline();
-      pipeline.zadd(getOverallKey(), txResult.updatedUserPoints, userId);
-      pipeline.zadd(getHouseKey(txResult.userHouse), txResult.updatedUserPoints, userId);
-      await pipeline.exec();
+      try {
+        const pipeline = redis.pipeline();
+        pipeline.zadd(getOverallKey(), txResult.updatedUserPoints, userId);
+        pipeline.zadd(getHouseKey(txResult.userHouse), txResult.updatedUserPoints, userId);
+        await pipeline.exec();
+      } catch (redisErr) {
+        console.warn(
+          `[syncWorker] Redis leaderboard write-through failed for ${userId} (${provider}):`,
+          redisErr instanceof Error ? redisErr.message : redisErr
+        );
+      }
     }
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Unknown sync error";
