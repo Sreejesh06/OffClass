@@ -347,6 +347,38 @@
   text-transform: none;
 }
 
+/* Scoped Typography Overrides for /verify (bypasses @theme inline static stacks without affecting other routes) */
+.verify-page {
+  --font-display: 'Fraunces', 'Crimson Pro', Georgia, serif;
+  --font-heading: 'Fraunces', 'Crimson Pro', Georgia, serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+.verify-page .font-sans {
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+.verify-page .font-display,
+.verify-page .font-heading,
+.verify-page .font-display-condensed,
+.verify-page h1,
+.verify-page h2 {
+  font-family: 'Fraunces', 'Crimson Pro', Georgia, serif;
+  font-optical-sizing: auto;
+}
+
+.verify-page .font-display-condensed {
+  letter-spacing: -0.024em;
+  line-height: 1.02;
+}
+
+.verify-page .font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums lining-nums;
 }
