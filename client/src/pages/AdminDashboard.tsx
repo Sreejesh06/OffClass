@@ -18,12 +18,19 @@ import {
   Download,
   ExternalLink,
   FileSpreadsheet,
+  GraduationCap,
   Image as ImageIcon,
   RotateCcw,
   Search,
   X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import {
+  deriveStudentBatch,
+  formatBatchBadge,
+  YEAR_OF_STUDY_OPTIONS,
+  type YearOfStudyFilter,
+} from "shared";
 
 import {
   Alert02Icon,
@@ -71,6 +78,7 @@ type AdminTabId =
   | "iam"
   | "fulfillment"
   | "approvals"
+  | "directory"
   | "import"
   | "participation"
   | "discipline"
@@ -129,10 +137,30 @@ interface AtRiskStudent {
   id: string;
   name: string;
   email?: string;
+  rollNo?: string | null;
   house: string;
   points: number;
   reason?: string;
   lastActive: string | null;
+  yearOfStudy?: number | null;
+  yearLabel?: string | null;
+  batchLabel?: string | null;
+}
+
+interface DirectoryStudent {
+  id: string;
+  name: string;
+  email: string;
+  rollNo: string | null;
+  house: string;
+  points: number;
+  avatar: string | null;
+  lastActive: string | null;
+  createdAt: string;
+  admissionYear: number | null;
+  yearOfStudy: number | null;
+  yearLabel: string | null;
+  batchLabel: string | null;
 }
 
 interface AttachmentLightboxState {
@@ -348,7 +376,15 @@ export function AdminDashboard() {
   const [complaintCategory, setComplaintCategory] = useState<string>("ALL");
   const [riskSearch, setRiskSearch] = useState("");
   const [riskHouse, setRiskHouse] = useState<string>("ALL");
+  const [riskYear, setRiskYear] = useState<YearOfStudyFilter | "ALL">("ALL");
   const [copiedRiskEmails, setCopiedRiskEmails] = useState(false);
+
+  // Student directory search & filter facets
+  const [directorySearch, setDirectorySearch] = useState("");
+  const [directoryHouse, setDirectoryHouse] = useState<string>("ALL");
+  const [directoryYear, setDirectoryYear] = useState<YearOfStudyFilter | "ALL">(
+    "ALL",
+  );
 
   const [termResetName, setTermResetName] = useState("");
   const [isResettingTerm, setIsResettingTerm] = useState(false);
@@ -597,7 +633,7 @@ export function AdminDashboard() {
     },
   });
 
-  // 4. AT-RISK STUDENTS
+  // 4. AT-RISK STUDENTS & FULL STUDENT DIRECTORY
   const { data: riskData, isLoading: loadingRisk } = useQuery({
     queryKey: ["admin-risk"],
     enabled: isAuthorized && canViewParticipation,
@@ -607,8 +643,49 @@ export function AdminDashboard() {
     },
   });
 
-  const riskStudents: AtRiskStudent[] =
-    (riskData?.students as AtRiskStudent[] | undefined) ?? [];
+  const { data: directoryData, isLoading: loadingDirectory } = useQuery({
+    queryKey: ["admin-student-directory"],
+    enabled: isAuthorized && canViewParticipation,
+    queryFn: async () => {
+      const res = await api.get("/users/students");
+      return res.data;
+    },
+  });
+
+  const directoryStudents: DirectoryStudent[] = useMemo(
+    () => (directoryData?.students as DirectoryStudent[] | undefined) ?? [],
+    [directoryData?.students],
+  );
+
+  const directoryById = useMemo(
+    () => new Map(directoryStudents.map((s) => [s.id, s])),
+    [directoryStudents],
+  );
+
+  const riskStudents: AtRiskStudent[] = useMemo(() => {
+    const raw = (riskData?.students as AtRiskStudent[] | undefined) ?? [];
+    return raw.map((s) => {
+      const dir = directoryById.get(s.id);
+      const email = s.email ?? dir?.email;
+      const rollNo = s.rollNo ?? dir?.rollNo ?? null;
+      const derived =
+        dir && (dir.yearLabel || dir.batchLabel)
+          ? {
+              yearOfStudy: dir.yearOfStudy,
+              yearLabel: dir.yearLabel,
+              batchLabel: dir.batchLabel,
+            }
+          : deriveStudentBatch({ rollNo, email, role: "STUDENT" });
+      return {
+        ...s,
+        email,
+        rollNo,
+        yearOfStudy: s.yearOfStudy ?? derived.yearOfStudy,
+        yearLabel: s.yearLabel ?? derived.yearLabel,
+        batchLabel: s.batchLabel ?? derived.batchLabel,
+      };
+    });
+  }, [riskData?.students, directoryById]);
 
   // 5. DISCIPLINE COUNT (shared queryKey with child tab — zero duplicate requests)
   const { data: disciplineRecords = [] } = useQuery<DisciplineRecord[]>({
@@ -693,6 +770,7 @@ export function AdminDashboard() {
         id?: string;
         name?: string;
         email?: string;
+        rollNo?: string | null;
         house?: string;
         points?: number;
         profileLinks?: Array<{
@@ -720,7 +798,10 @@ export function AdminDashboard() {
 
       const headers = [
         "Student ID",
+        "Roll No",
         "Name",
+        "Year",
+        "Batch",
         "Email",
         "House",
         "Points",
@@ -738,9 +819,17 @@ export function AdminDashboard() {
             l.externalHandle,
           ]),
         );
+        const batch = deriveStudentBatch({
+          rollNo: s.rollNo,
+          email: s.email,
+          role: "STUDENT",
+        });
         return [
           s.id ?? "",
+          s.rollNo ?? "",
           s.name ?? "",
+          batch.yearLabel ?? "",
+          batch.batchLabel ?? "",
           s.email ?? "",
           s.house ?? "",
           s.points ?? 0,
@@ -916,13 +1005,41 @@ export function AdminDashboard() {
       if (riskHouse !== "ALL" && (s.house ?? "").toUpperCase() !== riskHouse) {
         return false;
       }
+      if (riskYear !== "ALL" && s.yearOfStudy !== riskYear) {
+        return false;
+      }
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
-        (s.email ?? "").toLowerCase().includes(q)
+        (s.email ?? "").toLowerCase().includes(q) ||
+        (s.rollNo ?? "").toLowerCase().includes(q) ||
+        (s.batchLabel ?? "").toLowerCase().includes(q)
       );
     });
-  }, [riskStudents, riskSearch, riskHouse]);
+  }, [riskStudents, riskSearch, riskHouse, riskYear]);
+
+  const filteredDirectoryStudents = useMemo(() => {
+    const q = directorySearch.trim().toLowerCase();
+    return directoryStudents.filter((s) => {
+      if (
+        directoryHouse !== "ALL" &&
+        (s.house ?? "").toUpperCase() !== directoryHouse
+      ) {
+        return false;
+      }
+      if (directoryYear !== "ALL" && s.yearOfStudy !== directoryYear) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        s.email.toLowerCase().includes(q) ||
+        (s.rollNo ?? "").toLowerCase().includes(q) ||
+        (s.yearLabel ?? "").toLowerCase().includes(q) ||
+        (s.batchLabel ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [directoryStudents, directorySearch, directoryHouse, directoryYear]);
 
   // Auto-select the first visible urgent queue with pending work once initial queries resolve
   const urgentQueriesLoading =
@@ -1073,6 +1190,15 @@ export function AdminDashboard() {
       count: riskStudents.length,
       urgent: riskStudents.length > 0,
       icon: <UserGroupIcon size={15} />,
+      visible: canViewParticipation,
+    },
+    {
+      id: "directory",
+      group: "tracking",
+      label: "Students",
+      count: directoryStudents.length > 0 ? directoryStudents.length : undefined,
+      urgent: false,
+      icon: <GraduationCap size={15} />,
       visible: canViewParticipation,
     },
     {
@@ -1280,7 +1406,12 @@ export function AdminDashboard() {
     complaintSearch.trim().length > 0 ||
     complaintStatus !== "OPEN" ||
     complaintCategory !== "ALL";
-  const hasRiskFilters = riskSearch.trim().length > 0 || riskHouse !== "ALL";
+  const hasRiskFilters =
+    riskSearch.trim().length > 0 || riskHouse !== "ALL" || riskYear !== "ALL";
+  const hasDirectoryFilters =
+    directorySearch.trim().length > 0 ||
+    directoryHouse !== "ALL" ||
+    directoryYear !== "ALL";
   const visibleRiskEmailCount = filteredRiskStudents.filter((s) =>
     Boolean(s.email?.trim()),
   ).length;
@@ -2748,6 +2879,41 @@ export function AdminDashboard() {
                       </button>
                     ))}
                   </div>
+                  <div
+                    role="group"
+                    aria-label="Filter inactive students by year of study"
+                    className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-1"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={riskYear === "ALL"}
+                      onClick={() => setRiskYear("ALL")}
+                      className={cn(
+                        "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                        riskYear === "ALL"
+                          ? "bg-foreground text-background shadow-xs"
+                          : "text-muted-foreground hover-fine:hover:text-foreground",
+                      )}
+                    >
+                      All Years
+                    </button>
+                    {YEAR_OF_STUDY_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={riskYear === opt.value}
+                        onClick={() => setRiskYear(opt.value)}
+                        className={cn(
+                          "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                          riskYear === opt.value
+                            ? "bg-foreground text-background shadow-xs"
+                            : "text-muted-foreground hover-fine:hover:text-foreground",
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 {hasRiskFilters ? (
                   <Button
@@ -2757,6 +2923,7 @@ export function AdminDashboard() {
                     onClick={() => {
                       setRiskSearch("");
                       setRiskHouse("ALL");
+                      setRiskYear("ALL");
                     }}
                   >
                     Clear filters
@@ -2815,6 +2982,7 @@ export function AdminDashboard() {
                   onClick={() => {
                     setRiskSearch("");
                     setRiskHouse("ALL");
+                    setRiskYear("ALL");
                   }}
                 >
                   Clear filters
@@ -2827,6 +2995,9 @@ export function AdminDashboard() {
                     <tr className="border-b border-border bg-secondary/30">
                       <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
                         Student
+                      </th>
+                      <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                        Year &amp; Batch
                       </th>
                       <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
                         House
@@ -2846,7 +3017,12 @@ export function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredRiskStudents.map((student) => (
+                    {filteredRiskStudents.map((student) => {
+                      const batchBadge = formatBatchBadge({
+                        yearLabel: student.yearLabel,
+                        batchLabel: student.batchLabel,
+                      });
+                      return (
                       <tr
                         key={student.id}
                         className="border-b border-border last:border-b-0 transition-colors duration-100 hover-fine:hover:bg-secondary/35"
@@ -2865,6 +3041,18 @@ export function AdminDashboard() {
                               </span>
                             ) : null}
                           </div>
+                        </td>
+
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          {batchBadge ? (
+                            <span className="inline-flex items-center rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums">
+                              {batchBadge}
+                            </span>
+                          ) : (
+                            <span className="font-mono text-xs text-muted-foreground">
+                              Unlisted
+                            </span>
+                          )}
                         </td>
 
                         <td className="px-4 py-3.5">
@@ -2902,7 +3090,264 @@ export function AdminDashboard() {
                           </div>
                         </td>
                       </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {/* STUDENT DIRECTORY */}
+        {currentTab === "directory" ? (
+          <div className="flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/45 px-5 py-3.5">
+              <div>
+                <h2 className="m-0 text-sm font-semibold text-foreground">
+                  Student Directory
+                </h2>
+                <p className="m-0 text-xs text-muted-foreground">
+                  Browse department students by year of study, batch, and house.
+                </p>
+              </div>
+              <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
+                {hasDirectoryFilters
+                  ? `Showing ${filteredDirectoryStudents.length} of ${directoryStudents.length}`
+                  : `${directoryStudents.length} students`}
+              </span>
+            </div>
+
+            {directoryStudents.length > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border bg-secondary/15 px-5 py-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="relative w-full sm:w-64">
+                    <Search
+                      size={14}
+                      aria-hidden
+                      className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+                    />
+                    <Input
+                      value={directorySearch}
+                      onChange={(e) => setDirectorySearch(e.target.value)}
+                      placeholder="Search name, roll no, email, batch…"
+                      aria-label="Search student directory"
+                      className="h-9 bg-card pl-8 text-sm"
+                    />
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Filter student directory by year of study"
+                    className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-1"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={directoryYear === "ALL"}
+                      onClick={() => setDirectoryYear("ALL")}
+                      className={cn(
+                        "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                        directoryYear === "ALL"
+                          ? "bg-foreground text-background shadow-xs"
+                          : "text-muted-foreground hover-fine:hover:text-foreground",
+                      )}
+                    >
+                      All
+                    </button>
+                    {YEAR_OF_STUDY_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={directoryYear === opt.value}
+                        onClick={() => setDirectoryYear(opt.value)}
+                        className={cn(
+                          "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                          directoryYear === opt.value
+                            ? "bg-foreground text-background shadow-xs"
+                            : "text-muted-foreground hover-fine:hover:text-foreground",
+                        )}
+                      >
+                        {opt.label}
+                      </button>
                     ))}
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Filter student directory by house"
+                    className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-1"
+                  >
+                    {HOUSE_FILTER_OPTIONS.map((h) => (
+                      <button
+                        key={h.id}
+                        type="button"
+                        aria-pressed={directoryHouse === h.id}
+                        onClick={() => setDirectoryHouse(h.id)}
+                        className={cn(
+                          "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                          directoryHouse === h.id
+                            ? "bg-foreground text-background shadow-xs"
+                            : "text-muted-foreground hover-fine:hover:text-foreground",
+                        )}
+                      >
+                        {h.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {hasDirectoryFilters ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      setDirectorySearch("");
+                      setDirectoryHouse("ALL");
+                      setDirectoryYear("ALL");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {loadingDirectory ? (
+              <div className="flex justify-center px-6 py-14">
+                <CryptidCipherLoader
+                  size="sm"
+                  label="Student Directory"
+                  phrases={["Loading department roster…"]}
+                />
+              </div>
+            ) : directoryStudents.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-16 text-center">
+                <p className="m-0 text-sm font-semibold text-foreground">
+                  No students enrolled yet
+                </p>
+                <p className="m-0 max-w-sm text-xs text-muted-foreground">
+                  Student profiles will appear here once accounts are registered.
+                </p>
+              </div>
+            ) : filteredDirectoryStudents.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-14 text-center">
+                <p className="m-0 text-sm font-semibold text-foreground">
+                  No students match your filters
+                </p>
+                <p className="m-0 text-xs text-muted-foreground">
+                  Clear the search, year, or house filter to see all {directoryStudents.length} students.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setDirectorySearch("");
+                    setDirectoryHouse("ALL");
+                    setDirectoryYear("ALL");
+                  }}
+                >
+                  Clear filters
+                </Button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-border bg-secondary/30">
+                      <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                        Student
+                      </th>
+                      <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                        Roll No
+                      </th>
+                      <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                        Year &amp; Batch
+                      </th>
+                      <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                        House
+                      </th>
+                      <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                        Points
+                      </th>
+                      <th className="px-4 py-3 text-xs font-semibold text-muted-foreground">
+                        Last active
+                      </th>
+                      <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredDirectoryStudents.map((student) => {
+                      const batchBadge = formatBatchBadge({
+                        yearLabel: student.yearLabel,
+                        batchLabel: student.batchLabel,
+                      });
+                      return (
+                        <tr
+                          key={student.id}
+                          className="border-b border-border last:border-b-0 transition-colors duration-100 hover-fine:hover:bg-secondary/35"
+                        >
+                          <td className="px-4 py-3.5">
+                            <div className="flex flex-col">
+                              <Link
+                                to={`/profile/${student.id}`}
+                                className="w-fit text-sm font-medium text-foreground transition-colors duration-100 hover-fine:hover:text-[#FF5400] hover-fine:hover:underline"
+                              >
+                                {student.name}
+                              </Link>
+                              <span className="font-mono text-xs text-muted-foreground">
+                                {student.email}
+                              </span>
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3.5 font-mono text-xs font-medium whitespace-nowrap text-foreground tabular-nums">
+                            {student.rollNo ?? "Unlisted"}
+                          </td>
+
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            {batchBadge ? (
+                              <span className="inline-flex items-center rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums">
+                                {batchBadge}
+                              </span>
+                            ) : (
+                              <span className="font-mono text-xs text-muted-foreground">
+                                Unlisted
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            <HousePill house={student.house} showDot />
+                          </td>
+
+                          <td className="px-4 py-3.5 font-mono text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
+                            {student.points.toLocaleString()} pts
+                          </td>
+
+                          <td className="px-4 py-3.5 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                            {formatShortDate(student.lastActive)}
+                          </td>
+
+                          <td className="px-4 py-3.5 text-right">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                              <CopyButton
+                                value={student.email}
+                                label="Copy email"
+                                size="sm"
+                                variant="default"
+                              />
+                              <Link
+                                to={`/profile/${student.id}`}
+                                className="inline-flex h-8 items-center gap-1 rounded-full border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors duration-100 hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:bg-secondary"
+                              >
+                                <span>View profile ↗</span>
+                              </Link>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

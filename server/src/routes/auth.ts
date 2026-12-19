@@ -20,7 +20,13 @@ import {
   buildVerificationEmail,
 } from "../lib/emailTemplates.js";
 import { logAction } from "../lib/audit.js";
-import { getSystemConfig, isEmailDomainAllowed } from "../lib/systemConfig.js";
+import { getSystemConfig } from "../lib/systemConfig.js";
+import {
+  getEmailCooldownSeconds,
+  getQuotaErrorMessage,
+  reserveOutboundEmailSlot,
+  validateSeceEmail,
+} from "../lib/emailGuard.js";
 import { z } from "zod";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { RedisRateLimitStore } from "../lib/rateLimitStore.js";
@@ -96,8 +102,13 @@ const authGuards = [authCampusIpLimiter, authLimiter];
 
 router.post("/signup", ...authGuards, async (req: Request, res: Response): Promise<void> => {
   try {
-    const payload = SignupPayloadSchema.parse(req.body);
-    const normalizedEmail = payload.email.trim().toLowerCase();
+    const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+    const normalizedInput =
+      typeof rawBody.email === "string"
+        ? { ...rawBody, email: rawBody.email.trim().toLowerCase() }
+        : rawBody;
+
+    const payload = SignupPayloadSchema.parse(normalizedInput);
     const cleanName = payload.name.trim();
 
     const systemConfig = await getSystemConfig();
@@ -117,12 +128,38 @@ router.post("/signup", ...authGuards, async (req: Request, res: Response): Promi
       return;
     }
 
-    const result = await prisma.$transaction(async (tx) => {
-      if (!isEmailDomainAllowed(normalizedEmail, systemConfig.allowedEmailDomains)) {
-        const domainList = systemConfig.allowedEmailDomains.join(", ");
-        throw new Error(`Only ${domainList} emails are allowed`);
-      }
+    const emailCheck = validateSeceEmail(payload.email);
+    if (!emailCheck.ok) {
+      res.status(400).json({ error: emailCheck.error });
+      return;
+    }
+    const normalizedEmail = emailCheck.email;
 
+    const existingBeforeQuota = await prisma.user.findFirst({
+      where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+      select: { id: true },
+    });
+    if (existingBeforeQuota) {
+      res.status(400).json({ error: "Email already in use" });
+      return;
+    }
+
+    const quota = await reserveOutboundEmailSlot({
+      kind: "verify",
+      email: normalizedEmail,
+      ip: req.ip,
+    });
+    if (!quota.allowed) {
+      res.setHeader("Retry-After", String(quota.retryAfterSeconds));
+      res.status(429).json({
+        error: getQuotaErrorMessage(quota.reason, "verify"),
+        code: quota.reason,
+        retryAfterSeconds: quota.retryAfterSeconds,
+      });
+      return;
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
       const existingUser = await tx.user.findFirst({
         where: { email: { equals: normalizedEmail, mode: "insensitive" } },
       });
@@ -193,11 +230,12 @@ router.post("/signup", ...authGuards, async (req: Request, res: Response): Promi
         subject: verificationMail.subject,
         html: verificationMail.html,
         text: verificationMail.text,
+        guardContext: { preAuthorized: true },
       });
     } catch (mailErr) {
       console.warn(
         "Warning: Verification email delivery failed after account creation:",
-        mailErr
+        mailErr instanceof Error ? mailErr.message : "unknown error"
       );
     }
 
@@ -214,6 +252,10 @@ router.post("/signup", ...authGuards, async (req: Request, res: Response): Promi
       res.status(400).json({ error: msg });
       return;
     }
+    if (error?.code === "P2002") {
+      res.status(400).json({ error: "Email already in use" });
+      return;
+    }
     res.status(400).json({ error: error.message || "Registration failed" });
   }
 });
@@ -222,6 +264,14 @@ router.post("/login", ...authGuards, async (req: Request, res: Response): Promis
   try {
     const payload = LoginPayloadSchema.parse(req.body);
     const rawIdentifier = (payload.username || payload.email || "").trim();
+
+    if (rawIdentifier.includes("@")) {
+      const emailCheck = validateSeceEmail(rawIdentifier);
+      if (!emailCheck.ok) {
+        res.status(400).json({ error: emailCheck.error });
+        return;
+      }
+    }
 
     // Look up user by roll number (case-insensitive) or email (case-insensitive)
     const user = await prisma.user.findFirst({
@@ -598,7 +648,7 @@ router.post("/2fa/setup", requireAuth, async (req: Request, res: Response): Prom
   }
 });
 
-router.post("/2fa/verify-setup", requireAuth, async (req: Request, res: Response): Promise<void> => {
+router.post("/2fa/verify-setup", ...authGuards, requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
     const { code } = req.body ?? {};
     if (typeof code !== "string" || !code.trim()) {
@@ -633,12 +683,12 @@ router.post("/2fa/verify-setup", requireAuth, async (req: Request, res: Response
 
 router.post("/resend-verification", ...authGuards, async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawEmail = req.body?.email;
-    if (typeof rawEmail !== "string" || !rawEmail.trim()) {
-      res.status(400).json({ error: "Email is required" });
+    const emailCheck = validateSeceEmail(req.body?.email);
+    if (!emailCheck.ok) {
+      res.status(400).json({ error: emailCheck.error });
       return;
     }
-    const email = rawEmail.trim().toLowerCase();
+    const email = emailCheck.email;
 
     const user = await prisma.user.findFirst({
       where: { email: { equals: email, mode: "insensitive" } },
@@ -652,6 +702,21 @@ router.post("/resend-verification", ...authGuards, async (req: Request, res: Res
 
     if (user.emailVerified) {
       res.status(400).json({ error: "Email is already verified" });
+      return;
+    }
+
+    const quota = await reserveOutboundEmailSlot({
+      kind: "verify",
+      email: user.email,
+      ip: req.ip,
+    });
+    if (!quota.allowed) {
+      res.setHeader("Retry-After", String(quota.retryAfterSeconds));
+      res.status(429).json({
+        error: getQuotaErrorMessage(quota.reason, "verify"),
+        code: quota.reason,
+        retryAfterSeconds: quota.retryAfterSeconds,
+      });
       return;
     }
 
@@ -683,17 +748,19 @@ router.post("/resend-verification", ...authGuards, async (req: Request, res: Res
       subject: verificationMail.subject,
       html: verificationMail.html,
       text: verificationMail.text,
+      guardContext: { preAuthorized: true },
     });
 
     res.json({
       message: "If your email is registered and unverified, a new link was sent.",
+      cooldownSeconds: getEmailCooldownSeconds(),
     });
   } catch {
     res.status(500).json({ error: "Internal server error" });
   }
 });
 
-router.post("/verify-email", async (req: Request, res: Response): Promise<void> => {
+router.post("/verify-email", ...authGuards, async (req: Request, res: Response): Promise<void> => {
   try {
     const { token } = req.body ?? {};
     if (typeof token !== "string" || !token.trim()) {
@@ -733,12 +800,12 @@ router.post("/verify-email", async (req: Request, res: Response): Promise<void> 
 
 router.post("/forgot-password", ...authGuards, async (req: Request, res: Response): Promise<void> => {
   try {
-    const rawEmail = req.body?.email;
-    if (typeof rawEmail !== "string" || !rawEmail.trim()) {
-      res.status(400).json({ error: "Email is required" });
+    const emailCheck = validateSeceEmail(req.body?.email);
+    if (!emailCheck.ok) {
+      res.status(400).json({ error: emailCheck.error });
       return;
     }
-    const email = rawEmail.trim().toLowerCase();
+    const email = emailCheck.email;
 
     const user = await prisma.user.findFirst({
       where: { email: { equals: email, mode: "insensitive" } },
@@ -746,6 +813,29 @@ router.post("/forgot-password", ...authGuards, async (req: Request, res: Respons
     if (!user) {
       res.json({
         message: "If an account with that email exists, we sent a password reset link.",
+      });
+      return;
+    }
+
+    const quota = await reserveOutboundEmailSlot({
+      kind: "reset",
+      email: user.email,
+      ip: req.ip,
+    });
+    if (!quota.allowed) {
+      // Return generic 200 on per-email cooldown or per-email daily cap to prevent account enumeration
+      // while avoiding any Brevo send or token rotation.
+      if (quota.reason === "EMAIL_COOLDOWN" || quota.reason === "EMAIL_DAILY_LIMIT") {
+        res.json({
+          message: "If an account with that email exists, we sent a password reset link.",
+        });
+        return;
+      }
+      res.setHeader("Retry-After", String(quota.retryAfterSeconds));
+      res.status(429).json({
+        error: getQuotaErrorMessage(quota.reason, "reset"),
+        code: quota.reason,
+        retryAfterSeconds: quota.retryAfterSeconds,
       });
       return;
     }
@@ -778,6 +868,7 @@ router.post("/forgot-password", ...authGuards, async (req: Request, res: Respons
       subject: resetMail.subject,
       html: resetMail.html,
       text: resetMail.text,
+      guardContext: { preAuthorized: true },
     });
 
     res.json({

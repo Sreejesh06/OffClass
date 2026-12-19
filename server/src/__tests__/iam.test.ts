@@ -289,28 +289,35 @@ describe("IAM & Fine-Grained Permission Engine", () => {
     expect(logs.body.logs[0].actor?.name).toBe("Chief IAM");
   });
 
-  it("enforces live Platform Config (open signup, multi-domain emails, and maintenance mode keeping IAM active)", async () => {
+  it("enforces live Platform Config (open signup, locked @sece.ac.in domain, and maintenance mode keeping IAM active)", async () => {
     const iam = await createTestUser({ email: "iam@sece.ac.in", role: "IAM" });
     const student = await createTestUser({ email: "s@sece.ac.in", role: "STUDENT" });
 
     const iamCookie = `access_token=${generateAccessToken(iam.id, iam.role, iam.tokenVersion)}`;
     const studentCookie = `access_token=${generateAccessToken(student.id, student.role, student.tokenVersion)}`;
 
-    // Allow a second custom domain via Platform Config
-    const cfgUpdate = await request(app)
+    // Reject any non-@sece.ac.in domain (personal or external) via Platform Config
+    const rejectedCfg = await request(app)
       .put("/api/iam/config")
       .set("Cookie", iamCookie)
       .send({
         allowedEmailDomains: ["@sece.ac.in", "@cyberlab.edu"],
+      });
+    expect(rejectedCfg.status).toBe(400);
+    expect(rejectedCfg.body.error).toContain("@sece.ac.in");
+
+    // Official @sece.ac.in config update succeeds
+    const cfgUpdate = await request(app)
+      .put("/api/iam/config")
+      .set("Cookie", iamCookie)
+      .send({
+        allowedEmailDomains: ["@sece.ac.in"],
         openSignupEnabled: false,
         maintenanceMode: true,
         maintenanceMessage: "Semester migration underway.",
       });
     expect(cfgUpdate.status).toBe(200);
-    expect(cfgUpdate.body.config.allowedEmailDomains).toEqual([
-      "@sece.ac.in",
-      "@cyberlab.edu",
-    ]);
+    expect(cfgUpdate.body.config.allowedEmailDomains).toEqual(["@sece.ac.in"]);
 
     // Student API access is paused by maintenance mode (503)
     const studentBlocked = await request(app)
@@ -336,7 +343,7 @@ describe("IAM & Fine-Grained Permission Engine", () => {
       .post("/api/auth/signup")
       .send({
         name: "New Student",
-        email: "newbie@cyberlab.edu",
+        email: "newbie@sece.ac.in",
         password: "StrongPassword@2026!",
       });
     expect(signupClosed.status).toBe(403);

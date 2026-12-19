@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { ArrowUpRight } from 'lucide-react';
+import { formatBatchBadge } from 'shared';
 import { api } from '@/lib/api';
 import {
   HOUSE_LIST,
@@ -22,6 +23,9 @@ interface HouseLeaderRow {
   name: string;
   points: number;
   rank: number;
+  yearOfStudy?: number | null;
+  yearLabel?: string | null;
+  batchLabel?: string | null;
 }
 
 interface HouseLeaderboardResponse {
@@ -520,26 +524,39 @@ export const Houses: React.FC = () => {
                         Current Term Leaders &middot; {house.name}
                       </p>
                       <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                        {topMembers.map((member) => (
-                          <Link
-                            key={member.id}
-                            to={`/profile/${member.id}`}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background/70 px-3 py-2 transition-colors duration-150 hover-fine:hover:border-foreground/25 hover-fine:hover:bg-secondary/50 motion-reduce:transition-none"
-                          >
-                            <span className="truncate font-sans text-xs font-semibold text-foreground">
-                              <span
-                                style={{ color: house.color }}
-                                className="mr-1.5 font-mono tabular-nums"
-                              >
-                                #{member.rank}
-                              </span>
-                              {member.name}
-                            </span>
-                            <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
-                              {member.points.toLocaleString()} pts
-                            </span>
-                          </Link>
-                        ))}
+                        {topMembers.map((member) => {
+                          const batchBadge = formatBatchBadge({
+                            yearLabel: member.yearLabel,
+                            batchLabel: member.batchLabel,
+                          });
+                          return (
+                            <Link
+                              key={member.id}
+                              to={`/profile/${member.id}`}
+                              className="flex flex-col gap-1 rounded-xl border border-border bg-background/70 px-3 py-2.5 transition-colors duration-150 hover-fine:hover:border-foreground/25 hover-fine:hover:bg-secondary/50 motion-reduce:transition-none"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate font-sans text-xs font-semibold text-foreground">
+                                  <span
+                                    style={{ color: house.color }}
+                                    className="mr-1.5 font-mono tabular-nums"
+                                  >
+                                    #{member.rank}
+                                  </span>
+                                  {member.name}
+                                </span>
+                                <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                  {member.points.toLocaleString()} pts
+                                </span>
+                              </div>
+                              {batchBadge ? (
+                                <span className="w-fit rounded-full border border-border bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
+                                  {batchBadge}
+                                </span>
+                              ) : null}
+                            </Link>
+                          );
+                        })}
                       </div>
                     </div>
                   )}

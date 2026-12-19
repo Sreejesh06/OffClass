@@ -1,23 +1,125 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/db.js";
-import { requireAuth } from "../middlewares/requireAuth.js";
+import { requireAuth, optionalAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { z } from "zod";
 import { generatePresignedPut } from "../lib/minio.js";
 import crypto from "crypto";
 import { notifyAdminsAndTeachers } from "../lib/notifications.js";
 import { getSystemConfig } from "../lib/systemConfig.js";
-import { AchievementCategory } from "@prisma/client";
-import { SUPPORTED_PROVIDERS } from "shared";
+import { AchievementCategory, type House } from "@prisma/client";
+import { SUPPORTED_PROVIDERS, deriveStudentBatch, parseYearFilter } from "shared";
 
 const router = Router();
+
+const DirectoryHouseSchema = z.enum(["RED", "BLUE", "GREEN", "PURPLE"]);
+
+/**
+ * GET /api/users/students
+ * Staff directory endpoint returning students with derived academic year and batch metadata.
+ * Supports optional ?year=1|2|3|4, ?house=RED|BLUE|GREEN|PURPLE, and ?q= search filters.
+ */
+router.get(
+  "/students",
+  requireAuth,
+  requirePermission("participation:view"),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const rawYear = req.query.year;
+      let yearFilter: 1 | 2 | 3 | 4 | null = null;
+      if (rawYear !== undefined && rawYear !== "" && String(rawYear).trim().toLowerCase() !== "all") {
+        yearFilter = parseYearFilter(rawYear);
+        if (yearFilter === null) {
+          res.status(400).json({ error: "Invalid year filter. Use 1, 2, 3, or 4." });
+          return;
+        }
+      }
+
+      let houseFilter: House | undefined;
+      if (typeof req.query.house === "string" && req.query.house.trim() && req.query.house.trim().toUpperCase() !== "ALL") {
+        const parsedHouse = DirectoryHouseSchema.safeParse(req.query.house.trim().toUpperCase());
+        if (!parsedHouse.success) {
+          res.status(400).json({ error: "Invalid house filter" });
+          return;
+        }
+        houseFilter = parsedHouse.data as House;
+      }
+
+      const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase() : "";
+
+      const students = await prisma.user.findMany({
+        where: {
+          role: "STUDENT",
+          ...(houseFilter ? { house: houseFilter } : {}),
+        },
+        orderBy: [{ points: "desc" }, { name: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          rollNo: true,
+          house: true,
+          role: true,
+          points: true,
+          avatar: true,
+          lastLoginAt: true,
+          createdAt: true,
+        },
+      });
+
+      const enriched = students
+        .map((s) => {
+          const batch = deriveStudentBatch({
+            rollNo: s.rollNo,
+            email: s.email,
+            role: s.role,
+          });
+          return {
+            id: s.id,
+            name: s.name,
+            email: s.email,
+            rollNo: s.rollNo,
+            house: s.house,
+            points: s.points,
+            avatar: s.avatar,
+            lastActive: s.lastLoginAt?.toISOString() ?? null,
+            createdAt: s.createdAt.toISOString(),
+            admissionYear: batch.admissionYear,
+            yearOfStudy: batch.yearOfStudy,
+            yearLabel: batch.yearLabel,
+            batchLabel: batch.batchLabel,
+          };
+        })
+        .filter((s) => {
+          if (yearFilter !== null && s.yearOfStudy !== yearFilter) {
+            return false;
+          }
+          if (!q) return true;
+          return (
+            s.name.toLowerCase().includes(q) ||
+            s.email.toLowerCase().includes(q) ||
+            (s.rollNo ?? "").toLowerCase().includes(q) ||
+            (s.batchLabel ?? "").toLowerCase().includes(q)
+          );
+        });
+
+      res.json({ students: enriched });
+    } catch (e) {
+      console.error("Failed to fetch student directory:", e);
+      res.status(500).json({ error: "Failed to fetch student directory" });
+    }
+  }
+);
 
 /**
  * GET /api/users/:id/profile
  * Public — no auth required. Used for shareable profile URLs.
+ * When the signed-in owner views their own profile, pending and rejected
+ * certificates/achievements are included with their status so they can track review progress.
  */
-router.get("/:id/profile", async (req: Request, res: Response): Promise<void> => {
+router.get("/:id/profile", optionalAuth, async (req: Request, res: Response): Promise<void> => {
   try {
     const id = req.params["id"] as string;
+    const isOwner = req.user?.userId === id;
 
     const user = await prisma.user.findUnique({
       where: { id },
@@ -34,10 +136,13 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
           },
         },
         certificates: {
-          where: { status: "APPROVED" },
+          where: isOwner
+            ? { status: { in: ["UPLOADED", "APPROVED", "REJECTED"] } }
+            : { status: "APPROVED" },
           select: {
             id: true,
             name: true,
+            status: true,
             createdAt: true,
             mimeType: true,
             fileKey: true,
@@ -71,7 +176,7 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
           select: { rankOverall: true, rankInHouse: true, termName: true },
         },
         achievements: {
-          where: { status: "APPROVED" },
+          where: isOwner ? undefined : { status: "APPROVED" },
           orderBy: { date: "desc" },
         },
         workExperiences: {
@@ -158,12 +263,22 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
     ]);
 
     const latestSnapshot = user.leaderboardSnapshots[0];
+    const batch = deriveStudentBatch({
+      rollNo: user.rollNo,
+      email: user.email,
+      role: user.role,
+    });
 
     res.json({
       id: user.id,
       name: user.name,
+      role: user.role,
       house: user.house,
       points: user.points,
+      admissionYear: batch.admissionYear,
+      yearOfStudy: batch.yearOfStudy,
+      yearLabel: batch.yearLabel,
+      batchLabel: batch.batchLabel,
       bio: user.bio,
       memberSince: user.createdAt,
       rankOverall: higherOverallCount + 1,

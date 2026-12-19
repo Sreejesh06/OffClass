@@ -7,18 +7,41 @@ import { prisma } from "../lib/db.js";
 import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { z } from "zod";
 import type { House } from "@prisma/client";
+import { deriveStudentBatch, parseYearFilter, type YearOfStudyFilter } from "shared";
 
 const router: IRouter = Router();
 
 // Zod schema for house validation
 const HouseParamSchema = z.enum(["RED", "BLUE", "GREEN", "PURPLE"]);
 
+function resolveYearQuery(
+  raw: unknown
+): { ok: true; year: YearOfStudyFilter | undefined } | { ok: false } {
+  if (raw === undefined || raw === null) {
+    return { ok: true, year: undefined };
+  }
+  const text = String(raw).trim().toLowerCase();
+  if (!text || text === "all") {
+    return { ok: true, year: undefined };
+  }
+  const parsed = parseYearFilter(text);
+  if (parsed === null) {
+    return { ok: false };
+  }
+  return { ok: true, year: parsed };
+}
+
 router.get("/overall", async (req: Request, res: Response): Promise<void> => {
   try {
+    const yearQuery = resolveYearQuery(req.query.year);
+    if (!yearQuery.ok) {
+      res.status(400).json({ error: "Invalid year filter. Use 1, 2, 3, or 4." });
+      return;
+    }
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 50));
     const offset = Math.max(0, parseInt(req.query.offset as string, 10) || 0);
-    const top = await getTopUsers(undefined, limit, offset);
-    res.json({ leaderboard: top });
+    const top = await getTopUsers(undefined, limit, offset, yearQuery.year);
+    res.json({ leaderboard: top, year: yearQuery.year ?? null });
   } catch {
     res.status(500).json({ error: "Failed to fetch overall leaderboard" });
   }
@@ -31,11 +54,16 @@ router.get("/house/:house", async (req: Request, res: Response): Promise<void> =
       res.status(400).json({ error: "Invalid house parameter" });
       return;
     }
+    const yearQuery = resolveYearQuery(req.query.year);
+    if (!yearQuery.ok) {
+      res.status(400).json({ error: "Invalid year filter. Use 1, 2, 3, or 4." });
+      return;
+    }
     const house = HouseParamSchema.parse(rawHouse.toUpperCase());
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 50));
     const offset = Math.max(0, parseInt(req.query.offset as string, 10) || 0);
-    const top = await getTopUsers(house as House, limit, offset);
-    res.json({ house, leaderboard: top });
+    const top = await getTopUsers(house as House, limit, offset, yearQuery.year);
+    res.json({ house, leaderboard: top, year: yearQuery.year ?? null });
   } catch {
     res.status(400).json({ error: "Invalid house" });
   }
@@ -53,6 +81,9 @@ router.get("/hall-of-fame", async (_req: Request, res: Response): Promise<void> 
           name: true,
           house: true,
           points: true,
+          rollNo: true,
+          email: true,
+          role: true,
           badges: {
             include: { badge: true }
           }
@@ -62,14 +93,24 @@ router.get("/hall-of-fame", async (_req: Request, res: Response): Promise<void> 
     ]);
 
     res.json({
-      topStudents: topStudents.map((s, idx) => ({
-        id: s.id,
-        name: s.name,
-        house: s.house,
-        points: s.points,
-        rank: idx + 1,
-        badges: s.badges.length
-      })),
+      topStudents: topStudents.map((s, idx) => {
+        const batch = deriveStudentBatch({
+          rollNo: s.rollNo,
+          email: s.email,
+          role: s.role,
+        });
+        return {
+          id: s.id,
+          name: s.name,
+          house: s.house,
+          points: s.points,
+          rank: idx + 1,
+          badges: s.badges.length,
+          yearOfStudy: batch.yearOfStudy,
+          yearLabel: batch.yearLabel,
+          batchLabel: batch.batchLabel,
+        };
+      }),
       houseStandings: fair.standings,
       houseNormalization: {
         totalStudents: fair.totalStudents,
@@ -192,19 +233,28 @@ router.get("/most-improved", async (_req: Request, res: Response): Promise<void>
     const userIds = transactions.map(t => t.userId);
     const users = await prisma.user.findMany({
       where: { id: { in: userIds } },
-      select: { id: true, name: true, house: true, avatar: true }
+      select: { id: true, name: true, house: true, avatar: true, rollNo: true, email: true, role: true }
     });
 
     const userMap = new Map(users.map(u => [u.id, u]));
 
-    const mostImproved = transactions.map((t, idx) => ({
-      rank: idx + 1,
-      id: t.userId,
-      name: userMap.get(t.userId)?.name || "Unknown",
-      house: userMap.get(t.userId)?.house || "UNKNOWN",
-      avatar: userMap.get(t.userId)?.avatar,
-      pointsGained: t._sum.delta || 0
-    }));
+    const mostImproved = transactions.map((t, idx) => {
+      const user = userMap.get(t.userId);
+      const batch = user
+        ? deriveStudentBatch({ rollNo: user.rollNo, email: user.email, role: user.role })
+        : null;
+      return {
+        rank: idx + 1,
+        id: t.userId,
+        name: user?.name || "Unknown",
+        house: user?.house || "UNKNOWN",
+        avatar: user?.avatar,
+        pointsGained: t._sum.delta || 0,
+        yearOfStudy: batch?.yearOfStudy ?? null,
+        yearLabel: batch?.yearLabel ?? null,
+        batchLabel: batch?.batchLabel ?? null,
+      };
+    });
 
     res.json({ leaderboard: mostImproved });
   } catch (error) {

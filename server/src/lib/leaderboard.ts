@@ -1,6 +1,7 @@
 import { redis } from "./redis.js";
 import { prisma } from "./db.js";
 import type { House } from "@prisma/client";
+import { deriveStudentBatch } from "shared";
 
 export const getOverallKey = (): string => "leaderboard:overall";
 export const getHouseKey = (house: House): string => `leaderboard:house:${house}`;
@@ -13,6 +14,9 @@ export type LeaderboardUserRow = {
   points: number;
   rank: number;
   previousRank: number;
+  yearOfStudy: number | null;
+  yearLabel: string | null;
+  batchLabel: string | null;
 };
 
 /**
@@ -79,18 +83,31 @@ export const awardPoints = async (
 export const getTopUsers = async (
   house?: House,
   limit: number = 50,
-  offset: number = 0
+  offset: number = 0,
+  year?: number
 ): Promise<LeaderboardUserRow[]> => {
   const key = house ? getHouseKey(house) : getOverallKey();
   const start = Math.max(0, offset);
-  const end = limit === -1 ? -1 : start + limit - 1;
+  const hasYearFilter = typeof year === "number" && year >= 1 && year <= 4;
+  const end = hasYearFilter || limit === -1 ? -1 : start + limit - 1;
+  const redisStart = hasYearFilter ? 0 : start;
+
+  type DbLeaderboardUser = {
+    id: string;
+    name: string;
+    house: House;
+    avatar: string | null;
+    rollNo: string | null;
+    email: string;
+    role: string;
+  };
 
   let rawUsers: Array<{ userId: string; points: number; rank: number }> = [];
-  let userMap = new Map<string, { id: string; name: string; house: House; avatar: string | null }>();
+  let userMap = new Map<string, DbLeaderboardUser>();
   let usedPostgresFallback = false;
 
   try {
-    const results = await redis.zrevrange(key, start, end, "WITHSCORES");
+    const results = await redis.zrevrange(key, redisStart, end, "WITHSCORES");
     if (results.length === 0) return [];
 
     const userIds: string[] = [];
@@ -100,13 +117,21 @@ export const getTopUsers = async (
       rawUsers.push({
         userId,
         points: parseInt(results[i + 1]!, 10),
-        rank: start + Math.floor(i / 2) + 1,
+        rank: redisStart + Math.floor(i / 2) + 1,
       });
     }
 
     const usersDb = await prisma.user.findMany({
       where: { id: { in: userIds } },
-      select: { id: true, name: true, house: true, avatar: true },
+      select: {
+        id: true,
+        name: true,
+        house: true,
+        avatar: true,
+        rollNo: true,
+        email: true,
+        role: true,
+      },
     });
     userMap = new Map(usersDb.map((u) => [u.id, u]));
   } catch (err) {
@@ -123,9 +148,18 @@ export const getTopUsers = async (
         points: { gt: 0 },
       },
       orderBy: [{ points: "desc" }, { createdAt: "asc" }],
-      skip: start,
-      ...(limit === -1 ? {} : { take: limit }),
-      select: { id: true, name: true, house: true, avatar: true, points: true },
+      ...(hasYearFilter ? {} : { skip: start }),
+      ...(hasYearFilter || limit === -1 ? {} : { take: limit }),
+      select: {
+        id: true,
+        name: true,
+        house: true,
+        avatar: true,
+        points: true,
+        rollNo: true,
+        email: true,
+        role: true,
+      },
     });
 
     if (fallbackUsers.length === 0) return [];
@@ -133,11 +167,52 @@ export const getTopUsers = async (
     rawUsers = fallbackUsers.map((u, idx) => ({
       userId: u.id,
       points: u.points,
-      rank: start + idx + 1,
+      rank: (hasYearFilter ? 0 : start) + idx + 1,
     }));
     userMap = new Map(
-      fallbackUsers.map((u) => [u.id, { id: u.id, name: u.name, house: u.house, avatar: u.avatar }])
+      fallbackUsers.map((u) => [
+        u.id,
+        {
+          id: u.id,
+          name: u.name,
+          house: u.house,
+          avatar: u.avatar,
+          rollNo: u.rollNo,
+          email: u.email,
+          role: u.role,
+        },
+      ])
     );
+  }
+
+  const batchMap = new Map<
+    string,
+    { yearOfStudy: number | null; yearLabel: string | null; batchLabel: string | null }
+  >();
+  for (const [id, dbUser] of userMap.entries()) {
+    const batch = deriveStudentBatch({
+      rollNo: dbUser.rollNo,
+      email: dbUser.email,
+      role: dbUser.role,
+    });
+    batchMap.set(id, {
+      yearOfStudy: batch.yearOfStudy,
+      yearLabel: batch.yearLabel,
+      batchLabel: batch.batchLabel,
+    });
+  }
+
+  if (hasYearFilter) {
+    const filtered = rawUsers.filter((ru) => {
+      const dbUser = userMap.get(ru.userId);
+      if (!dbUser) return false;
+      return batchMap.get(ru.userId)?.yearOfStudy === year;
+    });
+    const sliced = limit === -1 ? filtered.slice(start) : filtered.slice(start, start + limit);
+    rawUsers = sliced.map((ru, idx) => ({
+      ...ru,
+      rank: start + idx + 1,
+    }));
   }
 
   const userIds = rawUsers.map((ru) => ru.userId);
@@ -164,6 +239,7 @@ export const getTopUsers = async (
           ? prevSnapshot.rankInHouse
           : prevSnapshot.rankOverall
         : ru.rank;
+      const batch = batchMap.get(ru.userId);
 
       return {
         id: dbUser.id,
@@ -172,7 +248,11 @@ export const getTopUsers = async (
         avatar: dbUser.avatar,
         points: ru.points,
         rank: ru.rank,
-        previousRank: usedPostgresFallback && prevRank === 0 ? ru.rank : prevRank,
+        previousRank:
+          hasYearFilter || (usedPostgresFallback && prevRank === 0) ? ru.rank : prevRank,
+        yearOfStudy: batch?.yearOfStudy ?? null,
+        yearLabel: batch?.yearLabel ?? null,
+        batchLabel: batch?.batchLabel ?? null,
       };
     })
     .filter((u): u is LeaderboardUserRow => u !== null);

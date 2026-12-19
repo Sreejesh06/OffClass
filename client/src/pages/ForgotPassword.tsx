@@ -1,7 +1,15 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api } from "../lib/api";
+import {
+  DEFAULT_EMAIL_COOLDOWN_SECONDS,
+  formatCooldown,
+  getSeceEmailError,
+  hasTypedEmailDomain,
+  normalizeSeceEmail,
+  parseEmailActionError,
+} from "../lib/seceEmail";
 import { CryptidLogo } from "@/components/CryptidLogo";
 import { AestheticBackground } from "@/components/AestheticBackground";
 import { CryptidStrobeSpinner } from "@/components/opensourceui";
@@ -11,39 +19,42 @@ import {
   LockKeyholeIcon,
 } from "@/components/icons/huge";
 
-interface ApiErrorShape {
-  response?: {
-    data?: {
-      error?: string;
-    };
-  };
-}
-
 export function ForgotPassword() {
   const [email, setEmail] = useState("");
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
   const [status, setStatus] = useState<
     "idle" | "loading" | "success" | "error"
   >("idle");
   const [message, setMessage] = useState("");
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      setStatus("error");
-      setMessage("Enter your @sece.ac.in email.");
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSeconds]);
+
+  const sendResetLink = async (rawTargetEmail: string) => {
+    const cleanEmail = normalizeSeceEmail(rawTargetEmail);
+    const validationError = getSeceEmailError(rawTargetEmail);
+    if (validationError) {
+      setEmailTouched(true);
+      setEmailError(validationError);
+      setStatus("idle");
+      setMessage("");
       document.getElementById("email")?.focus();
       return;
     }
 
-    if (!cleanEmail.includes("@")) {
-      setStatus("error");
-      setMessage("Enter a valid @sece.ac.in college email address.");
-      document.getElementById("email")?.focus();
+    if (cooldownSeconds > 0) {
       return;
     }
 
+    setEmailError(null);
     setStatus("loading");
     setMessage("");
     try {
@@ -52,17 +63,30 @@ export function ForgotPassword() {
       });
       setSubmittedEmail(cleanEmail);
       setStatus("success");
+      setCooldownSeconds(DEFAULT_EMAIL_COOLDOWN_SECONDS);
       setMessage(
-        res.data.message || "Reset link sent. Check your @sece.ac.in inbox.",
+        res.data?.message ||
+          "Reset link sent. Check your @sece.ac.in inbox.",
       );
     } catch (err: unknown) {
-      const apiErr = err as ApiErrorShape;
-      setStatus("error");
-      setMessage(
-        apiErr.response?.data?.error ||
-          "Could not send reset link. Check your connection and try again.",
+      const parsed = parseEmailActionError(
+        err,
+        "Could not send reset link. Check your connection and try again.",
+        "reset",
       );
+      setStatus("error");
+      setMessage(parsed.message);
+      if (parsed.retryAfterSeconds) {
+        setCooldownSeconds(parsed.retryAfterSeconds);
+      } else if (parsed.isRateLimited && !parsed.isDailyLimit) {
+        setCooldownSeconds(DEFAULT_EMAIL_COOLDOWN_SECONDS);
+      }
     }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    await sendResetLink(email);
   };
 
   return (
@@ -139,17 +163,34 @@ export function ForgotPassword() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatus("idle");
-                    setMessage("");
-                    setSubmittedEmail(null);
-                  }}
-                  className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-full border border-border bg-secondary/70 px-4 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary"
-                >
-                  Try a different email
-                </button>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    disabled={cooldownSeconds > 0}
+                    onClick={() => {
+                      if (submittedEmail) {
+                        void sendResetLink(submittedEmail);
+                      }
+                    }}
+                    className="inline-flex min-h-[38px] flex-1 cursor-pointer items-center justify-center rounded-full bg-[#0A0A0A] px-4 text-xs font-semibold text-white tabular-nums transition-[transform,opacity] duration-150 hover-fine:hover:opacity-92 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#F4EFEA] dark:text-[#100F0E]"
+                  >
+                    {cooldownSeconds > 0
+                      ? `Resend in ${formatCooldown(cooldownSeconds)}`
+                      : "Resend reset link"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatus("idle");
+                      setMessage("");
+                      setSubmittedEmail(null);
+                      setEmailError(null);
+                    }}
+                    className="inline-flex min-h-[38px] flex-1 cursor-pointer items-center justify-center rounded-full border border-border bg-secondary/70 px-4 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary"
+                  >
+                    Try a different email
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -167,26 +208,64 @@ export function ForgotPassword() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => {
-                      setEmail(e.target.value);
+                      const nextVal = e.target.value;
+                      setEmail(nextVal);
                       if (status === "error") {
                         setStatus("idle");
                         setMessage("");
                       }
+                      if (
+                        emailTouched ||
+                        emailError ||
+                        hasTypedEmailDomain(nextVal)
+                      ) {
+                        setEmailError(
+                          getSeceEmailError(nextVal, { allowEmpty: true }),
+                        );
+                      } else {
+                        setEmailError(null);
+                      }
                     }}
-                    aria-invalid={status === "error" || undefined}
+                    onBlur={() => {
+                      setEmailTouched(true);
+                      if (email.trim()) {
+                        setEmailError(getSeceEmailError(email));
+                      }
+                    }}
+                    aria-invalid={
+                      Boolean(emailError || status === "error") || undefined
+                    }
+                    aria-describedby={
+                      emailError
+                        ? "forgot-email-error forgot-email-hint"
+                        : "forgot-email-hint"
+                    }
                     placeholder="student@sece.ac.in"
                     className={`w-full rounded-xl border bg-background px-4 py-3 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
-                      status === "error"
+                      emailError || status === "error"
                         ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
                         : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
                     }`}
                   />
-                  <p className="text-[11px] text-muted-foreground">
-                    We&apos;ll normalize spaces and capitalization automatically.
+                  {emailError ? (
+                    <p
+                      id="forgot-email-error"
+                      role="alert"
+                      className="text-xs font-medium text-[var(--house-red)]"
+                    >
+                      {emailError}
+                    </p>
+                  ) : null}
+                  <p
+                    id="forgot-email-hint"
+                    className="text-[11px] text-muted-foreground"
+                  >
+                    Only official @sece.ac.in emails are accepted for students
+                    and teachers. Personal emails are blocked.
                   </p>
                 </div>
 
-                {status === "error" ? (
+                {status === "error" && message ? (
                   <div
                     role="alert"
                     style={{
@@ -205,15 +284,17 @@ export function ForgotPassword() {
 
                 <button
                   type="submit"
-                  disabled={status === "loading"}
+                  disabled={status === "loading" || cooldownSeconds > 0}
                   aria-busy={status === "loading" || undefined}
-                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white tabular-nums transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
                 >
                   {status === "loading" ? (
                     <>
                       <CryptidStrobeSpinner size={15} aria-hidden />
                       <span>Sending link…</span>
                     </>
+                  ) : cooldownSeconds > 0 ? (
+                    <span>Wait {formatCooldown(cooldownSeconds)}</span>
                   ) : (
                     <span>Send reset link</span>
                   )}

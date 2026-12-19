@@ -21,6 +21,7 @@ type UploadStatus =
 
 export interface CertificateUploadProps {
   onClose?: () => void;
+  onUploaded?: (fileName: string) => void;
 }
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -29,7 +30,10 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/png',
 ]);
 
-export function CertificateUpload({ onClose }: CertificateUploadProps = {}) {
+export function CertificateUpload({
+  onClose,
+  onUploaded,
+}: CertificateUploadProps = {}) {
   const [status, setStatus] = useState<UploadStatus>('idle');
   const [progress, setProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
@@ -106,6 +110,7 @@ export function CertificateUpload({ onClose }: CertificateUploadProps = {}) {
       setUploadedName(file.name);
       clearInput();
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      onUploaded?.(file.name);
     } catch (err: unknown) {
       setStatus('error');
       clearInput();
@@ -193,10 +198,10 @@ export function CertificateUpload({ onClose }: CertificateUploadProps = {}) {
             />
             <div className="space-y-1 min-w-0">
               <p className="text-sm font-semibold text-foreground break-words">
-                Uploaded &ldquo;{uploadedName}&rdquo; — pending faculty review
+                Uploaded &ldquo;{uploadedName}&rdquo; (Pending review)
               </p>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                Your certificate is queued for review and will appear under Certifications once approved.
+                You can track its status right now under Certifications on your profile. Points will be added once faculty approves it.
               </p>
             </div>
           </div>

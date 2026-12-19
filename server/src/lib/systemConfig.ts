@@ -1,5 +1,16 @@
 import { AchievementCategory } from "@prisma/client";
 import { prisma } from "./db.js";
+import {
+  OFFICIAL_EMAIL_DOMAIN,
+  isValidSeceEmail,
+  validateAllowedEmailDomains,
+} from "./emailGuard.js";
+
+export const LOCKED_ALLOWED_EMAIL_DOMAINS: readonly string[] = [
+  OFFICIAL_EMAIL_DOMAIN,
+];
+
+export { validateAllowedEmailDomains };
 
 const CACHE_TTL_MS = process.env.NODE_ENV === "test" ? 0 : 10_000;
 
@@ -50,14 +61,8 @@ export function invalidateSystemConfigCache(): void {
   cachedConfig = null;
 }
 
-function getEnvDefaultDomains(): string[] {
-  const raw = process.env.ALLOWED_EMAIL_DOMAIN || "@sece.ac.in";
-  const parsed = raw
-    .split(",")
-    .map((d) => d.trim().toLowerCase())
-    .filter(Boolean)
-    .map((d) => (d.startsWith("@") ? d : `@${d}`));
-  return parsed.length > 0 ? parsed : ["@sece.ac.in"];
+function getLockedDomains(): string[] {
+  return [OFFICIAL_EMAIL_DOMAIN];
 }
 
 export function normalizeCategoryWeights(
@@ -80,16 +85,9 @@ export function normalizeCategoryWeights(
 
 export function isEmailDomainAllowed(
   email: string,
-  allowedDomains: readonly string[],
+  _allowedDomains?: readonly string[],
 ): boolean {
-  const normalized = email.trim().toLowerCase();
-  if (allowedDomains.length === 0) return true;
-  return allowedDomains.some((domain) => {
-    const clean = domain.trim().toLowerCase();
-    if (!clean) return false;
-    const suffix = clean.startsWith("@") ? clean : `@${clean}`;
-    return normalized.endsWith(suffix);
-  });
+  return isValidSeceEmail(email);
 }
 
 export async function getSystemConfig(): Promise<LiveSystemConfig> {
@@ -102,13 +100,10 @@ export async function getSystemConfig(): Promise<LiveSystemConfig> {
     where: { id: "singleton" },
   });
 
-  const envDomains = getEnvDefaultDomains();
+  const lockedDomains = getLockedDomains();
   const config: LiveSystemConfig = row
     ? {
-        allowedEmailDomains:
-          row.allowedEmailDomains.length > 0
-            ? row.allowedEmailDomains
-            : envDomains,
+        allowedEmailDomains: lockedDomains,
         openSignupEnabled: row.openSignupEnabled,
         requireEmailVerification: row.requireEmailVerification,
         requireStaffTotp: row.requireStaffTotp,
@@ -124,7 +119,7 @@ export async function getSystemConfig(): Promise<LiveSystemConfig> {
         updatedAt: row.updatedAt,
       }
     : {
-        allowedEmailDomains: envDomains,
+        allowedEmailDomains: lockedDomains,
         openSignupEnabled: true,
         requireEmailVerification:
           process.env.REQUIRE_EMAIL_VERIFICATION === "true",

@@ -2,8 +2,36 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/db.js";
 import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { z } from "zod";
+import { deriveStudentBatch } from "shared";
 
 const router = Router();
+
+function formatPublicStudent<
+  T extends {
+    id: string;
+    name: string;
+    house: string;
+    avatar: string | null;
+    rollNo: string | null;
+    email: string;
+    role: string;
+  },
+>(student: T) {
+  const batch = deriveStudentBatch({
+    rollNo: student.rollNo,
+    email: student.email,
+    role: student.role,
+  });
+  return {
+    id: student.id,
+    name: student.name,
+    house: student.house,
+    avatar: student.avatar,
+    yearOfStudy: batch.yearOfStudy,
+    yearLabel: batch.yearLabel,
+    batchLabel: batch.batchLabel,
+  };
+}
 
 const SpotlightLinkSchema = z.object({
   label: z.string().trim().min(1).max(120),
@@ -28,11 +56,24 @@ router.get("/", async (_req: Request, res: Response) => {
       include: {
         author: { select: { name: true, house: true, role: true } },
         taggedStudents: {
-          select: { id: true, name: true, house: true, avatar: true },
+          select: {
+            id: true,
+            name: true,
+            house: true,
+            avatar: true,
+            rollNo: true,
+            email: true,
+            role: true,
+          },
         },
       },
     });
-    res.json({ spotlights });
+    res.json({
+      spotlights: spotlights.map((s) => ({
+        ...s,
+        taggedStudents: s.taggedStudents.map(formatPublicStudent),
+      })),
+    });
   } catch {
     res.status(500).json({ error: "Failed to fetch spotlights" });
   }
@@ -46,10 +87,18 @@ router.get(
     try {
       const students = await prisma.user.findMany({
         where: { role: "STUDENT" },
-        select: { id: true, name: true, house: true, avatar: true },
+        select: {
+          id: true,
+          name: true,
+          house: true,
+          avatar: true,
+          rollNo: true,
+          email: true,
+          role: true,
+        },
         orderBy: { name: "asc" },
       });
-      res.json({ students });
+      res.json({ students: students.map(formatPublicStudent) });
     } catch {
       res.status(500).json({ error: "Failed to fetch students" });
     }
@@ -82,11 +131,22 @@ router.post(
         include: {
           author: { select: { name: true, house: true, role: true } },
           taggedStudents: {
-            select: { id: true, name: true, house: true, avatar: true },
+            select: {
+              id: true,
+              name: true,
+              house: true,
+              avatar: true,
+              rollNo: true,
+              email: true,
+              role: true,
+            },
           },
         },
       });
-      res.status(201).json(spotlight);
+      res.status(201).json({
+        ...spotlight,
+        taggedStudents: spotlight.taggedStudents.map(formatPublicStudent),
+      });
     } catch (error: any) {
       if (error?.name === "ZodError" || error?.issues) {
         res.status(400).json({

@@ -346,7 +346,7 @@ export function AchievementModal({
                 <strong className="font-semibold text-foreground">
                   {submittedTitle}
                 </strong>{' '}
-                is queued for review. It will appear under Verified achievements once approved.
+                is now visible under Achievements on your profile as Pending review. Points will be added once faculty approves it.
               </DialogDescription>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">

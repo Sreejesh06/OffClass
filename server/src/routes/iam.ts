@@ -30,7 +30,9 @@ import {
   getSystemConfig,
   invalidateSystemConfigCache,
   normalizeCategoryWeights,
+  validateAllowedEmailDomains,
 } from "../lib/systemConfig.js";
+import { validateSeceEmail } from "../lib/emailGuard.js";
 import { recalculateHouseScores } from "../lib/scoring.js";
 import { transferHouseLeaderboard } from "../lib/leaderboard.js";
 import { requireAuth, requireRole } from "../middlewares/requireAuth.js";
@@ -329,7 +331,12 @@ router.post("/users", async (req: Request, res: Response): Promise<void> => {
     }
 
     const { name, house, role, password, emailVerified } = parsed.data;
-    const normalizedEmail = parsed.data.email.toLowerCase();
+    const emailCheck = validateSeceEmail(parsed.data.email);
+    if (!emailCheck.ok) {
+      res.status(400).json({ error: emailCheck.error });
+      return;
+    }
+    const normalizedEmail = emailCheck.email;
     const cleanRollNo = parsed.data.rollNo?.trim() || null;
 
     const existingEmail = await prisma.user.findFirst({
@@ -904,23 +911,12 @@ router.put("/config", async (req: Request, res: Response): Promise<void> => {
 
     let nextDomains = current.allowedEmailDomains;
     if (data.allowedEmailDomains) {
-      nextDomains = Array.from(
-        new Set(
-          data.allowedEmailDomains
-            .map((d) => d.trim().toLowerCase())
-            .filter(Boolean)
-            .map((d) => (d.startsWith("@") ? d : `@${d}`)),
-        ),
-      );
-      if (nextDomains.length === 0) {
-        res.status(400).json({ error: "Provide at least one valid email domain (e.g. @sece.ac.in)." });
+      const domainValidation = validateAllowedEmailDomains(data.allowedEmailDomains);
+      if (!domainValidation.ok) {
+        res.status(400).json({ error: domainValidation.error });
         return;
       }
-      const invalidDomain = nextDomains.find((d) => !/^@[a-z0-9.-]+\.[a-z]{2,}$/i.test(d));
-      if (invalidDomain) {
-        res.status(400).json({ error: `Invalid email domain format: ${invalidDomain}` });
-        return;
-      }
+      nextDomains = domainValidation.domains;
     }
 
     const weightsChanged = Boolean(data.resetWeights || data.categoryWeights);

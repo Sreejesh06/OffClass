@@ -7,9 +7,16 @@ import {
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
+  GraduationCap,
   Minus,
   RefreshCw,
 } from "lucide-react";
+import {
+  formatBatchBadge,
+  parseYearFilter,
+  YEAR_OF_STUDY_OPTIONS,
+  type YearOfStudyFilter,
+} from "shared";
 import type { House } from "../components/ThemeProvider";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../lib/api";
@@ -37,6 +44,9 @@ interface LeaderboardEntry {
   house: House;
   points: number;
   avatar: string | null;
+  yearOfStudy?: number | null;
+  yearLabel?: string | null;
+  batchLabel?: string | null;
 }
 
 interface HallOfFameHouseStanding {
@@ -138,6 +148,10 @@ function PodiumCard({
   const meta = getHouseEntry(entry.house);
   const rankDiff = entry.previousRank - entry.rank;
   const relativePct = Math.round((entry.points / Math.max(maxPoints, 1)) * 100);
+  const batchBadge = formatBatchBadge({
+    yearLabel: entry.yearLabel,
+    batchLabel: entry.batchLabel,
+  });
 
   return (
     <article
@@ -221,6 +235,13 @@ function PodiumCard({
           ) : null}
           {meta ? `${meta.shortName} · ${meta.mascot}` : String(entry.house)}
         </span>
+
+        {batchBadge ? (
+          <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+            <GraduationCap size={12} aria-hidden="true" />
+            <span>{batchBadge}</span>
+          </span>
+        ) : null}
       </div>
 
       {/* Points & Share of Leader */}
@@ -263,17 +284,24 @@ export function Leaderboard() {
     const paramHouse = normalizeHouseId(searchParams.get("house"));
     return paramHouse ?? "overall";
   });
+  const [yearFilter, setYearFilter] = useState<YearOfStudyFilter | "all">(() => {
+    return parseYearFilter(searchParams.get("year")) ?? "all";
+  });
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
   const perPage = 50;
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["leaderboard", activeTab],
+    queryKey: ["leaderboard", activeTab, yearFilter],
     queryFn: async () => {
-      const endpoint =
+      const baseEndpoint =
         activeTab === "overall"
           ? "/leaderboard/overall"
           : `/leaderboard/house/${activeTab.toUpperCase()}`;
+      const endpoint =
+        yearFilter === "all"
+          ? baseEndpoint
+          : `${baseEndpoint}?year=${yearFilter}`;
       const res = await api.get(endpoint);
       return res.data;
     },
@@ -334,7 +362,12 @@ export function Leaderboard() {
   const allEntries: LeaderboardEntry[] = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return rawEntries;
-    return rawEntries.filter((e) => e.name.toLowerCase().includes(q));
+    return rawEntries.filter(
+      (e) =>
+        e.name.toLowerCase().includes(q) ||
+        (e.yearLabel ?? "").toLowerCase().includes(q) ||
+        (e.batchLabel ?? "").toLowerCase().includes(q),
+    );
   }, [rawEntries, searchQuery]);
 
   // Aggregate accurate 4-House Cup Standings from /leaderboard/hall-of-fame
@@ -468,6 +501,23 @@ export function Leaderboard() {
     }
     setSearchParams(nextParams, { replace: true });
   };
+
+  const handleYearChange = (nextYear: YearOfStudyFilter | "all") => {
+    setYearFilter(nextYear);
+    setPage(1);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextYear === "all") {
+      nextParams.delete("year");
+    } else {
+      nextParams.set("year", String(nextYear));
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const activeYearOption =
+    yearFilter === "all"
+      ? null
+      : (YEAR_OF_STUDY_OPTIONS.find((opt) => opt.value === yearFilter) ?? null);
 
   const activeHouseMeta =
     activeTab !== "overall" && activeTab !== "none"
@@ -617,6 +667,50 @@ export function Leaderboard() {
                 </strong>
               </span>
               <span>Balanced by house size</span>
+            </div>
+          </div>
+
+          {/* Academic Year Filter Bar */}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#B5AEA7] mr-1">
+              <GraduationCap size={13} aria-hidden="true" />
+              <span>Year</span>
+            </span>
+            <div
+              role="group"
+              aria-label="Filter standings by year of study"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              <button
+                type="button"
+                aria-pressed={yearFilter === "all"}
+                onClick={() => handleYearChange("all")}
+                className={`inline-flex min-h-8 cursor-pointer items-center rounded-full px-3 py-1 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
+                  yearFilter === "all"
+                    ? "bg-[#F4EFEA] text-[#100F0E]"
+                    : "border border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]"
+                }`}
+              >
+                All Years
+              </button>
+              {YEAR_OF_STUDY_OPTIONS.map((opt) => {
+                const active = yearFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleYearChange(opt.value)}
+                    className={`inline-flex min-h-8 cursor-pointer items-center rounded-full px-3 py-1 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
+                      active
+                        ? "bg-[#FF5400] text-white"
+                        : "border border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -1035,23 +1129,28 @@ export function Leaderboard() {
             <p className="text-base font-semibold text-foreground">
               {searchQuery.trim()
                 ? `No students matching "${searchQuery.trim()}"`
-                : "No ranked students yet."}
+                : activeYearOption
+                  ? `No ranked ${activeYearOption.label} students yet.`
+                  : "No ranked students yet."}
             </p>
             <p className="max-w-md text-sm text-muted-foreground">
               {searchQuery.trim()
                 ? "Check the spelling or clear the search filter to return to the full roster."
-                : "Link your accounts or submit an achievement from your profile to earn points."}
+                : activeYearOption
+                  ? "Switch back to All Years to view standings across every batch."
+                  : "Link your accounts or submit an achievement from your profile to earn points."}
             </p>
-            {searchQuery.trim() ? (
+            {searchQuery.trim() || activeYearOption ? (
               <button
                 type="button"
                 onClick={() => {
                   setSearchQuery("");
+                  handleYearChange("all");
                   setPage(1);
                 }}
                 className="mt-2 inline-flex cursor-pointer items-center rounded-full border border-border bg-secondary px-4 py-2 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 active:scale-[0.97] motion-reduce:transition-none"
               >
-                Clear filter
+                Clear filters
               </button>
             ) : (
               <Link
@@ -1066,9 +1165,10 @@ export function Leaderboard() {
           <div className="overflow-hidden rounded-2xl border border-border bg-card">
             <div className="hidden grid-cols-12 items-center border-b border-border bg-secondary/50 px-5 py-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground md:grid">
               <div className="col-span-1">Rank</div>
-              <div className="col-span-5">Student</div>
+              <div className="col-span-4">Student</div>
+              <div className="col-span-2">Year &amp; Batch</div>
               <div className="col-span-2">House</div>
-              <div className="col-span-2 text-center">Movement</div>
+              <div className="col-span-1 text-center">Trend</div>
               <div className="col-span-2 text-right">Term points</div>
             </div>
 
@@ -1077,6 +1177,10 @@ export function Leaderboard() {
                 const rankDiff = entry.previousRank - entry.rank;
                 const meta = getHouseEntry(entry.house);
                 const isSelf = Boolean(user && user.id === entry.id);
+                const batchBadge = formatBatchBadge({
+                  yearLabel: entry.yearLabel,
+                  batchLabel: entry.batchLabel,
+                });
 
                 return (
                   <div
@@ -1089,7 +1193,7 @@ export function Leaderboard() {
                     }`}
                   >
                     {/* Mobile + Desktop Row */}
-                    <div className="flex items-center justify-between gap-3 md:col-span-6">
+                    <div className="flex items-center justify-between gap-3 md:col-span-5">
                       <div className="flex min-w-0 items-center gap-3.5">
                         <span className="w-10 shrink-0 font-mono text-sm font-bold text-muted-foreground tabular-nums group-hover:text-foreground">
                           #{String(entry.rank).padStart(2, "0")}
@@ -1119,8 +1223,8 @@ export function Leaderboard() {
                             ) : null}
                           </div>
 
-                          {/* Mobile inline house badge */}
-                          <div className="mt-0.5 flex items-center gap-2 md:hidden">
+                          {/* Mobile inline house + batch badge */}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 md:hidden">
                             <span
                               style={
                                 meta
@@ -1135,6 +1239,11 @@ export function Leaderboard() {
                             >
                               {meta ? meta.shortName : String(entry.house)}
                             </span>
+                            {batchBadge ? (
+                              <span className="inline-flex items-center rounded-full border border-border bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
+                                {batchBadge}
+                              </span>
+                            ) : null}
                             <RankDeltaBadge diff={rankDiff} />
                           </div>
                         </div>
@@ -1151,6 +1260,19 @@ export function Leaderboard() {
                           aria-hidden
                         />
                       </div>
+                    </div>
+
+                    {/* Desktop Year & Batch */}
+                    <div className="hidden md:col-span-2 md:flex">
+                      {batchBadge ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[11px] font-medium text-foreground/90 tabular-nums">
+                          {batchBadge}
+                        </span>
+                      ) : (
+                        <span className="font-mono text-xs text-muted-foreground">
+                          Unlisted
+                        </span>
+                      )}
                     </div>
 
                     {/* Desktop House */}
@@ -1179,7 +1301,7 @@ export function Leaderboard() {
                     </div>
 
                     {/* Desktop Movement */}
-                    <div className="hidden justify-center md:col-span-2 md:flex">
+                    <div className="hidden justify-center md:col-span-1 md:flex">
                       <RankDeltaBadge diff={rankDiff} />
                     </div>
 

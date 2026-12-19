@@ -1,7 +1,15 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api } from "../lib/api";
+import {
+  DEFAULT_EMAIL_COOLDOWN_SECONDS,
+  formatCooldown,
+  getSeceEmailError,
+  hasTypedEmailDomain,
+  normalizeSeceEmail,
+  parseEmailActionError,
+} from "../lib/seceEmail";
 import { CryptidLogo } from "@/components/CryptidLogo";
 import { AestheticBackground } from "@/components/AestheticBackground";
 import {
@@ -16,14 +24,6 @@ import {
   IdVerifiedIcon,
   SecurityLockIcon,
 } from "@/components/icons/huge";
-
-interface ApiErrorShape {
-  response?: {
-    data?: {
-      error?: string;
-    };
-  };
-}
 
 interface PasswordRule {
   id: string;
@@ -48,11 +48,30 @@ export function Signup() {
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [signupCooldown, setSignupCooldown] = useState(0);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
   const [resendStatus, setResendStatus] = useState<
     "idle" | "sending" | "sent" | "error"
   >("idle");
   const [resendFeedback, setResendFeedback] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    if (signupCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setSignupCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [signupCooldown]);
 
   const passwordRules: readonly PasswordRule[] = useMemo(
     () => [
@@ -89,17 +108,17 @@ export function Signup() {
     setFormError(null);
 
     const cleanName = name.trim();
-    const cleanEmail = email.trim().toLowerCase();
+    const cleanEmail = normalizeSeceEmail(email);
     const nextErrors: SignupFieldErrors = {};
 
     if (!cleanName) {
       nextErrors.name = "Enter your full name.";
     }
 
-    if (!cleanEmail) {
-      nextErrors.email = "Enter your @sece.ac.in college email.";
-    } else if (!cleanEmail.endsWith("@sece.ac.in")) {
-      nextErrors.email = "Use your official @sece.ac.in college email.";
+    const emailValidationError = getSeceEmailError(email);
+    if (emailValidationError) {
+      nextErrors.email = emailValidationError;
+      setEmailTouched(true);
     }
 
     if (!password) {
@@ -143,6 +162,10 @@ export function Signup() {
       return;
     }
 
+    if (signupCooldown > 0) {
+      return;
+    }
+
     setIsLoading(true);
     try {
       await api.post("/auth/signup", {
@@ -151,37 +174,55 @@ export function Signup() {
         password,
       });
       setRegisteredEmail(cleanEmail);
+      setResendCooldown(DEFAULT_EMAIL_COOLDOWN_SECONDS);
     } catch (err: unknown) {
-      const apiErr = err as ApiErrorShape;
-      setFormError(
-        apiErr?.response?.data?.error ||
-          "Could not create your account. Check your details and try again.",
+      const parsed = parseEmailActionError(
+        err,
+        "Could not create your account. Check your details and try again.",
+        "signup",
       );
+      setFormError(parsed.message);
+      if (parsed.isRateLimited && !parsed.isDailyLimit && parsed.retryAfterSeconds) {
+        setSignupCooldown(parsed.retryAfterSeconds);
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleResendVerification = async () => {
-    if (!registeredEmail) return;
+    if (!registeredEmail || resendStatus === "sending" || resendCooldown > 0) {
+      return;
+    }
+    const validationError = getSeceEmailError(registeredEmail);
+    if (validationError) {
+      setResendStatus("error");
+      setResendFeedback(validationError);
+      return;
+    }
     setResendStatus("sending");
     setResendFeedback("");
     try {
       const res = await api.post("/auth/resend-verification", {
-        email: registeredEmail,
+        email: normalizeSeceEmail(registeredEmail),
       });
       setResendStatus("sent");
+      setResendCooldown(DEFAULT_EMAIL_COOLDOWN_SECONDS);
       setResendFeedback(
         res.data?.message ||
           "Verification link resent. Check your @sece.ac.in inbox.",
       );
     } catch (err: unknown) {
-      const apiErr = err as ApiErrorShape;
-      setResendStatus("error");
-      setResendFeedback(
-        apiErr?.response?.data?.error ||
-          "Could not resend the verification link. Wait a moment and try again.",
+      const parsed = parseEmailActionError(
+        err,
+        "Could not resend the verification link. Wait a moment and try again.",
+        "verification",
       );
+      setResendStatus("error");
+      setResendFeedback(parsed.message);
+      if (parsed.retryAfterSeconds) {
+        setResendCooldown(parsed.retryAfterSeconds);
+      }
     }
   };
 
@@ -264,15 +305,17 @@ export function Signup() {
                 </Two26ActionPill>
                 <button
                   type="button"
-                  disabled={resendStatus === "sending"}
+                  disabled={resendStatus === "sending" || resendCooldown > 0}
                   onClick={() => void handleResendVerification()}
-                  className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-4 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary/80 disabled:opacity-60"
+                  className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-4 text-xs font-semibold text-foreground tabular-nums transition-colors duration-150 hover-fine:hover:bg-secondary/80 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {resendStatus === "sending" ? (
                     <>
                       <CryptidStrobeSpinner size={12} aria-hidden />
                       <span>Sending…</span>
                     </>
+                  ) : resendCooldown > 0 ? (
+                    <span>Resend in {formatCooldown(resendCooldown)}</span>
                   ) : (
                     <span>Resend link</span>
                   )}
@@ -331,7 +374,8 @@ export function Signup() {
                       <code className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-[#F4EFEA]">
                         @sece.ac.in
                       </code>{" "}
-                      college emails can register.
+                      emails can register. Personal emails are blocked for both
+                      students and teachers.
                     </span>
                   </div>
                   <div className="flex items-start gap-2.5">
@@ -412,10 +456,41 @@ export function Signup() {
                         autoComplete="email"
                         value={email}
                         onChange={(e) => {
-                          setEmail(e.target.value);
-                          clearFieldError("email");
+                          const nextVal = e.target.value;
+                          setEmail(nextVal);
+                          if (formError) setFormError(null);
+                          if (
+                            emailTouched ||
+                            fieldErrors.email ||
+                            hasTypedEmailDomain(nextVal)
+                          ) {
+                            const liveErr = getSeceEmailError(nextVal, {
+                              allowEmpty: true,
+                            });
+                            setFieldErrors((prev) => ({
+                              ...prev,
+                              email: liveErr ?? undefined,
+                            }));
+                          } else {
+                            clearFieldError("email");
+                          }
+                        }}
+                        onBlur={() => {
+                          setEmailTouched(true);
+                          if (email.trim()) {
+                            const blurErr = getSeceEmailError(email);
+                            setFieldErrors((prev) => ({
+                              ...prev,
+                              email: blurErr ?? undefined,
+                            }));
+                          }
                         }}
                         aria-invalid={Boolean(fieldErrors.email) || undefined}
+                        aria-describedby={
+                          fieldErrors.email
+                            ? "signup-email-error signup-email-hint"
+                            : "signup-email-hint"
+                        }
                         placeholder="student@sece.ac.in"
                         className={`w-full rounded-xl border bg-background px-4 py-2.5 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
                           fieldErrors.email
@@ -424,10 +499,25 @@ export function Signup() {
                         }`}
                       />
                       {fieldErrors.email ? (
-                        <p className="text-xs font-medium text-[var(--house-red)]">
+                        <p
+                          id="signup-email-error"
+                          role="alert"
+                          className="text-xs font-medium text-[var(--house-red)]"
+                        >
                           {fieldErrors.email}
                         </p>
                       ) : null}
+                      <p
+                        id="signup-email-hint"
+                        className="text-[11px] text-muted-foreground"
+                      >
+                        Personal emails (Gmail, Yahoo, Outlook) are blocked for
+                        both students and teachers. Use your official{" "}
+                        <span className="font-mono text-foreground">
+                          @sece.ac.in
+                        </span>{" "}
+                        address.
+                      </p>
                     </div>
 
                     <div className="space-y-2">
@@ -626,15 +716,17 @@ export function Signup() {
 
                     <button
                       type="submit"
-                      disabled={isLoading}
+                      disabled={isLoading || signupCooldown > 0}
                       aria-busy={isLoading || undefined}
-                      className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
+                      className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3.5 text-sm font-semibold text-white tabular-nums transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none dark:bg-[#F4EFEA] dark:text-[#100F0E]"
                     >
                       {isLoading ? (
                         <>
                           <CryptidStrobeSpinner size={15} aria-hidden />
                           <span>Creating account…</span>
                         </>
+                      ) : signupCooldown > 0 ? (
+                        <span>Try again in {formatCooldown(signupCooldown)}</span>
                       ) : (
                         <span>Create account</span>
                       )}

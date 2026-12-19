@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
+  GraduationCap,
   Pencil,
   Plus,
   Trash2,
@@ -42,6 +43,7 @@ import {
 } from '@/components/icons/huge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { api } from '../lib/api';
+import { formatBatchBadge } from 'shared';
 import { useAuth } from '../contexts/AuthContext';
 import { cn } from '@/lib/cn';
 import { IntegrationsModal } from '../components/IntegrationsModal';
@@ -61,8 +63,13 @@ import { BadgeWallet } from '../components/BadgeWallet';
 interface ProfileData {
   id: string;
   name: string;
+  role?: 'STUDENT' | 'TEACHER' | 'IAM';
   house: 'RED' | 'BLUE' | 'GREEN' | 'PURPLE';
   points: number;
+  admissionYear?: number | null;
+  yearOfStudy?: number | null;
+  yearLabel?: string | null;
+  batchLabel?: string | null;
   avatar: string | null;
   bio: string | null;
   workDomain: string | null;
@@ -89,6 +96,7 @@ interface ProfileData {
   certificates: {
     id: string;
     name: string;
+    status?: string;
     createdAt: string;
     mimeType: string;
     blockchainTxHash: string | null;
@@ -103,6 +111,8 @@ interface ProfileData {
     position: string;
     date: string;
     prize: string | null;
+    status?: string;
+    pointsAwarded?: number | null;
     blockchainTxHash: string | null;
     isAnchored: boolean;
     images?: string[];
@@ -114,6 +124,49 @@ interface ProfileData {
     details?: Record<string, number>;
   }[];
   activePlatforms: string[];
+}
+
+type SubmissionStatusKind = 'pending' | 'approved' | 'rejected';
+
+function getSubmissionStatusMeta(rawStatus?: string): {
+  kind: SubmissionStatusKind;
+  label: string;
+  badgeClass: string;
+  cardClass: string;
+  sortWeight: number;
+} {
+  const upper = (rawStatus || 'APPROVED').toUpperCase();
+  if (upper === 'APPROVED') {
+    return {
+      kind: 'approved',
+      label: 'Approved',
+      badgeClass:
+        'border-house-green/30 bg-house-green/10 text-house-green',
+      cardClass:
+        'border-border bg-secondary/30 hover-fine:hover:bg-secondary/50',
+      sortWeight: 1,
+    };
+  }
+  if (upper.startsWith('REJECTED')) {
+    return {
+      kind: 'rejected',
+      label: 'Rejected',
+      badgeClass:
+        'border-house-red/30 bg-house-red/10 text-house-red',
+      cardClass:
+        'border-house-red/30 bg-house-red/[0.04] hover-fine:hover:bg-house-red/[0.07]',
+      sortWeight: 2,
+    };
+  }
+  return {
+    kind: 'pending',
+    label: 'Pending review',
+    badgeClass:
+      'border-accent-amber/40 bg-accent-amber/14 text-amber-800 dark:text-amber-300',
+    cardClass:
+      'border-accent-amber/35 bg-accent-amber/[0.05] hover-fine:hover:bg-accent-amber/[0.08]',
+    sortWeight: 0,
+  };
 }
 
 // ─── Platform Metadata ────────────────────────────────────────────────────────
@@ -687,10 +740,46 @@ export function ProfilePortfolio() {
     isOwner && completedStages < 3 && !hasDismissedOnboarding;
 
   const anchoredCount =
-    (profile.achievements || []).filter((a) => a.isAnchored || a.blockchainTxHash)
-      .length +
-    (profile.certificates || []).filter((c) => c.isAnchored || c.blockchainTxHash)
-      .length;
+    (profile.achievements || []).filter(
+      (a) =>
+        getSubmissionStatusMeta(a.status).kind === 'approved' &&
+        (a.isAnchored || Boolean(a.blockchainTxHash)),
+    ).length +
+    (profile.certificates || []).filter(
+      (c) =>
+        getSubmissionStatusMeta(c.status).kind === 'approved' &&
+        (c.isAnchored || Boolean(c.blockchainTxHash)),
+    ).length;
+
+  const sortedAchievements = isOwner
+    ? [...(profile.achievements || [])].sort(
+        (a, b) =>
+          getSubmissionStatusMeta(a.status).sortWeight -
+          getSubmissionStatusMeta(b.status).sortWeight,
+      )
+    : profile.achievements || [];
+
+  const sortedCertificates = isOwner
+    ? [...(profile.certificates || [])].sort(
+        (a, b) =>
+          getSubmissionStatusMeta(a.status).sortWeight -
+          getSubmissionStatusMeta(b.status).sortWeight,
+      )
+    : profile.certificates || [];
+
+  const pendingAchievementsCount = sortedAchievements.filter(
+    (a) => getSubmissionStatusMeta(a.status).kind === 'pending',
+  ).length;
+  const rejectedAchievementsCount = sortedAchievements.filter(
+    (a) => getSubmissionStatusMeta(a.status).kind === 'rejected',
+  ).length;
+
+  const pendingCertsCount = sortedCertificates.filter(
+    (c) => getSubmissionStatusMeta(c.status).kind === 'pending',
+  ).length;
+  const rejectedCertsCount = sortedCertificates.filter(
+    (c) => getSubmissionStatusMeta(c.status).kind === 'rejected',
+  ).length;
 
   const pendingTransferTarget = getHousePalette(
     transferStatus?.request?.targetHouse,
@@ -891,6 +980,27 @@ export function ProfilePortfolio() {
                         {housePalette.code} &middot; {housePalette.name}
                       </span>
                     </span>
+
+                    {profile.role !== 'TEACHER' &&
+                    profile.role !== 'IAM' &&
+                    formatBatchBadge({
+                      yearLabel: profile.yearLabel,
+                      batchLabel: profile.batchLabel,
+                    }) ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#F4EFEA] tabular-nums">
+                        <GraduationCap
+                          size={13}
+                          className="text-[#FF7A38]"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {formatBatchBadge({
+                            yearLabel: profile.yearLabel,
+                            batchLabel: profile.batchLabel,
+                          })}
+                        </span>
+                      </span>
+                    ) : null}
 
                     {anchoredCount > 0 ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#F4EFEA] tabular-nums">
@@ -1313,11 +1423,27 @@ export function ProfilePortfolio() {
                     <TrophyIcon size={16} />
                   </div>
                   <div>
-                    <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
-                      Verified achievements
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
+                        {isOwner ? 'Achievements' : 'Verified achievements'}
+                      </h3>
+                      {isOwner && pendingAchievementsCount > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-accent-amber/40 bg-accent-amber/14 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
+                          <Clock size={10} />
+                          {pendingAchievementsCount} pending review
+                        </span>
+                      ) : null}
+                      {isOwner && rejectedAchievementsCount > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-house-red/30 bg-house-red/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-house-red tabular-nums">
+                          <AlertCircle size={10} />
+                          {rejectedAchievementsCount} rejected
+                        </span>
+                      ) : null}
+                    </div>
                     <p className="text-[11px] text-muted-foreground">
-                      CTFs, hackathons, publications, and verified proofs
+                      {isOwner
+                        ? 'CTFs, hackathons, publications, and live faculty review status'
+                        : 'CTFs, hackathons, publications, and verified proofs'}
                     </p>
                   </div>
                 </div>
@@ -1334,21 +1460,50 @@ export function ProfilePortfolio() {
                 ) : null}
               </div>
 
-              {profile.achievements && profile.achievements.length > 0 ? (
+              {sortedAchievements.length > 0 ? (
                 <div className="space-y-3">
-                  {profile.achievements.map((ach) => {
-                    const isVerifiedProof =
-                      ach.isAnchored || Boolean(ach.blockchainTxHash);
+                  {sortedAchievements.map((ach) => {
+                    const statusMeta = getSubmissionStatusMeta(ach.status);
+                    const isApprovedAchievement = statusMeta.kind === 'approved';
                     return (
                       <div
                         key={ach.id}
-                        className="rounded-xl border border-border bg-secondary/30 p-4 space-y-2.5 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/50"
+                        className={cn(
+                          'rounded-xl border p-4 space-y-2.5 transition-colors duration-150 ease-[var(--ease-out)]',
+                          statusMeta.cardClass,
+                        )}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <h4 className="text-sm font-semibold text-foreground">
-                              {ach.title}
-                            </h4>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-sm font-semibold text-foreground">
+                                {ach.title}
+                              </h4>
+                              {isOwner ? (
+                                <span
+                                  className={cn(
+                                    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold',
+                                    statusMeta.badgeClass,
+                                  )}
+                                >
+                                  {statusMeta.kind === 'approved' ? (
+                                    <CheckCircle2 size={10} />
+                                  ) : statusMeta.kind === 'rejected' ? (
+                                    <AlertCircle size={10} />
+                                  ) : (
+                                    <Clock size={10} />
+                                  )}
+                                  <span>{statusMeta.label}</span>
+                                  {statusMeta.kind === 'approved' &&
+                                  typeof ach.pointsAwarded === 'number' &&
+                                  ach.pointsAwarded > 0 ? (
+                                    <span className="tabular-nums">
+                                      · +{ach.pointsAwarded} pts
+                                    </span>
+                                  ) : null}
+                                </span>
+                              ) : null}
+                            </div>
                             <p className="mt-0.5 text-xs font-medium text-[#C2410C] dark:text-[#FF7A38]">
                               {ach.position}
                               {ach.prize ? ` · ${ach.prize}` : ''}
@@ -1394,8 +1549,25 @@ export function ProfilePortfolio() {
                           </div>
                         ) : null}
 
-                        {/* On-Chain Notary Verification Links */}
-                        {isVerifiedProof ? (
+                        {/* Owner Status Guidance for Pending / Rejected Items */}
+                        {isOwner && statusMeta.kind === 'pending' ? (
+                          <div className="flex items-center gap-1.5 pt-2 border-t border-accent-amber/20 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                            <Clock size={12} className="shrink-0" />
+                            <span>
+                              Waiting for faculty review. Points will be added once approved.
+                            </span>
+                          </div>
+                        ) : isOwner && statusMeta.kind === 'rejected' ? (
+                          <div className="flex items-center gap-1.5 pt-2 border-t border-house-red/20 text-[11px] font-medium text-house-red">
+                            <AlertCircle size={12} className="shrink-0" />
+                            <span>
+                              Not approved by faculty. Check your evidence and resubmit if needed.
+                            </span>
+                          </div>
+                        ) : null}
+
+                        {/* Credential Verification Links & Raw ID */}
+                        {isApprovedAchievement ? (
                           <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/70">
                             <Link
                               to={`/verify/${ach.id}`}
@@ -1404,6 +1576,15 @@ export function ProfilePortfolio() {
                               <ShieldCheckIcon size={13} />
                               <span>Verify proof</span>
                             </Link>
+
+                            <CopyButton
+                              size="sm"
+                              variant="default"
+                              value={ach.id}
+                              label="Copy ID"
+                              copiedLabel="ID copied"
+                              className="h-7 px-2.5 font-mono text-[11px]"
+                            />
 
                             {ach.blockchainTxHash ? (
                               <a
@@ -1452,11 +1633,27 @@ export function ProfilePortfolio() {
                       <FileCheckIcon size={16} />
                     </div>
                     <div>
-                      <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
-                        Certifications &amp; licenses
-                      </h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
+                          Certifications &amp; licenses
+                        </h3>
+                        {isOwner && pendingCertsCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-accent-amber/40 bg-accent-amber/14 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
+                            <Clock size={10} />
+                            {pendingCertsCount} pending review
+                          </span>
+                        ) : null}
+                        {isOwner && rejectedCertsCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-house-red/30 bg-house-red/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-house-red tabular-nums">
+                            <AlertCircle size={10} />
+                            {rejectedCertsCount} rejected
+                          </span>
+                        ) : null}
+                      </div>
                       <p className="text-[11px] text-muted-foreground">
-                        Uploaded certificates and verification records
+                        {isOwner
+                          ? 'Uploaded certificates and live faculty approval status'
+                          : 'Uploaded certificates and verification records'}
                       </p>
                     </div>
                   </div>
@@ -1489,17 +1686,20 @@ export function ProfilePortfolio() {
                   </div>
                 ) : null}
 
-                {profile.certificates.length > 0 ? (
+                {sortedCertificates.length > 0 ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {profile.certificates.map((cert) => {
-                      const isAnchoredCert =
-                        cert.isAnchored || Boolean(cert.blockchainTxHash);
+                    {sortedCertificates.map((cert) => {
+                      const statusMeta = getSubmissionStatusMeta(cert.status);
+                      const isApprovedCert = statusMeta.kind === 'approved';
                       const isConfirmingDelete = confirmDeleteCertId === cert.id;
 
                       return (
                         <div
                           key={cert.id}
-                          className="group flex flex-col justify-between rounded-xl border border-border bg-secondary/30 p-3.5 gap-3 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/55"
+                          className={cn(
+                            'group flex flex-col justify-between rounded-xl border p-3.5 gap-3 transition-colors duration-150 ease-[var(--ease-out)]',
+                            statusMeta.cardClass,
+                          )}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <button
@@ -1544,6 +1744,36 @@ export function ProfilePortfolio() {
                             ) : null}
                           </div>
 
+                          {/* Owner Status Badge & Guidance */}
+                          {isOwner && !isConfirmingDelete ? (
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
+                              <span
+                                className={cn(
+                                  'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold',
+                                  statusMeta.badgeClass,
+                                )}
+                              >
+                                {statusMeta.kind === 'approved' ? (
+                                  <CheckCircle2 size={10} />
+                                ) : statusMeta.kind === 'rejected' ? (
+                                  <AlertCircle size={10} />
+                                ) : (
+                                  <Clock size={10} />
+                                )}
+                                <span>{statusMeta.label}</span>
+                              </span>
+                              {statusMeta.kind === 'pending' ? (
+                                <span className="text-[11px] text-muted-foreground">
+                                  Waiting for faculty
+                                </span>
+                              ) : statusMeta.kind === 'rejected' ? (
+                                <span className="text-[11px] text-house-red">
+                                  Delete &amp; re-upload if needed
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : null}
+
                           {/* Inline two-step delete confirmation */}
                           {isConfirmingDelete ? (
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-house-red/30 bg-house-red/10 px-2.5 py-2">
@@ -1571,7 +1801,7 @@ export function ProfilePortfolio() {
                                 </button>
                               </div>
                             </div>
-                          ) : isAnchoredCert ? (
+                          ) : isApprovedCert ? (
                             <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/70">
                               <Link
                                 to={`/verify/${cert.id}`}
@@ -1580,6 +1810,14 @@ export function ProfilePortfolio() {
                                 <ShieldCheckIcon size={12} />
                                 <span>Verify proof</span>
                               </Link>
+                              <CopyButton
+                                size="sm"
+                                variant="default"
+                                value={cert.id}
+                                label="Copy ID"
+                                copiedLabel="ID copied"
+                                className="h-6 px-2 font-mono text-[10px]"
+                              />
                               {cert.blockchainTxHash ? (
                                 <a
                                   href={`https://amoy.polygonscan.com/tx/${cert.blockchainTxHash}`}
@@ -1763,7 +2001,12 @@ export function ProfilePortfolio() {
       {showAchievementModal ? (
         <AchievementModal
           onClose={() => setShowAchievementModal(false)}
-          onSuccess={() => setShowAchievementModal(false)}
+          onSuccess={() => {
+            setShowAchievementModal(false);
+            triggerSavedBanner(
+              'Achievement submitted. Track its live status under Achievements (Pending review).',
+            );
+          }}
         />
       ) : null}
 
@@ -1792,7 +2035,14 @@ export function ProfilePortfolio() {
       ) : null}
 
       {showCertificateModal ? (
-        <CertificateUploadModal onClose={() => setShowCertificateModal(false)} />
+        <CertificateUploadModal
+          onClose={() => setShowCertificateModal(false)}
+          onUploaded={(fileName) =>
+            triggerSavedBanner(
+              `Certificate "${fileName}" uploaded. Track its live status under Certifications (Pending review).`,
+            )
+          }
+        />
       ) : null}
 
       {previewImage ? (

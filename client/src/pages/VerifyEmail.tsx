@@ -1,7 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api } from "../lib/api";
+import {
+  DEFAULT_EMAIL_COOLDOWN_SECONDS,
+  formatCooldown,
+  getSeceEmailError,
+  hasTypedEmailDomain,
+  normalizeSeceEmail,
+  parseEmailActionError,
+} from "../lib/seceEmail";
 import { CryptidLogo } from "@/components/CryptidLogo";
 import { AestheticBackground } from "@/components/AestheticBackground";
 import {
@@ -36,10 +44,21 @@ export function VerifyEmail() {
   );
 
   const [resendEmail, setResendEmail] = useState("");
+  const [resendTouched, setResendTouched] = useState(false);
+  const [resendEmailError, setResendEmailError] = useState<string | null>(null);
   const [resendState, setResendState] = useState<
     "idle" | "sending" | "sent" | "error"
   >("idle");
   const [resendMsg, setResendMsg] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
   useEffect(() => {
     if (!token) {
@@ -71,13 +90,24 @@ export function VerifyEmail() {
     };
   }, [token]);
 
-  const handleResend = async () => {
-    const cleaned = resendEmail.trim();
-    if (!cleaned || !cleaned.includes("@")) {
-      setResendState("error");
-      setResendMsg("Enter your @sece.ac.in email.");
+  const handleResend = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (resendState === "sending" || resendCooldown > 0) {
       return;
     }
+
+    const validationError = getSeceEmailError(resendEmail);
+    if (validationError) {
+      setResendTouched(true);
+      setResendEmailError(validationError);
+      setResendState("idle");
+      setResendMsg("");
+      document.getElementById("verify-resend-email")?.focus();
+      return;
+    }
+
+    const cleaned = normalizeSeceEmail(resendEmail);
+    setResendEmailError(null);
     setResendState("sending");
     setResendMsg("");
     try {
@@ -85,17 +115,24 @@ export function VerifyEmail() {
         email: cleaned,
       });
       setResendState("sent");
+      setResendCooldown(DEFAULT_EMAIL_COOLDOWN_SECONDS);
       setResendMsg(
         res.data?.message ||
-          "New verification link sent to your inbox.",
+          "New verification link sent to your @sece.ac.in inbox.",
       );
     } catch (err: unknown) {
-      const apiErr = err as ApiErrorShape;
-      setResendState("error");
-      setResendMsg(
-        apiErr.response?.data?.error ||
-          "Could not send a new link. Check your connection and try again.",
+      const parsed = parseEmailActionError(
+        err,
+        "Could not send a new link. Check your connection and try again.",
+        "verification",
       );
+      setResendState("error");
+      setResendMsg(parsed.message);
+      if (parsed.retryAfterSeconds) {
+        setResendCooldown(parsed.retryAfterSeconds);
+      } else if (parsed.isRateLimited && !parsed.isDailyLimit) {
+        setResendCooldown(DEFAULT_EMAIL_COOLDOWN_SECONDS);
+      }
     }
   };
 
@@ -221,37 +258,95 @@ export function VerifyEmail() {
             )}
 
             {status === "error" ? (
-              <div className="space-y-2.5 rounded-xl border border-border bg-secondary/45 p-4">
+              <form
+                onSubmit={(e) => void handleResend(e)}
+                noValidate
+                className="space-y-2.5 rounded-xl border border-border bg-secondary/45 p-4"
+              >
                 <p className="text-xs font-semibold text-foreground">
                   Send a new verification link
                 </p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <input
+                    id="verify-resend-email"
                     type="email"
+                    autoComplete="email"
                     value={resendEmail}
-                    onChange={(e) => setResendEmail(e.target.value)}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setResendEmail(nextVal);
+                      if (resendState === "error") {
+                        setResendState("idle");
+                        setResendMsg("");
+                      }
+                      if (
+                        resendTouched ||
+                        resendEmailError ||
+                        hasTypedEmailDomain(nextVal)
+                      ) {
+                        setResendEmailError(
+                          getSeceEmailError(nextVal, { allowEmpty: true }),
+                        );
+                      } else {
+                        setResendEmailError(null);
+                      }
+                    }}
+                    onBlur={() => {
+                      setResendTouched(true);
+                      if (resendEmail.trim()) {
+                        setResendEmailError(getSeceEmailError(resendEmail));
+                      }
+                    }}
+                    aria-invalid={Boolean(resendEmailError) || undefined}
+                    aria-describedby={
+                      resendEmailError
+                        ? "verify-resend-error verify-resend-hint"
+                        : "verify-resend-hint"
+                    }
                     placeholder="student@sece.ac.in"
                     aria-label="College email address"
-                    className="flex-1 rounded-xl border border-border bg-background px-3.5 py-2 font-mono text-xs text-foreground outline-none focus:border-[#FF5400]"
+                    className={`flex-1 rounded-xl border bg-background px-3.5 py-2 font-mono text-xs text-foreground outline-none ${
+                      resendEmailError
+                        ? "border-[var(--house-red)] focus:border-[var(--house-red)]"
+                        : "border-border focus:border-[#FF5400]"
+                    }`}
                   />
                   <button
-                    type="button"
-                    disabled={resendState === "sending"}
-                    onClick={() => void handleResend()}
-                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#FF5400] px-4 py-2 text-xs font-semibold text-white transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:opacity-60"
+                    type="submit"
+                    disabled={resendState === "sending" || resendCooldown > 0}
+                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#FF5400] px-4 py-2 text-xs font-semibold text-white tabular-nums transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {resendState === "sending" ? (
                       <>
                         <CryptidStrobeSpinner size={12} aria-hidden />
                         <span>Sending…</span>
                       </>
+                    ) : resendCooldown > 0 ? (
+                      <span>Wait {formatCooldown(resendCooldown)}</span>
                     ) : (
                       <span>Send link</span>
                     )}
                   </button>
                 </div>
+                {resendEmailError ? (
+                  <p
+                    id="verify-resend-error"
+                    role="alert"
+                    className="text-xs font-medium text-[var(--house-red)]"
+                  >
+                    {resendEmailError}
+                  </p>
+                ) : null}
+                <p
+                  id="verify-resend-hint"
+                  className="text-[11px] text-muted-foreground"
+                >
+                  Use your official @sece.ac.in email. Personal emails are
+                  blocked.
+                </p>
                 {resendMsg ? (
                   <p
+                    role={resendState === "error" ? "alert" : "status"}
                     className={`text-xs font-medium ${
                       resendState === "sent"
                         ? "text-[var(--house-green)]"
@@ -261,7 +356,7 @@ export function VerifyEmail() {
                     {resendMsg}
                   </p>
                 ) : null}
-              </div>
+              </form>
             ) : null}
 
             {status !== "loading" ? (

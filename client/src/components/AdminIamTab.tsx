@@ -49,6 +49,11 @@ import { cn } from "@/lib/cn";
 import { getHousePalette } from "@/lib/houses";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../lib/api";
+import {
+  getSeceEmailError,
+  hasTypedEmailDomain,
+  normalizeSeceEmail,
+} from "../lib/seceEmail";
 import { AdminPlatformConfigView } from "./AdminPlatformConfigView";
 
 type IamSubView = "users" | "policies" | "config" | "audit";
@@ -342,6 +347,8 @@ export function AdminIamTab() {
     type: "success" | "error";
     text: string;
   } | null>(null);
+  const [createEmailTouched, setCreateEmailTouched] = useState(false);
+  const [createEmailError, setCreateEmailError] = useState<string | null>(null);
   const [createForm, setCreateForm] = useState({
     name: "",
     email: "",
@@ -443,7 +450,7 @@ export function AdminIamTab() {
     mutationFn: async () => {
       const res = await api.post("/iam/users", {
         name: createForm.name.trim(),
-        email: createForm.email.trim(),
+        email: normalizeSeceEmail(createForm.email),
         rollNo: createForm.rollNo.trim() || null,
         house: createForm.house,
         role: createForm.role,
@@ -454,6 +461,8 @@ export function AdminIamTab() {
     },
     onSuccess: (data) => {
       setCreateFeedback(null);
+      setCreateEmailTouched(false);
+      setCreateEmailError(null);
       setFeedback({
         type: "success",
         text: `Provisioned ${data.user.role} account for ${data.user.name} (${data.user.email}).`,
@@ -977,6 +986,8 @@ export function AdminIamTab() {
           size="sm"
           onClick={() => {
             setCreateFeedback(null);
+            setCreateEmailTouched(false);
+            setCreateEmailError(null);
             setCreateForm((prev) => ({
               ...prev,
               password: prev.password || generateStrongPassword(),
@@ -1674,7 +1685,11 @@ export function AdminIamTab() {
         open={createOpen}
         onOpenChange={(open) => {
           setCreateOpen(open);
-          if (!open) setCreateFeedback(null);
+          if (!open) {
+            setCreateFeedback(null);
+            setCreateEmailTouched(false);
+            setCreateEmailError(null);
+          }
         }}
       >
         <DialogContent className="sm:max-w-lg">
@@ -1709,9 +1724,34 @@ export function AdminIamTab() {
 
           <form
             className="space-y-4"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
               setCreateFeedback(null);
+              const emailErr = getSeceEmailError(createForm.email);
+              if (emailErr) {
+                setCreateEmailTouched(true);
+                setCreateEmailError(emailErr);
+                document.getElementById("iam-create-email")?.focus();
+                return;
+              }
+              if (!createForm.name.trim()) {
+                setCreateFeedback({
+                  type: "error",
+                  text: "Enter the user's full name.",
+                });
+                document.getElementById("iam-create-name")?.focus();
+                return;
+              }
+              if (!createForm.password) {
+                setCreateFeedback({
+                  type: "error",
+                  text: "Enter or generate a temporary password.",
+                });
+                document.getElementById("iam-create-password")?.focus();
+                return;
+              }
+              setCreateEmailError(null);
               createUserMutation.mutate();
             }}
           >
@@ -1742,17 +1782,65 @@ export function AdminIamTab() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="iam-create-email">Email address</Label>
+              <Label htmlFor="iam-create-email">College email (@sece.ac.in)</Label>
               <Input
                 id="iam-create-email"
                 type="email"
                 required
                 value={createForm.email}
-                onChange={(e) =>
-                  setCreateForm((f) => ({ ...f, email: e.target.value }))
+                onChange={(e) => {
+                  const nextVal = e.target.value;
+                  setCreateForm((f) => ({ ...f, email: nextVal }));
+                  if (createFeedback?.type === "error") {
+                    setCreateFeedback(null);
+                  }
+                  if (
+                    createEmailTouched ||
+                    createEmailError ||
+                    hasTypedEmailDomain(nextVal)
+                  ) {
+                    setCreateEmailError(
+                      getSeceEmailError(nextVal, { allowEmpty: true }),
+                    );
+                  } else {
+                    setCreateEmailError(null);
+                  }
+                }}
+                onBlur={() => {
+                  setCreateEmailTouched(true);
+                  if (createForm.email.trim()) {
+                    setCreateEmailError(getSeceEmailError(createForm.email));
+                  }
+                }}
+                aria-invalid={Boolean(createEmailError) || undefined}
+                aria-describedby={
+                  createEmailError
+                    ? "iam-create-email-error iam-create-email-hint"
+                    : "iam-create-email-hint"
                 }
                 placeholder="priya.nair@sece.ac.in"
+                className={cn(
+                  "font-mono text-xs",
+                  createEmailError &&
+                    "border-house-red focus-visible:ring-house-red/25",
+                )}
               />
+              {createEmailError ? (
+                <p
+                  id="iam-create-email-error"
+                  role="alert"
+                  className="m-0 text-xs font-medium text-house-red"
+                >
+                  {createEmailError}
+                </p>
+              ) : null}
+              <p
+                id="iam-create-email-hint"
+                className="m-0 text-[11px] text-muted-foreground"
+              >
+                Only official @sece.ac.in emails are allowed for students,
+                teachers, and IAM accounts. Personal emails are blocked.
+              </p>
             </div>
 
             <div className={cn("grid gap-3", createForm.role === "IAM" ? "grid-cols-1" : "grid-cols-2")}>

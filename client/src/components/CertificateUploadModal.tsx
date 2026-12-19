@@ -10,10 +10,12 @@ import { FileCheckIcon } from '@/components/icons/huge';
 
 export interface CertificateUploadModalProps {
   onClose: () => void;
+  onUploaded?: (fileName: string) => void;
 }
 
 export function CertificateUploadModal({
   onClose,
+  onUploaded,
 }: CertificateUploadModalProps) {
   return (
     <Dialog
@@ -33,14 +35,14 @@ export function CertificateUploadModal({
                 Upload Certificate
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Faculty review uploaded certificates before they appear on your profile and award points.
+                Track pending, approved, and rejected certificates directly on your profile. Faculty approval awards points.
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
         <div className="p-6 overflow-y-auto">
-          <CertificateUpload onClose={onClose} />
+          <CertificateUpload onClose={onClose} onUploaded={onUploaded} />
         </div>
       </DialogContent>
     </Dialog>

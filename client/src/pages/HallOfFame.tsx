@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink } from 'react-router-dom';
 import { AlertCircle, ArrowUpRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
+import { formatBatchBadge } from 'shared';
 import { useAuth } from '../contexts/AuthContext';
 import {
   CryptidCipherLoader,
@@ -27,6 +28,9 @@ interface TaggedStudent {
   name: string;
   avatar?: string | null;
   house?: string;
+  yearOfStudy?: number | null;
+  yearLabel?: string | null;
+  batchLabel?: string | null;
 }
 
 interface SpotlightLink {
@@ -410,26 +414,37 @@ export function HallOfFame() {
                   {spotlight.taggedStudents &&
                     spotlight.taggedStudents.length > 0 && (
                       <div className="mb-5 flex flex-wrap items-center gap-1.5">
-                        {spotlight.taggedStudents.slice(0, 4).map((student) => (
-                          <RouterLink
-                            key={student.id}
-                            to={`/profile/${student.id}`}
-                            className="relative z-10 inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-secondary/65 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary"
-                          >
-                            {student.avatar ? (
-                              <img
-                                src={student.avatar}
-                                alt=""
-                                className="size-4 rounded-full object-cover"
-                              />
-                            ) : (
-                              <span className="inline-flex size-4 items-center justify-center rounded-full bg-card font-mono text-[9px] font-bold">
-                                {student.name.charAt(0)}
-                              </span>
-                            )}
-                            <span>{student.name}</span>
-                          </RouterLink>
-                        ))}
+                        {spotlight.taggedStudents.slice(0, 4).map((student) => {
+                          const batchBadge = formatBatchBadge({
+                            yearLabel: student.yearLabel,
+                            batchLabel: student.batchLabel,
+                          });
+                          return (
+                            <RouterLink
+                              key={student.id}
+                              to={`/profile/${student.id}`}
+                              className="relative z-10 inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-secondary/65 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary"
+                            >
+                              {student.avatar ? (
+                                <img
+                                  src={student.avatar}
+                                  alt=""
+                                  className="size-4 rounded-full object-cover"
+                                />
+                              ) : (
+                                <span className="inline-flex size-4 items-center justify-center rounded-full bg-card font-mono text-[9px] font-bold">
+                                  {student.name.charAt(0)}
+                                </span>
+                              )}
+                              <span>{student.name}</span>
+                              {batchBadge ? (
+                                <span className="rounded-full border border-border/80 bg-card/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
+                                  {batchBadge}
+                                </span>
+                              ) : null}
+                            </RouterLink>
+                          );
+                        })}
                         {spotlight.taggedStudents.length > 4 && (
                           <span className="inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
                             +{spotlight.taggedStudents.length - 4}
@@ -516,27 +531,38 @@ export function HallOfFame() {
                         <span>Students Recognized</span>
                       </h3>
                       <div className="flex flex-wrap gap-2">
-                        {selectedSpotlight.taggedStudents.map((student) => (
-                          <RouterLink
-                            key={student.id}
-                            to={`/profile/${student.id}`}
-                            onClick={() => setSelectedSpotlight(null)}
-                            className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/65 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary"
-                          >
-                            {student.avatar ? (
-                              <img
-                                src={student.avatar}
-                                alt=""
-                                className="size-5 rounded-full object-cover"
-                              />
-                            ) : (
-                              <span className="inline-flex size-5 items-center justify-center rounded-full bg-card font-mono text-[10px] font-bold">
-                                {student.name.charAt(0)}
-                              </span>
-                            )}
-                            <span>{student.name}</span>
-                          </RouterLink>
-                        ))}
+                        {selectedSpotlight.taggedStudents.map((student) => {
+                          const batchBadge = formatBatchBadge({
+                            yearLabel: student.yearLabel,
+                            batchLabel: student.batchLabel,
+                          });
+                          return (
+                            <RouterLink
+                              key={student.id}
+                              to={`/profile/${student.id}`}
+                              onClick={() => setSelectedSpotlight(null)}
+                              className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/65 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary"
+                            >
+                              {student.avatar ? (
+                                <img
+                                  src={student.avatar}
+                                  alt=""
+                                  className="size-5 rounded-full object-cover"
+                                />
+                              ) : (
+                                <span className="inline-flex size-5 items-center justify-center rounded-full bg-card font-mono text-[10px] font-bold">
+                                  {student.name.charAt(0)}
+                                </span>
+                              )}
+                              <span>{student.name}</span>
+                              {batchBadge ? (
+                                <span className="rounded-full border border-border bg-card px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
+                                  {batchBadge}
+                                </span>
+                              ) : null}
+                            </RouterLink>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
