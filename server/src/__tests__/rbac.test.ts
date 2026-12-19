@@ -11,7 +11,7 @@ const generateToken = (userId: string, role: string) => {
 };
 
 describe("RBAC Boundaries", () => {
-  it("should block STUDENT from accessing TEACHER/ADMIN endpoints", async () => {
+  it("should block STUDENT from accessing TEACHER/IAM endpoints", async () => {
     const student = await prisma.user.create({
       data: {
         email: "student@example.com",

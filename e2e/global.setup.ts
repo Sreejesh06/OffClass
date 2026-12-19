@@ -55,7 +55,7 @@ export default async function globalSetup() {
           email: 'admin@sece.ac.in',
           name: 'Test Admin',
           passwordHash,
-          role: 'ADMIN',
+          role: 'IAM',
           house: 'GREEN',
           points: 0,
         }

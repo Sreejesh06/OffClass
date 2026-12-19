@@ -54,12 +54,14 @@ function formatCategoryTitle(category: string): string {
 }
 
 export function AdminRubricTab() {
-  const { user } = useAuth();
+  const { hasPermission } = useAuth();
   const queryClient = useQueryClient();
-  const isAdmin = user?.role === "ADMIN";
+  const isAdmin = hasPermission("rubric:edit");
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "DISABLED">("ALL");
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<RubricEditDraft>({
     points: 0,
@@ -81,17 +83,22 @@ export function AdminRubricTab() {
       data,
     }: {
       id: string;
+      description: string;
       data: RubricEditDraft;
     }) => {
       await api.patch(`/admin/rubric/${id}`, data);
     },
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
       setErrorMsg(null);
+      setSuccessMsg(
+        `Updated "${vars.description}" to +${vars.data.points} pts (${vars.data.isActive ? "Active" : "Disabled"}).`,
+      );
       queryClient.invalidateQueries({ queryKey: ["admin", "rubric"] });
       setEditingId(null);
     },
     onError: (err: unknown) => {
       const maybeAxios = err as { response?: { data?: { error?: string } } };
+      setSuccessMsg(null);
       setErrorMsg(
         maybeAxios.response?.data?.error ??
           "Could not save rubric changes. Check your values and try again.",
@@ -103,15 +110,20 @@ export function AdminRubricTab() {
 
   const filteredItems = useMemo(() => {
     const q = filterQuery.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
-      (item) =>
+    return items.filter((item) => {
+      if (statusFilter === "ACTIVE" && !item.isActive) return false;
+      if (statusFilter === "DISABLED" && item.isActive) return false;
+      if (!q) return true;
+      return (
         item.description.toLowerCase().includes(q) ||
         item.activityKey.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
-        formatCategoryTitle(item.category).toLowerCase().includes(q),
-    );
-  }, [items, filterQuery]);
+        formatCategoryTitle(item.category).toLowerCase().includes(q)
+      );
+    });
+  }, [items, filterQuery, statusFilter]);
+
+  const hasActiveFilter = filterQuery.trim().length > 0 || statusFilter !== "ALL";
 
   const grouped = useMemo(() => {
     return filteredItems.reduce<Record<string, RubricItem[]>>((acc, item) => {
@@ -126,6 +138,7 @@ export function AdminRubricTab() {
     () => items.filter((item) => item.isActive).length,
     [items],
   );
+  const disabledCount = items.length - activeCount;
 
   const bonusCount = useMemo(
     () => items.filter((item) => item.isBonus).length,
@@ -152,8 +165,12 @@ export function AdminRubricTab() {
     });
   };
 
-  const handleSave = (id: string) => {
-    updateMutation.mutate({ id, data: editForm });
+  const handleSave = (item: RubricItem) => {
+    updateMutation.mutate({
+      id: item.id,
+      description: item.description,
+      data: editForm,
+    });
   };
 
   const handleRowKeyDown = (
@@ -162,7 +179,7 @@ export function AdminRubricTab() {
   ) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      handleSave(item.id);
+      handleSave(item);
     } else if (event.key === "Escape") {
       event.preventDefault();
       handleCancelEdit(item);
@@ -210,21 +227,72 @@ export function AdminRubricTab() {
           </p>
         </div>
 
-        <div className="relative w-full md:w-64">
-          <Search
-            size={14}
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            placeholder="Filter rubric rules…"
-            value={filterQuery}
-            onChange={(e) => setFilterQuery(e.target.value)}
-            className="h-9 pl-8 text-sm"
-            aria-label="Filter rubric rules"
-          />
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div
+            role="group"
+            aria-label="Filter rubric by status"
+            className="inline-flex w-fit items-center gap-1 rounded-xl border border-border bg-secondary/45 p-1"
+          >
+            {(
+              [
+                { id: "ALL", label: "All", count: items.length },
+                { id: "ACTIVE", label: "Active", count: activeCount },
+                { id: "DISABLED", label: "Disabled", count: disabledCount },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={statusFilter === opt.id}
+                onClick={() => setStatusFilter(opt.id)}
+                className={cn(
+                  "inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors duration-100",
+                  statusFilter === opt.id
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover-fine:hover:text-foreground",
+                )}
+              >
+                <span>{opt.label}</span>
+                <span className="font-mono text-[10px] opacity-75 tabular-nums">
+                  {opt.count}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full md:w-64">
+            <Search
+              size={14}
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              placeholder="Filter rubric rules…"
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              className="h-9 pl-8 text-sm"
+              aria-label="Filter rubric rules"
+            />
+          </div>
         </div>
       </div>
+
+      {successMsg ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-xl border border-house-green/30 bg-house-green/10 px-4 py-2.5 text-xs font-medium text-house-green"
+        >
+          <span>{successMsg}</span>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg(null)}
+            className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-house-green transition-colors duration-100 hover-fine:hover:bg-house-green/15"
+            aria-label="Dismiss confirmation"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      ) : null}
 
       {errorMsg ? (
         <div
@@ -235,7 +303,7 @@ export function AdminRubricTab() {
           <button
             type="button"
             onClick={() => setErrorMsg(null)}
-            className="cursor-pointer rounded-md p-1 text-house-red transition-colors duration-100 hover-fine:hover:bg-house-red/15"
+            className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-house-red transition-colors duration-100 hover-fine:hover:bg-house-red/15"
             aria-label="Dismiss error"
           >
             <X size={14} />
@@ -244,13 +312,28 @@ export function AdminRubricTab() {
       ) : null}
 
       {categoryEntries.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-6 py-12 text-center">
+        <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-border bg-card px-6 py-12 text-center">
           <p className="m-0 text-sm font-semibold text-foreground">
             No matching rules
           </p>
           <p className="m-0 text-xs text-muted-foreground">
-            Clear the filter to see all {items.length} rules.
+            {hasActiveFilter
+              ? `Clear the filter to see all ${items.length} rules.`
+              : "No rubric rules have been configured yet."}
           </p>
+          {hasActiveFilter ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setFilterQuery("");
+                setStatusFilter("ALL");
+              }}
+            >
+              Clear filter
+            </Button>
+          ) : null}
         </div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -304,20 +387,24 @@ export function AdminRubricTab() {
                             !item.isActive && !isEditing && "opacity-60",
                           )}
                         >
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3" title={item.activityKey}>
                             <div className="text-sm font-medium text-foreground [text-wrap:pretty]">
                               {item.description}
                             </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-xs text-muted-foreground">
-                                {item.activityKey}
-                              </span>
-                              {item.isBonus ? (
-                                <span className="inline-flex items-center rounded-full border border-accent-amber/25 bg-accent-amber/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-accent-amber">
-                                  Bonus
-                                </span>
-                              ) : null}
-                            </div>
+                            {item.isBonus || isAdmin ? (
+                              <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                                {item.isBonus ? (
+                                  <span className="inline-flex items-center rounded-full border border-accent-amber/25 bg-accent-amber/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-accent-amber">
+                                    Bonus
+                                  </span>
+                                ) : null}
+                                {isAdmin ? (
+                                  <code className="rounded bg-secondary/70 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground/80">
+                                    {item.activityKey}
+                                  </code>
+                                ) : null}
+                              </div>
+                            ) : null}
                           </td>
 
                           <td className="px-4 py-3">
@@ -442,7 +529,7 @@ export function AdminRubricTab() {
                                   size="xs"
                                   loading={updateMutation.isPending}
                                   disabled={updateMutation.isPending}
-                                  onClick={() => handleSave(item.id)}
+                                  onClick={() => handleSave(item)}
                                   className="bg-house-green text-white hover-fine:hover:opacity-92"
                                 >
                                   {!updateMutation.isPending ? (

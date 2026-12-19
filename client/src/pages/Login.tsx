@@ -30,6 +30,12 @@ interface LocationStateShape {
   };
 }
 
+interface LoginFieldErrors {
+  identifier?: string;
+  password?: string;
+  totp?: string;
+}
+
 const HOUSE_ITEMS = [
   { label: "Red · Offense", color: "var(--house-red)" },
   { label: "Blue · Defense", color: "var(--house-blue)" },
@@ -46,7 +52,8 @@ export function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Faculty / Admin TOTP 2FA Challenge State
   const [totpTempToken, setTotpTempToken] = useState<string | null>(null);
@@ -61,40 +68,65 @@ export function Login() {
   const [resendFeedback, setResendFeedback] = useState("");
 
   const state = location.state as LocationStateShape | null;
-  const from = state?.from?.pathname || "/profile";
+  const requestedFrom = state?.from?.pathname;
+  const resolveLandingPath = (role?: string) => {
+    if (role === "IAM" || role === "TEACHER") {
+      if (requestedFrom && requestedFrom !== "/profile" && requestedFrom !== "/login") {
+        return requestedFrom;
+      }
+      return "/admin";
+    }
+    return requestedFrom || "/profile";
+  };
   const isBusy = isLoading || isSubmitting;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setFormError(null);
     setNeedsEmailVerification(false);
     setResendStatus("idle");
     setResendFeedback("");
 
     const trimmed = identifier.trim();
+    const nextFieldErrors: LoginFieldErrors = {};
+
     if (!trimmed) {
-      setError("Enter your roll number or @sece.ac.in email.");
-      return;
+      nextFieldErrors.identifier =
+        "Enter your roll number or @sece.ac.in email.";
     }
 
     if (!password) {
-      setError("Enter your password.");
+      nextFieldErrors.password = "Enter your password.";
+    }
+
+    setFieldErrors(nextFieldErrors);
+
+    if (nextFieldErrors.identifier) {
+      document.getElementById("identifier")?.focus();
+      return;
+    }
+    if (nextFieldErrors.password) {
+      document.getElementById("password")?.focus();
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const result = await login(trimmed, password);
+      const normalizedIdentifier = trimmed.includes("@")
+        ? trimmed.toLowerCase()
+        : trimmed;
+      const result = await login(normalizedIdentifier, password);
       if (result.requireTotp && result.tempToken) {
         setTotpTempToken(result.tempToken);
         setTotpCode("");
+        setFieldErrors({});
         return;
       }
-      navigate(from, { replace: true });
+      navigate(resolveLandingPath(result.user?.role), { replace: true });
     } catch (err: unknown) {
       const apiErr = err as ApiErrorShape;
       const errMessage = apiErr?.response?.data?.error || "Invalid credentials.";
-      setError(errMessage);
+      setFormError(errMessage);
 
       if (
         apiErr?.response?.status === 403 ||
@@ -102,7 +134,7 @@ export function Login() {
       ) {
         setNeedsEmailVerification(true);
         if (trimmed.includes("@")) {
-          setResendEmail(trimmed);
+          setResendEmail(trimmed.toLowerCase());
         }
       }
     } finally {
@@ -113,24 +145,28 @@ export function Login() {
   const handleTotpSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!totpTempToken) return;
-    setError(null);
+    setFormError(null);
 
     const cleanedCode = totpCode.replace(/\s+/g, "");
     if (!/^\d{6}$/.test(cleanedCode)) {
-      setError("Enter the 6-digit code from your authenticator app.");
+      setFieldErrors({
+        totp: "Enter the 6-digit code from your authenticator app.",
+      });
+      document.getElementById("totp-code")?.focus();
       return;
     }
 
+    setFieldErrors({});
     setIsSubmitting(true);
     try {
-      await verifyTotp(totpTempToken, cleanedCode);
-      navigate(from, { replace: true });
+      const verifiedUser = await verifyTotp(totpTempToken, cleanedCode);
+      navigate(resolveLandingPath(verifiedUser?.role), { replace: true });
     } catch (err: unknown) {
       const apiErr = err as ApiErrorShape;
       const msg =
         apiErr?.response?.data?.error ||
         "Invalid 2FA code. Check your authenticator app for a fresh 6-digit code.";
-      setError(msg);
+      setFormError(msg);
       if (msg.toLowerCase().includes("expired")) {
         setTotpTempToken(null);
         setTotpCode("");
@@ -141,7 +177,7 @@ export function Login() {
   };
 
   const handleResendVerification = async () => {
-    const targetEmail = resendEmail.trim();
+    const targetEmail = resendEmail.trim().toLowerCase();
     if (!targetEmail || !targetEmail.includes("@")) {
       setResendStatus("error");
       setResendFeedback("Enter your @sece.ac.in email to resend the link.");
@@ -213,14 +249,18 @@ export function Login() {
 
               <div className="relative z-10 space-y-5">
                 <div className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-[#B5AEA7]">
-                  <span className="size-1.5 rounded-full bg-[#FF5400]" aria-hidden="true" />
+                  <span
+                    className="size-1.5 rounded-full bg-[#FF5400]"
+                    aria-hidden="true"
+                  />
                   <span>Department Sign In</span>
                 </div>
 
                 <h2 className="font-display-condensed text-4xl lg:text-5xl font-bold tracking-tight text-[#F4EFEA]">
                   Effort is visible.
                   <span className="mt-1 block">
-                    <span className="italic text-[#FF5400]">Skill</span> is verified.
+                    <span className="italic text-[#FF5400]">Skill</span> is
+                    verified.
                   </span>
                 </h2>
 
@@ -271,7 +311,10 @@ export function Login() {
                       </div>
                       <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
                         Two-factor{" "}
-                        <span className="italic text-[#FF5400]">verification</span>.
+                        <span className="italic text-[#FF5400]">
+                          verification
+                        </span>
+                        .
                       </h1>
                       <p className="text-sm text-muted-foreground">
                         Enter the 6-digit code from your authenticator app for
@@ -300,19 +343,34 @@ export function Login() {
                           autoFocus
                           autoComplete="one-time-code"
                           value={totpCode}
-                          onChange={(e) =>
-                            setTotpCode(e.target.value.replace(/\D/g, ""))
+                          onChange={(e) => {
+                            setTotpCode(e.target.value.replace(/\D/g, ""));
+                            if (fieldErrors.totp) {
+                              setFieldErrors((prev) => ({
+                                ...prev,
+                                totp: undefined,
+                              }));
+                            }
+                            if (formError) setFormError(null);
+                          }}
+                          aria-invalid={
+                            Boolean(fieldErrors.totp || formError) || undefined
                           }
                           placeholder="000000"
                           className={`w-full rounded-xl border bg-background px-4 py-3 text-center font-mono text-xl font-bold tracking-[0.32em] text-foreground tabular-nums outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:tracking-normal placeholder:text-muted-foreground/60 focus:ring-2 motion-reduce:transition-none ${
-                            error
+                            fieldErrors.totp || formError
                               ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
                               : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
                           }`}
                         />
+                        {fieldErrors.totp ? (
+                          <p className="text-xs font-medium text-[var(--house-red)]">
+                            {fieldErrors.totp}
+                          </p>
+                        ) : null}
                       </div>
 
-                      {error ? (
+                      {formError ? (
                         <div
                           role="alert"
                           style={{
@@ -325,7 +383,7 @@ export function Login() {
                           className="flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-xs font-semibold"
                         >
                           <Alert02Icon size={16} className="mt-0.5 shrink-0" />
-                          <span>{error}</span>
+                          <span>{formError}</span>
                         </div>
                       ) : null}
 
@@ -350,9 +408,10 @@ export function Login() {
                         onClick={() => {
                           setTotpTempToken(null);
                           setTotpCode("");
-                          setError(null);
+                          setFieldErrors({});
+                          setFormError(null);
                         }}
-                        className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors duration-150 hover-fine:hover:text-foreground"
+                        className="inline-flex min-h-[36px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors duration-150 hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
                       >
                         <ArrowLeft size={13} />
                         <span>Back to sign in</span>
@@ -392,14 +451,31 @@ export function Login() {
                           type="text"
                           autoComplete="username"
                           value={identifier}
-                          onChange={(e) => setIdentifier(e.target.value)}
+                          onChange={(e) => {
+                            setIdentifier(e.target.value);
+                            if (fieldErrors.identifier) {
+                              setFieldErrors((prev) => ({
+                                ...prev,
+                                identifier: undefined,
+                              }));
+                            }
+                            if (formError) setFormError(null);
+                          }}
+                          aria-invalid={
+                            Boolean(fieldErrors.identifier) || undefined
+                          }
                           placeholder="24SY052 or student@sece.ac.in"
                           className={`w-full rounded-xl border bg-background px-4 py-3 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
-                            error
+                            fieldErrors.identifier
                               ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
                               : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
                           }`}
                         />
+                        {fieldErrors.identifier ? (
+                          <p className="text-xs font-medium text-[var(--house-red)]">
+                            {fieldErrors.identifier}
+                          </p>
+                        ) : null}
                       </div>
 
                       <div className="space-y-1.5">
@@ -424,10 +500,22 @@ export function Login() {
                             type={showPassword ? "text" : "password"}
                             autoComplete="current-password"
                             value={password}
-                            onChange={(e) => setPassword(e.target.value)}
+                            onChange={(e) => {
+                              setPassword(e.target.value);
+                              if (fieldErrors.password) {
+                                setFieldErrors((prev) => ({
+                                  ...prev,
+                                  password: undefined,
+                                }));
+                              }
+                              if (formError) setFormError(null);
+                            }}
+                            aria-invalid={
+                              Boolean(fieldErrors.password) || undefined
+                            }
                             placeholder="••••••••"
                             className={`w-full rounded-xl border bg-background py-3 pr-11 pl-4 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
-                              error
+                              fieldErrors.password
                                 ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
                                 : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
                             }`}
@@ -447,9 +535,14 @@ export function Login() {
                             )}
                           </button>
                         </div>
+                        {fieldErrors.password ? (
+                          <p className="text-xs font-medium text-[var(--house-red)]">
+                            {fieldErrors.password}
+                          </p>
+                        ) : null}
                       </div>
 
-                      {error ? (
+                      {formError ? (
                         <div
                           role="alert"
                           style={{
@@ -462,7 +555,7 @@ export function Login() {
                           className="flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-xs font-semibold"
                         >
                           <Alert02Icon size={16} className="mt-0.5 shrink-0" />
-                          <span>{error}</span>
+                          <span>{formError}</span>
                         </div>
                       ) : null}
 
@@ -487,7 +580,7 @@ export function Login() {
                               type="button"
                               disabled={resendStatus === "sending"}
                               onClick={() => void handleResendVerification()}
-                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#FF5400] px-3.5 py-1.5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:opacity-60"
+                              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF5400] px-4 py-1.5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:opacity-60"
                             >
                               {resendStatus === "sending" ? (
                                 <>

@@ -11,10 +11,16 @@ import { Layers01Icon } from '@/components/icons/huge';
 
 export interface IntegrationsModalProps {
   onClose: () => void;
+  initialPlatform?: string;
 }
 
-export function IntegrationsModal({ onClose }: IntegrationsModalProps) {
-  const [activePlatform, setActivePlatform] = useState<string>('GITHUB');
+export function IntegrationsModal({
+  onClose,
+  initialPlatform,
+}: IntegrationsModalProps) {
+  const [activePlatform, setActivePlatform] = useState<string>(
+    initialPlatform?.toUpperCase() || 'GITHUB',
+  );
   const [syncedPlatforms, setSyncedPlatforms] = useState<string[]>([]);
 
   return (
@@ -42,7 +48,7 @@ export function IntegrationsModal({ onClose }: IntegrationsModalProps) {
             </div>
 
             <span className="hidden sm:inline-flex shrink-0 items-center rounded-full border border-border bg-secondary px-3 py-1 font-mono text-xs font-semibold text-foreground tabular-nums">
-              {syncedPlatforms.length} / 6 linked
+              {syncedPlatforms.length} / 5 linked
             </span>
           </div>
         </DialogHeader>
@@ -53,12 +59,13 @@ export function IntegrationsModal({ onClose }: IntegrationsModalProps) {
               Platforms
             </span>
             <span className="sm:hidden font-mono text-[11px] text-muted-foreground tabular-nums">
-              {syncedPlatforms.length} / 6 linked
+              {syncedPlatforms.length} / 5 linked
             </span>
           </div>
 
           <AccountLinker
             activePlatform={activePlatform}
+            initialPlatform={initialPlatform}
             onSelectPlatform={setActivePlatform}
             onSyncedPlatformsChange={setSyncedPlatforms}
           />

@@ -5,7 +5,7 @@ export const HouseEnum = z.enum(["RED", "BLUE", "GREEN", "PURPLE"]);
 export type House = z.infer<typeof HouseEnum>;
 
 // Match the DB roles
-export const RoleEnum = z.enum(["STUDENT", "TEACHER", "ADMIN"]);
+export const RoleEnum = z.enum(["STUDENT", "TEACHER", "IAM"]);
 export type Role = z.infer<typeof RoleEnum>;
 
 // Base user schema

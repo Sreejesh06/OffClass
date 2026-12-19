@@ -1,24 +1,10 @@
 import { prisma } from "./db.js";
 import { AchievementCategory, House } from "@prisma/client";
+import { DEFAULT_CATEGORY_WEIGHTS, getSystemConfig } from "./systemConfig.js";
 
 // Framework defined category weights across all active achievement pillars
 export const CATEGORY_WEIGHTS: Record<AchievementCategory, number> = {
-  [AchievementCategory.COMPETITION]: 0.25,
-  [AchievementCategory.HACKATHON]: 0.25,
-  [AchievementCategory.CTF]: 0.25,
-  [AchievementCategory.CYBER_RANGE]: 0.15,
-  [AchievementCategory.SOC_CSIRT]: 0.15,
-  [AchievementCategory.SKILL_BADGES]: 0.15,
-  [AchievementCategory.RESEARCH]: 0.10,
-  [AchievementCategory.PUBLICATION]: 0.10,
-  [AchievementCategory.INNOVATION]: 0.10,
-  [AchievementCategory.INDUSTRY_ENGAGEMENT]: 0.10,
-  [AchievementCategory.LEADERSHIP_MENTORING]: 0.05,
-  [AchievementCategory.LEARNING_PARTICIPATION]: 0.05,
-  [AchievementCategory.CERTIFICATION]: 0.05,
-  [AchievementCategory.OPEN_SOURCE_COMMUNITY]: 0.05,
-  [AchievementCategory.KNOWLEDGE_SHARING]: 0.05,
-  [AchievementCategory.OTHER]: 0.05,
+  ...DEFAULT_CATEGORY_WEIGHTS,
 };
 
 /**
@@ -28,6 +14,8 @@ export const CATEGORY_WEIGHTS: Record<AchievementCategory, number> = {
  */
 export async function recalculateHouseScores(termName: string = "Current") {
   const houses: House[] = ["RED", "BLUE", "GREEN", "PURPLE"];
+  const config = await getSystemConfig();
+  const weights = config.categoryWeights ?? CATEGORY_WEIGHTS;
 
   for (const house of houses) {
     // 1. Get all approved achievements for the house in this term
@@ -53,7 +41,7 @@ export async function recalculateHouseScores(termName: string = "Current") {
     // 3. Upsert HousePoints cache using a single batch transaction
     const upsertOps = Object.values(AchievementCategory).map(category => {
       const rawPoints = categoryTotals[category] || 0;
-      const weight = CATEGORY_WEIGHTS[category] || 0;
+      const weight = weights[category] ?? 0;
       const weightedScore = rawPoints * weight;
 
       return prisma.housePoints.upsert({

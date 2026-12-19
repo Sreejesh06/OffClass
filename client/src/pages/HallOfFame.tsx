@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink } from 'react-router-dom';
-import { ArrowUpRight, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -64,14 +64,16 @@ function formatSpotlightDate(isoString: string): string {
 }
 
 export function HallOfFame() {
-  const { user } = useAuth();
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission('spotlights:manage');
   const queryClient = useQueryClient();
 
   const [departmentFilter, setDepartmentFilter] = useState('ALL');
   const [selectedSpotlight, setSelectedSpotlight] =
     useState<SpotlightItem | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  const { data, isLoading, isError } = useQuery<SpotlightItem[]>({
+  const { data, isLoading, isError, refetch } = useQuery<SpotlightItem[]>({
     queryKey: ['spotlights'],
     queryFn: async () => {
       const res = await api.get('/spotlights');
@@ -86,7 +88,7 @@ export function HallOfFame() {
       const res = await api.get('/spotlights/students');
       return res.data.students || [];
     },
-    enabled: user?.role === 'ADMIN' || user?.role === 'TEACHER',
+    enabled: canManage,
     retry: false,
   });
 
@@ -119,12 +121,19 @@ export function HallOfFame() {
       await api.delete(`/spotlights/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['spotlights'] });
+      void queryClient.invalidateQueries({ queryKey: ['spotlights'] });
+      void queryClient.invalidateQueries({ queryKey: ['hero-hall-of-fame'] });
+      setConfirmingDelete(false);
       setSelectedSpotlight(null);
     },
   });
 
-  const canManage = user?.role === 'ADMIN' || user?.role === 'TEACHER';
+  const openSpotlightModal = (item: SpotlightItem) => {
+    setConfirmingDelete(false);
+    deleteMutation.reset();
+    setSelectedSpotlight(item);
+  };
+
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-4 font-sans sm:px-6 md:py-8">
@@ -185,40 +194,46 @@ export function HallOfFame() {
           {/* Department Filter Strip */}
           <div className="mt-8 flex flex-col gap-3 border-t border-white/12 pt-5 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-mono text-xs font-medium uppercase tracking-[0.12em] text-[#D6CFC7] tabular-nums">
-              Showing {filteredData.length} of {data?.length ?? 0} highlights
+              {isLoading
+                ? 'Loading highlights…'
+                : isError
+                  ? 'Could not load highlights'
+                  : `Showing ${filteredData.length} of ${data?.length ?? 0} highlights`}
             </span>
 
-            <div
-              role="tablist"
-              aria-label="Filter Hall of Fame by department"
-              className="flex flex-wrap items-center gap-2"
-            >
-              {departmentOptions.map((opt) => {
-                const isSelected = departmentFilter === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    onClick={() => setDepartmentFilter(opt.value)}
-                    className={`cursor-pointer rounded-full px-3.5 py-1.5 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none tabular-nums ${
-                      isSelected
-                        ? 'bg-[#F4EFEA] text-[#100F0E]'
-                        : 'border border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]'
-                    }`}
-                  >
-                    {opt.label} ({opt.count})
-                  </button>
-                );
-              })}
-            </div>
+            {!isLoading && !isError && departmentOptions.length > 1 ? (
+              <div
+                role="tablist"
+                aria-label="Filter Hall of Fame by department"
+                className="flex flex-wrap items-center gap-2"
+              >
+                {departmentOptions.map((opt) => {
+                  const isSelected = departmentFilter === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      onClick={() => setDepartmentFilter(opt.value)}
+                      className={`min-h-9 cursor-pointer rounded-full px-4 py-2 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none tabular-nums ${
+                        isSelected
+                          ? 'bg-[#F4EFEA] text-[#100F0E]'
+                          : 'border border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]'
+                      }`}
+                    >
+                      {opt.label} ({opt.count})
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         </div>
       </header>
 
       {/* 2-Column Editorial Spotlight Grid */}
-      {isLoading && !isError ? (
+      {isLoading ? (
         <div className="flex min-h-[300px] items-center justify-center rounded-3xl border border-border bg-card px-6 py-20">
           <CryptidCipherLoader
             size="lg"
@@ -228,6 +243,29 @@ export function HallOfFame() {
               'Fetching highlights…',
             ]}
           />
+        </div>
+      ) : isError ? (
+        <div
+          role="alert"
+          className="flex flex-col items-center justify-center rounded-3xl border border-destructive/30 bg-card px-6 py-16 text-center"
+        >
+          <span className="mb-4 inline-flex size-12 items-center justify-center rounded-xl border border-destructive/30 bg-destructive/10 text-destructive">
+            <AlertCircle size={22} />
+          </span>
+          <h2 className="font-display-condensed text-3xl font-bold text-foreground">
+            Could not load Hall of Fame highlights.
+          </h2>
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+            The highlights feed did not respond. Check your connection and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="mt-6 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-ink px-5 py-2.5 font-sans text-xs font-semibold text-ink-foreground transition-opacity duration-150 hover-fine:hover:opacity-90 motion-reduce:transition-none"
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            <span>Retry</span>
+          </button>
         </div>
       ) : filteredData.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border bg-card px-6 py-20 text-center">
@@ -253,19 +291,35 @@ export function HallOfFame() {
             <button
               type="button"
               onClick={() => setDepartmentFilter('ALL')}
-              className="mt-6 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-sans text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary/60 motion-reduce:transition-none"
+              className="mt-6 inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-5 py-2 font-sans text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary/60 motion-reduce:transition-none"
             >
               Show all departments
             </button>
           ) : canManage ? (
             <RouterLink
               to="/hall-of-fame/new"
-              className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-2.5 font-sans text-xs font-semibold text-ink-foreground transition-opacity duration-150 hover-fine:hover:opacity-90 motion-reduce:transition-none"
+              className="mt-6 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-ink px-5 py-2.5 font-sans text-xs font-semibold text-ink-foreground transition-opacity duration-150 hover-fine:hover:opacity-90 motion-reduce:transition-none"
             >
               <span>Add highlight</span>
               <ArrowUpRight size={14} aria-hidden="true" />
             </RouterLink>
-          ) : null}
+          ) : (
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+              <RouterLink
+                to="/leaderboard"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-ink px-5 py-2.5 font-sans text-xs font-semibold text-ink-foreground transition-opacity duration-150 hover-fine:hover:opacity-90 motion-reduce:transition-none"
+              >
+                <span>View leaderboard</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </RouterLink>
+              <RouterLink
+                to="/houses"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-5 py-2.5 font-sans text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary/60 motion-reduce:transition-none"
+              >
+                <span>Browse houses</span>
+              </RouterLink>
+            </div>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 lg:gap-8">
@@ -282,17 +336,7 @@ export function HallOfFame() {
             return (
               <article
                 key={spotlight.id}
-                onClick={() => setSelectedSpotlight(spotlight)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setSelectedSpotlight(spotlight);
-                  }
-                }}
-                tabIndex={0}
-                role="button"
-                aria-label={`View highlight: ${spotlight.title}`}
-                className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground outline-none transition-[transform,border-color] duration-200 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none"
+                className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-foreground/30 focus-within:ring-2 focus-within:ring-primary/50 motion-reduce:transition-none"
               >
                 {/* Media Frame */}
                 <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden border-b border-border bg-[#0B0A09]">
@@ -339,7 +383,14 @@ export function HallOfFame() {
                         {kickerText}
                       </p>
                       <h2 className="mt-1.5 line-clamp-2 font-display-condensed text-2xl font-bold leading-[1.04] tracking-[-0.02em] text-foreground sm:text-3xl">
-                        {spotlight.title}
+                        <button
+                          type="button"
+                          onClick={() => openSpotlightModal(spotlight)}
+                          aria-label={`View highlight: ${spotlight.title}`}
+                          className="cursor-pointer text-left outline-none after:absolute after:inset-0 after:z-0 after:content-['']"
+                        >
+                          {spotlight.title}
+                        </button>
                       </h2>
                     </div>
 
@@ -363,8 +414,7 @@ export function HallOfFame() {
                           <RouterLink
                             key={student.id}
                             to={`/profile/${student.id}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/65 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary"
+                            className="relative z-10 inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-secondary/65 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary"
                           >
                             {student.avatar ? (
                               <img
@@ -406,7 +456,11 @@ export function HallOfFame() {
       <Dialog
         open={Boolean(selectedSpotlight)}
         onOpenChange={(open) => {
-          if (!open) setSelectedSpotlight(null);
+          if (!open) {
+            setConfirmingDelete(false);
+            deleteMutation.reset();
+            setSelectedSpotlight(null);
+          }
         }}
       >
         <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto rounded-3xl p-0 sm:max-w-2xl">
@@ -523,25 +577,64 @@ export function HallOfFame() {
 
                 {/* Admin / Teacher Delete */}
                 {canManage && (
-                  <div className="flex items-center justify-end border-t border-border pt-5">
-                    <button
-                      type="button"
-                      disabled={deleteMutation.isPending}
-                      aria-busy={deleteMutation.isPending || undefined}
-                      onClick={() => deleteMutation.mutate(selectedSpotlight.id)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs font-semibold text-destructive transition-[background-color,color,transform,opacity] duration-150 hover-fine:hover:bg-destructive hover-fine:hover:text-white active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50"
-                    >
-                      {deleteMutation.isPending ? (
-                        <CryptidStrobeSpinner size={14} aria-hidden />
+                  <div className="space-y-3 border-t border-border pt-5">
+                    {deleteMutation.isError ? (
+                      <div
+                        role="alert"
+                        className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+                      >
+                        <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+                        <span>Could not delete this highlight. Please try again.</span>
+                      </div>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {confirmingDelete ? (
+                        <>
+                          <span className="mr-auto text-xs font-medium text-muted-foreground">
+                            Delete this highlight permanently?
+                          </span>
+                          <button
+                            type="button"
+                            disabled={deleteMutation.isPending}
+                            onClick={() => setConfirmingDelete(false)}
+                            className="inline-flex min-h-9 cursor-pointer items-center rounded-full border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary disabled:opacity-50"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deleteMutation.isPending}
+                            aria-busy={deleteMutation.isPending || undefined}
+                            onClick={() => deleteMutation.mutate(selectedSpotlight.id)}
+                            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-destructive px-4 py-2 text-xs font-semibold text-white transition-[opacity,transform] duration-150 hover-fine:hover:opacity-90 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50"
+                          >
+                            {deleteMutation.isPending ? (
+                              <CryptidStrobeSpinner size={14} aria-hidden />
+                            ) : (
+                              <Trash2 className="size-3.5" aria-hidden />
+                            )}
+                            <span>
+                              {deleteMutation.isPending
+                                ? 'Removing…'
+                                : 'Confirm delete'}
+                            </span>
+                          </button>
+                        </>
                       ) : (
-                        <Trash2 className="size-3.5" aria-hidden />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteMutation.reset();
+                            setConfirmingDelete(true);
+                          }}
+                          className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs font-semibold text-destructive transition-[background-color,color,transform] duration-150 hover-fine:hover:bg-destructive hover-fine:hover:text-white active:scale-[0.97]"
+                        >
+                          <Trash2 className="size-3.5" aria-hidden />
+                          <span>Delete highlight</span>
+                        </button>
                       )}
-                      <span>
-                        {deleteMutation.isPending
-                          ? 'Removing…'
-                          : 'Delete highlight'}
-                      </span>
-                    </button>
+                    </div>
                   </div>
                 )}
               </div>

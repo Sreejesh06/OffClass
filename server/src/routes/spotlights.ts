@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/db.js";
-import { requireAuth, requireRole } from "../middlewares/requireAuth.js";
+import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { z } from "zod";
 
 const router = Router();
@@ -41,7 +41,7 @@ router.get("/", async (_req: Request, res: Response) => {
 router.get(
   "/students",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("spotlights:manage"),
   async (_req: Request, res: Response) => {
     try {
       const students = await prisma.user.findMany({
@@ -59,7 +59,7 @@ router.get(
 router.post(
   "/",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("spotlights:manage"),
   async (req: Request, res: Response) => {
     try {
       const data = SpotlightSchema.parse(req.body);
@@ -104,7 +104,7 @@ router.post(
 router.delete(
   "/:id",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("spotlights:manage"),
   async (req: Request, res: Response) => {
     try {
       await prisma.spotlight.delete({ where: { id: req.params.id as string } });

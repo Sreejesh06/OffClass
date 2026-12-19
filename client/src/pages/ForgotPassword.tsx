@@ -21,6 +21,7 @@ interface ApiErrorShape {
 
 export function ForgotPassword() {
   const [email, setEmail] = useState("");
+  const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
   const [status, setStatus] = useState<
     "idle" | "loading" | "success" | "error"
   >("idle");
@@ -28,15 +29,28 @@ export function ForgotPassword() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
       setStatus("error");
       setMessage("Enter your @sece.ac.in email.");
+      document.getElementById("email")?.focus();
+      return;
+    }
+
+    if (!cleanEmail.includes("@")) {
+      setStatus("error");
+      setMessage("Enter a valid @sece.ac.in college email address.");
+      document.getElementById("email")?.focus();
       return;
     }
 
     setStatus("loading");
+    setMessage("");
     try {
-      const res = await api.post("/auth/forgot-password", { email });
+      const res = await api.post("/auth/forgot-password", {
+        email: cleanEmail,
+      });
+      setSubmittedEmail(cleanEmail);
       setStatus("success");
       setMessage(
         res.data.message || "Reset link sent. Check your @sece.ac.in inbox.",
@@ -100,30 +114,51 @@ export function ForgotPassword() {
             </div>
 
             {status === "success" ? (
-              <div
-                role="status"
-                style={{
-                  borderColor:
-                    "color-mix(in srgb, var(--house-green) 35%, transparent)",
-                  backgroundColor:
-                    "color-mix(in srgb, var(--house-green) 10%, var(--card))",
-                }}
-                className="flex items-start gap-3 rounded-xl border p-4 text-sm text-foreground"
-              >
-                <CheckIcon
-                  size={18}
-                  className="mt-0.5 shrink-0 text-[var(--house-green)]"
-                />
-                <span className="font-medium leading-relaxed">{message}</span>
+              <div className="space-y-4">
+                <div
+                  role="status"
+                  style={{
+                    borderColor:
+                      "color-mix(in srgb, var(--house-green) 35%, transparent)",
+                    backgroundColor:
+                      "color-mix(in srgb, var(--house-green) 10%, var(--card))",
+                  }}
+                  className="flex items-start gap-3 rounded-xl border p-4 text-sm text-foreground"
+                >
+                  <CheckIcon
+                    size={18}
+                    className="mt-0.5 shrink-0 text-[var(--house-green)]"
+                  />
+                  <div className="space-y-1">
+                    <p className="font-medium leading-relaxed">{message}</p>
+                    {submittedEmail ? (
+                      <p className="font-mono text-xs text-muted-foreground">
+                        Sent to {submittedEmail}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatus("idle");
+                    setMessage("");
+                    setSubmittedEmail(null);
+                  }}
+                  className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-full border border-border bg-secondary/70 px-4 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary"
+                >
+                  Try a different email
+                </button>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                 <div className="space-y-1.5">
                   <label
                     htmlFor="email"
                     className="block font-mono text-[11px] font-semibold tracking-wider text-foreground uppercase"
                   >
-                    College email
+                    College email (@sece.ac.in)
                   </label>
                   <input
                     id="email"
@@ -131,10 +166,24 @@ export function ForgotPassword() {
                     required
                     autoComplete="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (status === "error") {
+                        setStatus("idle");
+                        setMessage("");
+                      }
+                    }}
+                    aria-invalid={status === "error" || undefined}
                     placeholder="student@sece.ac.in"
-                    className="w-full rounded-xl border border-border bg-background px-4 py-3 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20 motion-reduce:transition-none"
+                    className={`w-full rounded-xl border bg-background px-4 py-3 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:ring-2 motion-reduce:transition-none ${
+                      status === "error"
+                        ? "border-[var(--house-red)] focus:border-[var(--house-red)] focus:ring-[var(--house-red)]/20"
+                        : "border-border focus:border-[#FF5400] focus:ring-[#FF5400]/20"
+                    }`}
                   />
+                  <p className="text-[11px] text-muted-foreground">
+                    We&apos;ll normalize spaces and capitalization automatically.
+                  </p>
                 </div>
 
                 {status === "error" ? (

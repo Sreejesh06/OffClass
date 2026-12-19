@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { requireAuth, requireRole } from "../middlewares/requireAuth.js";
+import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { prisma } from "../lib/db.js";
 import { logAction } from "../lib/audit.js";
 import {
@@ -91,11 +91,11 @@ router.get("/my-bookmarks", requireAuth, async (req: Request, res: Response): Pr
   }
 });
 
-// POST /api/opportunities - Create opportunity (TEACHER/ADMIN)
+// POST /api/opportunities - Create opportunity (TEACHER/IAM or delegated)
 router.post(
   "/",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("opportunities:manage"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const payload = CreateOpportunitySchema.parse(req.body);
@@ -133,7 +133,7 @@ router.post(
 router.patch(
   "/:id",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("opportunities:manage"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const id = req.params.id as string;
@@ -147,7 +147,7 @@ router.patch(
         return;
       }
 
-      if (existing.postedById !== userId && userRole !== "ADMIN") {
+      if (existing.postedById !== userId && userRole !== "IAM") {
         res
           .status(403)
           .json({ error: "Forbidden: You do not own this opportunity" });
@@ -173,7 +173,7 @@ router.patch(
 router.delete(
   "/:id",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("opportunities:manage"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const id = req.params.id as string;
@@ -186,7 +186,7 @@ router.delete(
         return;
       }
 
-      if (existing.postedById !== userId && userRole !== "ADMIN") {
+      if (existing.postedById !== userId && userRole !== "IAM") {
         res
           .status(403)
           .json({ error: "Forbidden: You do not own this opportunity" });

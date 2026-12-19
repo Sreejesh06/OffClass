@@ -14,7 +14,6 @@ import {
   SiGithub,
   SiHackthebox,
   SiLeetcode,
-  SiTryhackme,
 } from 'react-icons/si';
 import {
   type Config as SwapyConfig,
@@ -48,7 +47,6 @@ type SyncPlatformId =
   | 'GITHUB'
   | 'HTB'
   | 'CODEFORCES'
-  | 'THM'
   | 'LEETCODE'
   | 'GFG';
 
@@ -69,9 +67,9 @@ const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
     domain: 'Open Source & Tooling',
     handleFormat: '@username',
     ingestedFields:
-      'Public repositories, commit velocity, and 365-day contribution heatmap',
+      'Public repositories, 365-day contribution count, and activity heatmap',
     dossierEffect:
-      'Populates your commit graph and consistent activity rubric entries.',
+      'Populates your 365-day activity graph and open-source work history on your profile.',
     renderBrandIcon: () => <SiGithub size={17} />,
   },
   {
@@ -80,9 +78,9 @@ const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
     domain: 'Offensive Labs & Boxes',
     handleFormat: 'Numeric User ID',
     ingestedFields:
-      'User/System machine roots, seasonal rank tier, and challenge solves',
+      'User/System machine roots, HTB rank tier, and challenge solves',
     dossierEffect:
-      'Adds lab and machine root progress directly to Red and Blue House profiles.',
+      'Adds public HTB profile machine roots and challenge progress directly to student profiles.',
     renderBrandIcon: () => <SiHackthebox size={17} />,
   },
   {
@@ -95,17 +93,6 @@ const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
     dossierEffect:
       'Tracks algorithmic sharpness under timed competitive pressure.',
     renderBrandIcon: () => <SiCodeforces size={17} />,
-  },
-  {
-    id: 'THM',
-    label: 'TryHackMe',
-    domain: 'Guided Cyber Rooms',
-    handleFormat: '@username',
-    ingestedFields:
-      'Completed defensive/offensive rooms, badges, and learning streaks',
-    dossierEffect:
-      'Surfaces foundational SOC and pentesting room completions for newer students.',
-    renderBrandIcon: () => <SiTryhackme size={17} />,
   },
   {
     id: 'LEETCODE',
@@ -124,9 +111,9 @@ const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
     domain: 'CS Fundamentals',
     handleFormat: '@handle',
     ingestedFields:
-      'Coding score, institutional rank, and solved problem archive',
+      'Coding score, institutional rank, and solved problem breakdown',
     dossierEffect:
-      'Rounds out the 6-platform coding record on student profiles.',
+      'Rounds out the 5-platform coding record on student profiles.',
     renderBrandIcon: () => <SiGeeksforgeeks size={17} />,
   },
 ];
@@ -231,9 +218,9 @@ export function SyncWorkerTerminalCard() {
 
       <div className="space-y-1 py-1 text-[11px] leading-snug">
         <p className="text-[#F4EFEA]">
-          <span className="text-[#FF5400]">$</span> cryptid sync --providers 6
+          <span className="text-[#FF5400]">$</span> cryptid sync --providers 5
         </p>
-        <p className="text-[#A39B94]">[ok] GitHub, HTB, CF, THM, LC, GFG normalized</p>
+        <p className="text-[#A39B94]">[ok] GitHub, HTB, CF, LC, GFG normalized</p>
         <p className="text-[#6DB898]">✓ Synced via Redis · Stored in Postgres 17</p>
       </div>
 
@@ -245,7 +232,7 @@ export function SyncWorkerTerminalCard() {
   );
 }
 
-export function SixPlatformsCard() {
+export function LinkedPlatformsCard() {
   return (
     <div className={CARD_SHELL}>
       <div className="flex items-center justify-between gap-2">
@@ -254,7 +241,7 @@ export function SixPlatformsCard() {
           <span>Linked Platforms</span>
         </span>
         <span className="font-mono text-[11px] font-bold text-[#FF5400] tabular-nums">
-          6 Connectors
+          5 Connectors
         </span>
       </div>
 
@@ -263,15 +250,15 @@ export function SixPlatformsCard() {
           Real handles. Automatic stats.
         </h3>
         <p className="mt-1 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-          Link your public profiles once. Commits, machine roots, and contest ratings stay current.
+          Link your public profiles once. Contributions, machine roots, and contest ratings stay current.
         </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px] font-semibold">
-        {['GitHub', 'HackTheBox', 'Codeforces', 'TryHackMe', 'LeetCode', 'GFG'].map((name) => (
+      <div className="grid grid-cols-6 gap-1.5 font-mono text-[10px] font-semibold">
+        {['GitHub', 'HackTheBox', 'Codeforces', 'LeetCode', 'GFG'].map((name, idx) => (
           <div
             key={name}
-            className="truncate rounded-xl border border-border bg-secondary/60 px-1.5 py-1.5 text-center text-foreground"
+            className={`${idx < 3 ? 'col-span-2' : 'col-span-3'} truncate rounded-xl border border-border bg-secondary/60 px-1.5 py-1.5 text-center text-foreground`}
           >
             {name}
           </div>
@@ -280,6 +267,8 @@ export function SixPlatformsCard() {
     </div>
   );
 }
+
+export const SixPlatformsCard = LinkedPlatformsCard;
 
 export function PolygonNotaryCard() {
   return (
@@ -491,7 +480,7 @@ const BENTO_ITEMS: BentoItem[] = [
   { id: '1', title: '1', widgets: <RubricTransparencyCard /> },
   { id: '2', title: '2', widgets: <SeasonalHouseCupCard /> },
   { id: '3', title: '3', widgets: <SyncWorkerTerminalCard /> },
-  { id: '4', title: '4', widgets: <SixPlatformsCard /> },
+  { id: '4', title: '4', widgets: <LinkedPlatformsCard /> },
   { id: '5', title: '5', widgets: <PolygonNotaryCard /> },
   { id: '6', title: '6', widgets: <CanonicalHousesCard /> },
   { id: '7', title: '7', widgets: <PerksCatalogueCard /> },
@@ -586,22 +575,22 @@ export function SwapyFeatures() {
       className="relative overflow-x-clip border-y border-border bg-card px-4 py-20 text-card-foreground sm:px-6 md:py-28"
     >
       <div className="mx-auto max-w-7xl">
-        {/* Part A: 6-Platform Live Telemetry Hub & Connector Matrix */}
+        {/* Part A: 5-Platform Live Telemetry Hub & Connector Matrix */}
         <div className="grid grid-cols-1 items-start gap-10 pb-20 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-5">
             <Two26StickerPill tone="blush" tilt="left" dotColor="#FF5400">
-              6 Linked Platforms
+              5 Linked Platforms
             </Two26StickerPill>
 
             <h2 className="font-display-condensed text-4xl sm:text-5xl md:text-6xl font-bold text-foreground">
               Sync real work across{' '}
               <AnnotatedText variant="underline" color="#FF5400">
-                six platforms.
+                five platforms.
               </AnnotatedText>
             </h2>
 
             <p className="max-w-[56ch] text-base sm:text-lg leading-relaxed text-muted-foreground [text-wrap:pretty]">
-              Connect your public handles once. Background syncs pull commits, machine roots, room completions, and contest ratings into your profile.
+              Connect your public handles once. Background syncs pull contributions, machine roots, challenge solves, and contest ratings into your profile.
             </p>
 
             {/* Active Platform Readout Card */}
@@ -636,7 +625,7 @@ export function SwapyFeatures() {
             </div>
           </div>
 
-          {/* Right: Crisp 6-Connector Interactive Specification Grid */}
+          {/* Right: Crisp 5-Connector Interactive Specification Grid */}
           <div className="lg:col-span-7">
             <div className="rounded-[28px] border border-border bg-background/65 p-5 sm:p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
@@ -653,8 +642,11 @@ export function SwapyFeatures() {
                 aria-label="Linked platforms"
                 className="grid grid-cols-1 gap-3 sm:grid-cols-2"
               >
-                {PLATFORM_SPECS.map((spec) => {
+                {PLATFORM_SPECS.map((spec, idx) => {
                   const isSelected = spec.id === activePlatform;
+                  const spanLast =
+                    idx === PLATFORM_SPECS.length - 1 &&
+                    PLATFORM_SPECS.length % 2 === 1;
                   return (
                     <button
                       key={spec.id}
@@ -663,6 +655,8 @@ export function SwapyFeatures() {
                       aria-selected={isSelected}
                       onClick={() => setActivePlatform(spec.id)}
                       className={`group flex cursor-pointer flex-col justify-between rounded-2xl border p-4 text-left transition-[transform,border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.985] ${
+                        spanLast ? 'sm:col-span-2' : ''
+                      } ${
                         isSelected
                           ? 'border-[#FF5400] bg-card shadow-[0_8px_22px_-12px_rgba(255,84,0,0.22)]'
                           : 'border-border bg-card/75 hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-foreground/25'

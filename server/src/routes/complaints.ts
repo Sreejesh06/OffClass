@@ -5,10 +5,11 @@ import {
   getChallengeDifficulty,
 } from "../lib/pow.js";
 import { prisma } from "../lib/db.js";
-import { requireAuth, requireRole } from "../middlewares/requireAuth.js";
+import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { z } from "zod";
 import crypto from "crypto";
 import { notifyAdminsAndTeachers } from "../lib/notifications.js";
+import { getSystemConfig } from "../lib/systemConfig.js";
 import rateLimit from "express-rate-limit";
 import { RedisRateLimitStore } from "../lib/rateLimitStore.js";
 
@@ -53,6 +54,13 @@ const SubmitSchema = z.object({
 
 router.post("/submit", async (req: Request, res: Response): Promise<void> => {
   try {
+    const config = await getSystemConfig();
+    if (!config.complaintsEnabled) {
+      res.status(503).json({
+        error: "Anonymous complaint submissions are temporarily paused by IAM.",
+      });
+      return;
+    }
     const parsed = SubmitSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -136,7 +144,7 @@ router.get("/status/:trackingCode", statusLimiter, async (req: Request, res: Res
 router.get(
   "/admin",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("complaints:moderate"),
   async (_req: Request, res: Response): Promise<void> => {
     try {
       const complaints = await prisma.complaint.findMany({
@@ -160,7 +168,7 @@ const UpdateStatusSchema = z.object({
 router.patch(
   "/admin/:id",
   requireAuth,
-  requireRole(["ADMIN", "TEACHER"]),
+  requirePermission("complaints:moderate"),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const id = req.params.id;

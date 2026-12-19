@@ -2,12 +2,19 @@ import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import type { Response } from "express";
 
-export const generateAccessToken = (userId: string, role: string) => {
-  return jwt.sign(
-    { userId, role },
-    process.env.JWT_SECRET!,
-    { expiresIn: "15m" }
-  );
+export const generateAccessToken = (
+  userId: string,
+  role: string,
+  tokenVersion?: number
+) => {
+  const payload: { userId: string; role: string; tokenVersion?: number } = {
+    userId,
+    role,
+  };
+  if (typeof tokenVersion === "number") {
+    payload.tokenVersion = tokenVersion;
+  }
+  return jwt.sign(payload, process.env.JWT_SECRET!, { expiresIn: "15m" });
 };
 
 export const generateRefreshToken = () => {

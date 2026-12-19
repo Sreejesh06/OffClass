@@ -5,7 +5,9 @@ import { z } from "zod";
 import { generatePresignedPut } from "../lib/minio.js";
 import crypto from "crypto";
 import { notifyAdminsAndTeachers } from "../lib/notifications.js";
+import { getSystemConfig } from "../lib/systemConfig.js";
 import { AchievementCategory } from "@prisma/client";
+import { SUPPORTED_PROVIDERS } from "shared";
 
 const router = Router();
 
@@ -83,7 +85,17 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const syncedProfiles = user.profileSyncs.filter(
+    const supportedProviders = new Set<string>(SUPPORTED_PROVIDERS);
+    const activeProfileLinks = user.profileLinks.filter((l) =>
+      supportedProviders.has(l.provider)
+    );
+    const linkedProviders = new Set<string>(
+      activeProfileLinks.map((l) => l.provider)
+    );
+    const activeProfileSyncs = user.profileSyncs.filter(
+      (s) => supportedProviders.has(s.provider) && linkedProviders.has(s.provider)
+    );
+    const syncedProfiles = activeProfileSyncs.filter(
       (s) => s.status === "SYNCED" || s.status === "SUCCESS"
     );
 
@@ -91,27 +103,36 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
       string,
       { points: number; texts: string[]; details: Record<string, number> }
     > = {};
+    const activePlatforms: string[] = [];
+
     for (const sync of syncedProfiles) {
-      const stats = sync.parsedStats as any;
-      if (stats?.calendar && typeof stats.calendar === "object") {
+      const stats = sync.parsedStats as Record<string, unknown> | null;
+      const calendar = stats?.calendar;
+      if (calendar && typeof calendar === "object" && !Array.isArray(calendar)) {
+        const entries = Object.entries(calendar as Record<string, unknown>).filter(
+          ([, count]) => Number(count) > 0
+        );
+        if (entries.length === 0) continue;
+
+        activePlatforms.push(sync.provider);
+
         const providerName =
           sync.provider === "GITHUB"
-            ? "GitHub Commits"
+            ? "GitHub Contributions"
             : sync.provider === "LEETCODE"
               ? "LeetCode Submissions"
               : sync.provider === "CODEFORCES"
                 ? "Codeforces Submissions"
-                : sync.provider === "GFG"
-                  ? "GFG Problems"
-                  : "Activities";
+                : "Activities";
 
-        for (const [dateStr, count] of Object.entries(stats.calendar)) {
+        for (const [dateStr, count] of entries) {
+          const numericCount = Number(count);
           if (!heatmapMap[dateStr]) {
             heatmapMap[dateStr] = { points: 0, texts: [], details: {} };
           }
-          heatmapMap[dateStr].points += Number(count);
-          heatmapMap[dateStr].texts.push(`${count} ${providerName}`);
-          heatmapMap[dateStr].details[sync.provider] = Number(count);
+          heatmapMap[dateStr].points += numericCount;
+          heatmapMap[dateStr].texts.push(`${numericCount} ${providerName}`);
+          heatmapMap[dateStr].details[sync.provider] = numericCount;
         }
       }
     }
@@ -137,7 +158,6 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
     ]);
 
     const latestSnapshot = user.leaderboardSnapshots[0];
-    const activePlatforms = syncedProfiles.map((s) => s.provider);
 
     res.json({
       id: user.id,
@@ -149,8 +169,8 @@ router.get("/:id/profile", async (req: Request, res: Response): Promise<void> =>
       rankOverall: higherOverallCount + 1,
       rankInHouse: higherInHouseCount + 1,
       termName: latestSnapshot?.termName ?? null,
-      profileLinks: user.profileLinks,
-      syncs: user.profileSyncs,
+      profileLinks: activeProfileLinks,
+      syncs: activeProfileSyncs,
       certificates: user.certificates,
       recentTransactions: user.pointsTransactions,
       badges: user.badges.map((ub) => ub.badge),
@@ -398,6 +418,13 @@ const HouseTransferSchema = z.object({
 
 router.post("/me/house-transfer", requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
+    const config = await getSystemConfig();
+    if (!config.houseTransfersEnabled) {
+      res.status(503).json({
+        error: "House transfer requests are currently paused by IAM.",
+      });
+      return;
+    }
     const userId = req.user!.userId;
     const { targetHouse, reason } = HouseTransferSchema.parse(req.body);
 

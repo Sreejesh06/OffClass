@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Search } from "lucide-react";
+import { ArrowUpRight, Search, X } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { Add01Icon, Alert02Icon, ShieldCheckIcon } from "@/components/icons/huge";
@@ -20,8 +20,24 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/cn";
 import { getHousePalette } from "@/lib/houses";
 import { api } from "../lib/api";
+
+const HOUSE_FILTERS = [
+  { id: "ALL", label: "All houses" },
+  { id: "RED", label: "Red" },
+  { id: "BLUE", label: "Blue" },
+  { id: "GREEN", label: "Green" },
+  { id: "PURPLE", label: "Purple" },
+] as const;
+
+const SEVERITY_PRESETS = [
+  { points: 10, label: "-10 Minor" },
+  { points: 25, label: "-25 Moderate" },
+  { points: 50, label: "-50 Major" },
+  { points: 100, label: "-100 Severe" },
+] as const;
 
 export interface DisciplineRecord {
   id: string;
@@ -99,6 +115,9 @@ function formatShortDate(iso: string): string {
 
 export function AdminDisciplineTab() {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [searchQ, setSearchQ] = useState("");
+  const [houseFilter, setHouseFilter] = useState<string>("ALL");
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   const { data: recordsData, isLoading } = useQuery({
     queryKey: ["admin", "discipline"],
@@ -109,6 +128,24 @@ export function AdminDisciplineTab() {
   });
 
   const records = recordsData ?? [];
+
+  const filteredRecords = useMemo(() => {
+    const q = searchQ.trim().toLowerCase();
+    return records.filter((record) => {
+      if (houseFilter !== "ALL" && record.user?.house?.toUpperCase() !== houseFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (record.user?.name ?? "").toLowerCase().includes(q) ||
+        (record.user?.email ?? "").toLowerCase().includes(q) ||
+        record.violation.toLowerCase().includes(q) ||
+        (record.termName ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [records, searchQ, houseFilter]);
+
+  const hasActiveFilter = searchQ.trim().length > 0 || houseFilter !== "ALL";
 
   const totalPointsDocked = useMemo(
     () => records.reduce((sum, item) => sum + (Number(item.pointsDeducted) || 0), 0),
@@ -150,6 +187,86 @@ export function AdminDisciplineTab() {
         </Button>
       </div>
 
+      {feedback ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-xl border border-house-green/30 bg-house-green/10 px-4 py-2.5 text-xs font-medium text-house-green"
+        >
+          <span>{feedback}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-house-green transition-colors duration-100 hover-fine:hover:bg-house-green/15"
+            aria-label="Dismiss confirmation"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      ) : null}
+
+      {/* Filter toolbar */}
+      {records.length > 0 ? (
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative w-full sm:w-64">
+              <Search
+                size={14}
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                placeholder="Search student or infraction…"
+                aria-label="Search discipline log"
+                className="h-9 pl-8 text-sm"
+              />
+            </div>
+            <div
+              role="group"
+              aria-label="Filter by house"
+              className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-secondary/45 p-1"
+            >
+              {HOUSE_FILTERS.map((h) => (
+                <button
+                  key={h.id}
+                  type="button"
+                  aria-pressed={houseFilter === h.id}
+                  onClick={() => setHouseFilter(h.id)}
+                  className={cn(
+                    "min-h-[28px] cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors duration-100",
+                    houseFilter === h.id
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover-fine:hover:text-foreground",
+                  )}
+                >
+                  {h.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+              Showing {filteredRecords.length} of {records.length}
+            </span>
+            {hasActiveFilter ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  setSearchQ("");
+                  setHouseFilter("ALL");
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       {/* Discipline records table */}
       <div className="overflow-hidden rounded-2xl border border-border bg-card">
         {isLoading ? (
@@ -173,6 +290,26 @@ export function AdminDisciplineTab() {
             <p className="m-0 max-w-md text-xs text-muted-foreground [text-wrap:pretty]">
               All four houses have a clean record this term.
             </p>
+          </div>
+        ) : filteredRecords.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-12 text-center">
+            <p className="m-0 text-sm font-semibold text-foreground">
+              No penalties match your filter
+            </p>
+            <p className="m-0 text-xs text-muted-foreground">
+              Try a different house or clear the search query.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSearchQ("");
+                setHouseFilter("ALL");
+              }}
+            >
+              Clear filters
+            </Button>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -200,7 +337,7 @@ export function AdminDisciplineTab() {
                 </tr>
               </thead>
               <tbody>
-                {records.map((record) => {
+                {filteredRecords.map((record) => {
                   const studentId = record.userId ?? record.user?.id;
                   return (
                     <tr
@@ -271,6 +408,7 @@ export function AdminDisciplineTab() {
       <LogPenaltyModal
         open={isModalOpen}
         onOpenChange={setIsModalOpen}
+        onLogged={(summary) => setFeedback(summary)}
       />
     </div>
   );
@@ -279,12 +417,14 @@ export function AdminDisciplineTab() {
 interface LogPenaltyModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onLogged: (summary: string) => void;
 }
 
-function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
+function LogPenaltyModal({ open, onOpenChange, onLogged }: LogPenaltyModalProps) {
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchStudentResult[]>([]);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
   const [selectedUser, setSelectedUser] = useState<SearchStudentResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -300,6 +440,7 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
     if (!open) {
       setSearchQuery("");
       setSearchResults([]);
+      setHighlightedIndex(0);
       setSelectedUser(null);
       setErrorMsg(null);
       setFormData({
@@ -315,6 +456,7 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
     const trimmed = searchQuery.trim();
     if (trimmed.length < 2) {
       setSearchResults([]);
+      setHighlightedIndex(0);
       setIsSearching(false);
       return;
     }
@@ -327,10 +469,12 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
         const res = await api.get(`/admin/users/search?q=${encodeURIComponent(trimmed)}`);
         if (!cancelled) {
           setSearchResults((res.data.users ?? []) as SearchStudentResult[]);
+          setHighlightedIndex(0);
         }
       } catch {
         if (!cancelled) {
           setSearchResults([]);
+          setHighlightedIndex(0);
         }
       } finally {
         if (!cancelled) {
@@ -357,9 +501,13 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
       });
     },
     onSuccess: () => {
+      const studentName = selectedUser?.name ?? "student";
+      const pts = Number(formData.pointsDeducted) || 0;
       setErrorMsg(null);
       queryClient.invalidateQueries({ queryKey: ["admin", "discipline"] });
+      queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
       queryClient.invalidateQueries({ queryKey: ["leaderboard", "house-score"] });
+      onLogged(`Logged -${pts} pts penalty for ${studentName}.`);
       onOpenChange(false);
     },
     onError: (err: unknown) => {
@@ -378,6 +526,27 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
     formData.pointsDeducted <= 10000 &&
     !submitMutation.isPending;
 
+  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (searchResults.length === 0) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setHighlightedIndex((prev) => (prev + 1) % searchResults.length);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setHighlightedIndex((prev) => (prev - 1 + searchResults.length) % searchResults.length);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const target = searchResults[highlightedIndex];
+      if (target) {
+        setSelectedUser(target);
+        setErrorMsg(null);
+      }
+    } else if (event.key === "Escape") {
+      setSearchQuery("");
+      setSearchResults([]);
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg border-border bg-popover text-popover-foreground">
@@ -393,207 +562,269 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4 py-1">
-          {!selectedUser ? (
-            <div className="space-y-2">
-              <Label htmlFor="discipline-student-search">Search student</Label>
-              <div className="relative">
-                <Search
-                  size={15}
-                  aria-hidden
-                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                  id="discipline-student-search"
-                  autoFocus
-                  placeholder="Search by student name or college email…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9"
-                />
-              </div>
-
-              {searchQuery.trim().length >= 2 ? (
-                <div
-                  role="listbox"
-                  aria-label="Matching students"
-                  className="max-h-56 overflow-y-auto rounded-xl border border-border bg-card divide-y divide-border"
-                >
-                  {isSearching ? (
-                    <div className="flex items-center gap-2 px-3.5 py-3 text-xs text-muted-foreground">
-                      <CryptidStrobeSpinner size={13} className="text-[#FF5400]" aria-hidden />
-                      <span>Searching student directory…</span>
-                    </div>
-                  ) : searchResults.length === 0 ? (
-                    <div className="px-3.5 py-3 text-xs text-muted-foreground">
-                      No matching student accounts for "{searchQuery.trim()}".
-                    </div>
-                  ) : (
-                    searchResults.map((student) => (
-                      <button
-                        key={student.id}
-                        type="button"
-                        role="option"
-                        aria-selected={false}
-                        onClick={() => {
-                          setSelectedUser(student);
-                          setErrorMsg(null);
-                        }}
-                        className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors duration-100 hover-fine:hover:bg-secondary/70"
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium text-foreground">
-                            {student.name}
-                          </div>
-                          <div className="truncate font-mono text-xs text-muted-foreground">
-                            {student.email}
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          {typeof student.points === "number" ? (
-                            <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                              {student.points} pts
-                            </span>
-                          ) : null}
-                          <HouseBadge house={student.house} />
-                        </div>
-                      </button>
-                    ))
-                  )}
-                </div>
-              ) : (
-                <p className="m-0 text-xs text-muted-foreground">
-                  Type at least 2 characters to search active students.
-                </p>
-              )}
-            </div>
-          ) : (
-            <>
-              {/* Target student summary card */}
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/65 px-3.5 py-2.5">
-                <div className="min-w-0">
-                  <div className="font-mono text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-                    Selected student
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-foreground">
-                      {selectedUser.name}
-                    </span>
-                    <HouseBadge house={selectedUser.house} />
-                    {typeof selectedUser.points === "number" ? (
-                      <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                        ({selectedUser.points} pts)
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="truncate font-mono text-xs text-muted-foreground">
-                    {selectedUser.email}
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => setSelectedUser(null)}
-                >
-                  Change
-                </Button>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="discipline-violation">Infraction details</Label>
-                <Textarea
-                  id="discipline-violation"
-                  required
-                  rows={3}
-                  value={formData.violation}
-                  onChange={(e) =>
-                    setFormData({ ...formData, violation: e.target.value })
-                  }
-                  placeholder="e.g. Sharing active CTF flags across teams during internal qualifier"
-                  className="resize-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="discipline-points">Points deducted</Label>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (canSubmit) submitMutation.mutate();
+          }}
+          className="flex flex-col gap-4"
+        >
+          <div className="flex flex-col gap-4 py-1">
+            {!selectedUser ? (
+              <div className="space-y-2">
+                <Label htmlFor="discipline-student-search">Search student</Label>
+                <div className="relative">
+                  <Search
+                    size={15}
+                    aria-hidden
+                    className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+                  />
                   <Input
-                    id="discipline-points"
-                    required
-                    type="number"
-                    min={1}
-                    max={10000}
-                    value={formData.pointsDeducted}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        pointsDeducted: Number(e.target.value),
+                    id="discipline-student-search"
+                    autoFocus
+                    role="combobox"
+                    aria-expanded={searchQuery.trim().length >= 2}
+                    aria-controls="discipline-student-listbox"
+                    aria-activedescendant={
+                      searchResults[highlightedIndex]
+                        ? `discipline-student-opt-${searchResults[highlightedIndex].id}`
+                        : undefined
+                    }
+                    placeholder="Search by student name or college email…"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={handleSearchKeyDown}
+                    className="pl-9"
+                  />
+                </div>
+
+                {searchQuery.trim().length >= 2 ? (
+                  <div
+                    id="discipline-student-listbox"
+                    role="listbox"
+                    aria-label="Matching students"
+                    className="max-h-56 overflow-y-auto rounded-xl border border-border bg-card divide-y divide-border"
+                  >
+                    {isSearching ? (
+                      <div className="flex items-center gap-2 px-3.5 py-3 text-xs text-muted-foreground">
+                        <CryptidStrobeSpinner size={13} className="text-[#FF5400]" aria-hidden />
+                        <span>Searching student directory…</span>
+                      </div>
+                    ) : searchResults.length === 0 ? (
+                      <div className="px-3.5 py-3 text-xs text-muted-foreground">
+                        No matching student accounts for &quot;{searchQuery.trim()}&quot;.
+                      </div>
+                    ) : (
+                      searchResults.map((student, idx) => {
+                        const isHighlighted = idx === highlightedIndex;
+                        return (
+                          <button
+                            key={student.id}
+                            id={`discipline-student-opt-${student.id}`}
+                            type="button"
+                            role="option"
+                            aria-selected={isHighlighted}
+                            onMouseEnter={() => setHighlightedIndex(idx)}
+                            onClick={() => {
+                              setSelectedUser(student);
+                              setErrorMsg(null);
+                            }}
+                            className={cn(
+                              "flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors duration-100",
+                              isHighlighted
+                                ? "bg-secondary/85"
+                                : "hover-fine:hover:bg-secondary/60",
+                            )}
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate text-sm font-medium text-foreground">
+                                {student.name}
+                              </div>
+                              <div className="truncate font-mono text-xs text-muted-foreground">
+                                {student.email}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              {typeof student.points === "number" ? (
+                                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                                  {student.points} pts
+                                </span>
+                              ) : null}
+                              <HouseBadge house={student.house} />
+                            </div>
+                          </button>
+                        );
                       })
-                    }
-                    className="font-mono tabular-nums"
-                  />
+                    )}
+                  </div>
+                ) : (
+                  <p className="m-0 text-xs text-muted-foreground">
+                    Type at least 2 characters, then use ↑/↓ and Enter to select a student.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <>
+                {/* Target student summary card */}
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/65 px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <div className="font-mono text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Selected student
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-semibold text-foreground">
+                        {selectedUser.name}
+                      </span>
+                      <HouseBadge house={selectedUser.house} />
+                      {typeof selectedUser.points === "number" ? (
+                        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                          ({selectedUser.points} pts)
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="truncate font-mono text-xs text-muted-foreground">
+                      {selectedUser.email}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => setSelectedUser(null)}
+                  >
+                    Change
+                  </Button>
                 </div>
+
                 <div className="space-y-1.5">
-                  <Label htmlFor="discipline-term">Term label</Label>
-                  <Input
-                    id="discipline-term"
-                    value={formData.termName}
+                  <Label htmlFor="discipline-violation">Infraction details</Label>
+                  <Textarea
+                    id="discipline-violation"
+                    required
+                    rows={3}
+                    value={formData.violation}
                     onChange={(e) =>
-                      setFormData({ ...formData, termName: e.target.value })
+                      setFormData({ ...formData, violation: e.target.value })
                     }
-                    placeholder="Current"
+                    placeholder="e.g. Sharing active CTF flags across teams during internal qualifier"
+                    className="resize-none"
                   />
                 </div>
-              </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="discipline-evidence">Evidence URL (optional)</Label>
-                <Input
-                  id="discipline-evidence"
-                  type="url"
-                  value={formData.evidence}
-                  onChange={(e) =>
-                    setFormData({ ...formData, evidence: e.target.value })
-                  }
-                  placeholder="https://…"
-                />
-              </div>
-
-              {errorMsg ? (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-house-red/30 bg-house-red/10 px-3.5 py-2.5 text-xs font-medium text-house-red"
-                >
-                  {errorMsg}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor="discipline-points">Severity &amp; points deducted</Label>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      Quick presets
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Penalty severity presets">
+                    {SEVERITY_PRESETS.map((preset) => {
+                      const active = formData.pointsDeducted === preset.points;
+                      return (
+                        <button
+                          key={preset.points}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              pointsDeducted: preset.points,
+                            }))
+                          }
+                          className={cn(
+                            "min-h-[28px] cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-xs font-medium transition-colors duration-100",
+                            active
+                              ? "border-house-red/40 bg-house-red/12 text-house-red"
+                              : "border-border bg-secondary/50 text-muted-foreground hover-fine:hover:text-foreground",
+                          )}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              ) : null}
-            </>
-          )}
-        </div>
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
-          {selectedUser ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="discipline-points">Custom points</Label>
+                    <Input
+                      id="discipline-points"
+                      required
+                      type="number"
+                      min={1}
+                      max={10000}
+                      value={formData.pointsDeducted}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          pointsDeducted: Number(e.target.value),
+                        })
+                      }
+                      className="font-mono tabular-nums"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="discipline-term">Term label</Label>
+                    <Input
+                      id="discipline-term"
+                      value={formData.termName}
+                      onChange={(e) =>
+                        setFormData({ ...formData, termName: e.target.value })
+                      }
+                      placeholder="Current"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="discipline-evidence">Evidence URL (optional)</Label>
+                  <Input
+                    id="discipline-evidence"
+                    type="url"
+                    value={formData.evidence}
+                    onChange={(e) =>
+                      setFormData({ ...formData, evidence: e.target.value })
+                    }
+                    placeholder="https://…"
+                  />
+                </div>
+
+                {errorMsg ? (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-house-red/30 bg-house-red/10 px-3.5 py-2.5 text-xs font-medium text-house-red"
+                  >
+                    {errorMsg}
+                  </div>
+                ) : null}
+              </>
+            )}
+          </div>
+
+          <DialogFooter>
             <Button
               type="button"
-              loading={submitMutation.isPending}
-              disabled={!canSubmit}
-              onClick={() => submitMutation.mutate()}
-              className="bg-house-red text-white hover-fine:hover:opacity-92"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
             >
-              {submitMutation.isPending
-                ? "Logging penalty…"
-                : `Deduct ${Number.isFinite(formData.pointsDeducted) && formData.pointsDeducted > 0 ? formData.pointsDeducted : 0} pts`}
+              Cancel
             </Button>
-          ) : null}
-        </DialogFooter>
+            {selectedUser ? (
+              <Button
+                type="submit"
+                loading={submitMutation.isPending}
+                disabled={!canSubmit}
+                className="bg-house-red text-white hover-fine:hover:opacity-92"
+              >
+                {submitMutation.isPending
+                  ? "Logging penalty…"
+                  : `Deduct ${Number.isFinite(formData.pointsDeducted) && formData.pointsDeducted > 0 ? formData.pointsDeducted : 0} pts`}
+              </Button>
+            ) : null}
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

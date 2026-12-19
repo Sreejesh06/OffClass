@@ -474,7 +474,7 @@ export function IsometricNotaryPipeline({
             aria-hidden="true"
           />
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            ADR-01 · Department Database → Polygon Amoy
+            Verification Pipeline · Department Database → Polygon Amoy
           </span>
         </div>
 
@@ -484,7 +484,7 @@ export function IsometricNotaryPipeline({
             aria-pressed={isSimulatorOpen}
             onClick={() => setSimToggleOverride(!isSimulatorOpen)}
             className={cx(
-              'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold transition-[transform,background-color,color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]',
+              'inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-mono text-[11px] font-semibold transition-[transform,background-color,color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]',
               isSimulatorOpen
                 ? 'border-[#FF5400] bg-[#FF5400] text-white'
                 : 'border-border bg-secondary/70 text-foreground hover-fine:hover:border-[#FF5400]/50',
@@ -1311,7 +1311,7 @@ export function IsometricNotaryPipeline({
                   aria-selected={isSelected}
                   onClick={() => selectStage(stage.id)}
                   className={cx(
-                    'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums',
+                    'inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold tabular-nums',
                     'transition-[transform,background-color,color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]',
                     isSelected
                       ? 'text-white shadow-xs'
@@ -1438,7 +1438,7 @@ export function IsometricNotaryPipeline({
                     type="button"
                     onClick={() => applyPreset(btn.id)}
                     className={cx(
-                      'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[11px] font-semibold transition-[transform,background-color,color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]',
+                      'inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-mono text-[11px] font-semibold transition-[transform,background-color,color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]',
                       active
                         ? isTamperBtn
                           ? 'border-[var(--house-red)] bg-[var(--house-red)] text-white'
@@ -1454,11 +1454,15 @@ export function IsometricNotaryPipeline({
 
             {/* Live Editable Record Fields */}
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
-              <label className="sm:col-span-5 block space-y-1">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="sm:col-span-5 space-y-1">
+                <label
+                  htmlFor="notary-sim-title"
+                  className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                >
                   Record title (editable)
-                </span>
+                </label>
                 <input
+                  id="notary-sim-title"
                   type="text"
                   value={simTitle}
                   onChange={(e) => {
@@ -1467,14 +1471,19 @@ export function IsometricNotaryPipeline({
                   }}
                   className="h-9 w-full rounded-xl border border-border bg-card px-3 font-mono text-xs text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20"
                 />
-              </label>
+              </div>
 
-              <label className="sm:col-span-3 block space-y-1">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="sm:col-span-3 space-y-1">
+                <label
+                  htmlFor="notary-sim-points"
+                  className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                >
                   Points
-                </span>
+                </label>
                 <input
+                  id="notary-sim-points"
                   type="number"
+                  inputMode="numeric"
                   value={simPoints}
                   onChange={(e) => {
                     setSimPreset('custom');
@@ -1482,7 +1491,7 @@ export function IsometricNotaryPipeline({
                   }}
                   className="h-9 w-full rounded-xl border border-border bg-card px-3 font-mono text-xs text-foreground tabular-nums outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20"
                 />
-              </label>
+              </div>
 
               <div className="sm:col-span-4 flex flex-col justify-end">
                 <div className="h-9 flex items-center justify-between rounded-xl border border-border bg-secondary/50 px-3 font-mono text-[11px] text-muted-foreground tabular-nums">

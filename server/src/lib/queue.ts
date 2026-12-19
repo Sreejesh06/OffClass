@@ -15,11 +15,10 @@ interface QueueConfig {
 }
 
 const QUEUE_CONFIGS: Record<string, QueueConfig> = {
-  codeforces: { concurrency: 5, rateMax: 10, rateDuration: 1000 },
-  leetcode:   { concurrency: 3, rateMax: 5,  rateDuration: 1000 },
-  gfg:        { concurrency: 3, rateMax: 5,  rateDuration: 1000 },
-  htb:        { concurrency: 2, rateMax: 3,  rateDuration: 1000 },
-  thm:        { concurrency: 3, rateMax: 5,  rateDuration: 1000 },
+  codeforces: { concurrency: 2, rateMax: 1, rateDuration: 2500 },
+  leetcode:   { concurrency: 3, rateMax: 3, rateDuration: 1000 },
+  gfg:        { concurrency: 3, rateMax: 5, rateDuration: 1000 },
+  htb:        { concurrency: 1, rateMax: 1, rateDuration: 4500 },
   github:     { concurrency: 5, rateMax: 10, rateDuration: 1000 },
 };
 

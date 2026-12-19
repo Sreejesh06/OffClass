@@ -1,15 +1,27 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowRight,
   ArrowUpRight,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Download,
   ExternalLink,
   FileSpreadsheet,
   Image as ImageIcon,
   RotateCcw,
+  Search,
+  X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -48,16 +60,15 @@ import {
   AdminDisciplineTab,
   type DisciplineRecord,
 } from "../components/AdminDisciplineTab";
-import {
-  AdminRubricTab,
-  type RubricItem,
-} from "../components/AdminRubricTab";
+import { AdminRubricTab } from "../components/AdminRubricTab";
 import { AdminImportTab } from "../components/AdminImportTab";
 import { AdminParticipationTab } from "../components/AdminParticipationTab";
+import { AdminIamTab } from "../components/AdminIamTab";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../lib/api";
 
 type AdminTabId =
+  | "iam"
   | "fulfillment"
   | "approvals"
   | "import"
@@ -261,11 +272,84 @@ function getComplaintStatusMeta(status: string): {
   }
 }
 
+type AdminTabGroupId = "triage" | "tracking" | "setup";
+
+const HOUSE_FILTER_OPTIONS = [
+  { id: "ALL", label: "All houses" },
+  { id: "RED", label: "Red" },
+  { id: "BLUE", label: "Blue" },
+  { id: "GREEN", label: "Green" },
+  { id: "PURPLE", label: "Purple" },
+] as const;
+
+const APPROVAL_TYPE_FILTERS = [
+  { id: "ALL", label: "All types" },
+  { id: "CERTIFICATE", label: "Certificates" },
+  { id: "ACHIEVEMENT", label: "Achievements" },
+  { id: "HOUSE_TRANSFER", label: "House transfers" },
+] as const;
+
+const COMPLAINT_STATUS_FILTERS = [
+  { id: "OPEN", label: "Open" },
+  { id: "PUBLISHED", label: "Resolved" },
+  { id: "REJECTED", label: "Rejected" },
+  { id: "ALL", label: "All" },
+] as const;
+
+const COMPLAINT_CATEGORY_FILTERS = [
+  { id: "ALL", label: "All categories" },
+  { id: "GRADING", label: "Grading" },
+  { id: "HARASSMENT", label: "Harassment" },
+  { id: "PLATFORM_BUG", label: "Platform" },
+  { id: "OTHER", label: "General" },
+] as const;
+
+const TERM_LABEL_PRESETS = ["Odd Sem 2026", "Even Sem 2026"] as const;
+
+function extractApiError(err: unknown, fallback: string): string {
+  const maybeAxios = err as { response?: { data?: { error?: string } } };
+  return maybeAxios?.response?.data?.error || fallback;
+}
+
+function cleanApprovalDescription(description: string): string {
+  return description
+    .replace(/^Certificate uploaded:\s*/i, "")
+    .replace(/^Achievement:\s*/i, "")
+    .trim();
+}
+
 export function AdminDashboard() {
-  const { user } = useAuth();
+  const { user, hasPermission, canAccessAdminConsole } = useAuth();
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<AdminTabId>("fulfillment");
+  const [activeTab, setActiveTab] = useState<AdminTabId>("approvals");
+  const hasManualTabPick = useRef(false);
+  const hasAutoPickedTab = useRef(false);
+
+  const [queueFeedback, setQueueFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [inspectingCertId, setInspectingCertId] = useState<string | null>(null);
+
+  // Inline 2-step confirmation state for destructive/reject actions
+  const [confirmingFulfillId, setConfirmingFulfillId] = useState<string | null>(null);
+  const [confirmingApprovalId, setConfirmingApprovalId] = useState<string | null>(null);
+  const [confirmingComplaintId, setConfirmingComplaintId] = useState<string | null>(null);
+
+  // Triage queue search & filter facets
+  const [fulfillSearch, setFulfillSearch] = useState("");
+  const [fulfillHouse, setFulfillHouse] = useState<string>("ALL");
+  const [approvalSearch, setApprovalSearch] = useState("");
+  const [approvalType, setApprovalType] = useState<string>("ALL");
+  const [approvalHouse, setApprovalHouse] = useState<string>("ALL");
+  const [complaintSearch, setComplaintSearch] = useState("");
+  const [complaintStatus, setComplaintStatus] = useState<string>("OPEN");
+  const [complaintCategory, setComplaintCategory] = useState<string>("ALL");
+  const [riskSearch, setRiskSearch] = useState("");
+  const [riskHouse, setRiskHouse] = useState<string>("ALL");
+  const [copiedRiskEmails, setCopiedRiskEmails] = useState(false);
+
   const [termResetName, setTermResetName] = useState("");
   const [isResettingTerm, setIsResettingTerm] = useState(false);
   const [resetSuccessMsg, setResetSuccessMsg] = useState<string | null>(null);
@@ -275,6 +359,12 @@ export function AdminDashboard() {
   const [lightbox, setLightbox] = useState<AttachmentLightboxState | null>(null);
   const [isExporting, setIsExporting] = useState<"csv" | "json" | null>(null);
   const [exportErrorMsg, setExportErrorMsg] = useState<string | null>(null);
+  const [exportSuccessMsg, setExportSuccessMsg] = useState<string | null>(null);
+
+  const selectTab = (id: AdminTabId) => {
+    hasManualTabPick.current = true;
+    setActiveTab(id);
+  };
 
   // Faculty / Admin 2FA Enrollment State
   const [totpSetupData, setTotpSetupData] = useState<{
@@ -289,14 +379,28 @@ export function AdminDashboard() {
 
   const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const isAuthorized = user?.role === "ADMIN" || user?.role === "TEACHER";
+  const isAuthorized = canAccessAdminConsole;
+  const canFulfill = hasPermission("redemptions:fulfill");
+  const canReviewApprovals = hasPermission("approvals:review");
+  const canImportSheets = hasPermission("import:sheets");
+  const canViewParticipation = hasPermission("participation:view");
+  const canManageDiscipline = hasPermission("discipline:manage");
+  const canModerateComplaints = hasPermission("complaints:moderate");
+  const canViewRubric =
+    hasPermission("rubric:edit") ||
+    canReviewApprovals ||
+    canImportSheets ||
+    canViewParticipation;
+  const canExportReports = hasPermission("reports:export");
+  const canResetTerm = hasPermission("term:reset");
+  const canManageIam = hasPermission("iam:manage");
 
   // 1. FULFILLMENT QUEUE
   const { data: fulfillments = [], isLoading: loadingFills } = useQuery<
     RedemptionQueueItem[]
   >({
     queryKey: ["admin-fulfillment"],
-    enabled: isAuthorized,
+    enabled: isAuthorized && canFulfill,
     queryFn: async () => {
       const res = await api.get("/admin/redemptions");
       return (res.data.redemptions ?? []) as RedemptionQueueItem[];
@@ -310,18 +414,40 @@ export function AdminDashboard() {
     }: {
       redemptionId: string;
       action: "fulfill" | "reject";
+      perkName?: string;
+      studentName?: string;
     }) => {
       await api.patch(`/admin/redemptions/${redemptionId}`, { action });
     },
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
+      setConfirmingFulfillId(null);
+      const perkLabel = vars.perkName || "perk";
+      const studentLabel = vars.studentName ? ` for ${vars.studentName}` : "";
+      setQueueFeedback({
+        type: "success",
+        text:
+          vars.action === "fulfill"
+            ? `Marked ${perkLabel} fulfilled${studentLabel}.`
+            : `Rejected ${perkLabel} and refunded points${studentLabel}.`,
+      });
       queryClient.invalidateQueries({ queryKey: ["admin-fulfillment"] });
+    },
+    onError: (err) => {
+      setConfirmingFulfillId(null);
+      setQueueFeedback({
+        type: "error",
+        text: extractApiError(
+          err,
+          "Could not update perk request. Check your connection and try again.",
+        ),
+      });
     },
   });
 
   // 2. POINT APPROVALS QUEUE
   const { data: approvalsData, isLoading: loadingApprovals } = useQuery({
     queryKey: ["admin-approvals"],
-    enabled: isAuthorized,
+    enabled: isAuthorized && canReviewApprovals,
     queryFn: async () => {
       const res = await api.get("/admin/approvals");
       return res.data;
@@ -334,7 +460,7 @@ export function AdminDashboard() {
       ? approvalsData
       : [];
 
-  // Bulk approval of imported achievements (the endpoint already accepts a list of ids).
+  // Bulk approval across any pending submissions (certificates, achievements, house transfers).
   const [selectedApprovalIds, setSelectedApprovalIds] = useState<Set<string>>(new Set());
   const toggleApproval = (id: string) =>
     setSelectedApprovalIds((prev) => {
@@ -347,9 +473,23 @@ export function AdminDashboard() {
     mutationFn: async (ids: string[]) => {
       await api.post("/admin/approve", { items: ids, action: "approve" });
     },
-    onSuccess: () => {
+    onSuccess: (_res, ids) => {
       setSelectedApprovalIds(new Set());
+      setConfirmingApprovalId(null);
+      setQueueFeedback({
+        type: "success",
+        text: `Approved ${ids.length} ${ids.length === 1 ? "submission" : "submissions"}.`,
+      });
       queryClient.invalidateQueries({ queryKey: ["admin-approvals"] });
+    },
+    onError: (err) => {
+      setQueueFeedback({
+        type: "error",
+        text: extractApiError(
+          err,
+          "Could not approve selected submissions. Refresh and try again.",
+        ),
+      });
     },
   });
 
@@ -358,21 +498,52 @@ export function AdminDashboard() {
     .map((a) => a.id);
 
   const approveMutation = useMutation({
-    mutationFn: async ({ id, approved }: { id: string; approved: boolean }) => {
+    mutationFn: async ({
+      id,
+      approved,
+    }: {
+      id: string;
+      approved: boolean;
+      studentName?: string;
+    }) => {
       await api.post("/admin/approve", {
         items: [id],
         action: approved ? "approve" : "reject",
       });
     },
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
+      setConfirmingApprovalId(null);
+      setSelectedApprovalIds((prev) => {
+        if (!prev.has(vars.id)) return prev;
+        const next = new Set(prev);
+        next.delete(vars.id);
+        return next;
+      });
+      const who = vars.studentName ? ` for ${vars.studentName}` : "";
+      setQueueFeedback({
+        type: "success",
+        text: vars.approved
+          ? `Approved point submission${who}.`
+          : `Rejected point submission${who}.`,
+      });
       queryClient.invalidateQueries({ queryKey: ["admin-approvals"] });
+    },
+    onError: (err) => {
+      setConfirmingApprovalId(null);
+      setQueueFeedback({
+        type: "error",
+        text: extractApiError(
+          err,
+          "Could not update point submission. Refresh and try again.",
+        ),
+      });
     },
   });
 
   // 3. ZERO-KNOWLEDGE GRIEVANCES
   const { data: complaintsData, isLoading: loadingComplaints } = useQuery({
     queryKey: ["admin-complaints"],
-    enabled: isAuthorized,
+    enabled: isAuthorized && canModerateComplaints,
     queryFn: async () => {
       const res = await api.get("/complaints/admin");
       return res.data;
@@ -399,19 +570,37 @@ export function AdminDashboard() {
       id: string;
       status: string;
       adminNotes: string;
+      trackingCode?: string;
     }) => {
       await api.patch(`/complaints/admin/${id}`, { status, adminNotes });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-complaints"] });
+    onSuccess: (_res, vars) => {
+      setConfirmingComplaintId(null);
       setExpandedComplaint(null);
+      const statusLabel = getComplaintStatusMeta(vars.status).label;
+      const code = vars.trackingCode ? ` ${vars.trackingCode}` : "";
+      setQueueFeedback({
+        type: "success",
+        text: `Updated complaint${code} to ${statusLabel}.`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["admin-complaints"] });
+    },
+    onError: (err) => {
+      setConfirmingComplaintId(null);
+      setQueueFeedback({
+        type: "error",
+        text: extractApiError(
+          err,
+          "Could not update complaint status. Check your connection and try again.",
+        ),
+      });
     },
   });
 
   // 4. AT-RISK STUDENTS
   const { data: riskData, isLoading: loadingRisk } = useQuery({
     queryKey: ["admin-risk"],
-    enabled: isAuthorized,
+    enabled: isAuthorized && canViewParticipation,
     queryFn: async () => {
       const res = await api.get("/admin/students/at-risk");
       return res.data;
@@ -421,44 +610,50 @@ export function AdminDashboard() {
   const riskStudents: AtRiskStudent[] =
     (riskData?.students as AtRiskStudent[] | undefined) ?? [];
 
-  // 5. DISCIPLINE & RUBRIC COUNTS (shared queryKeys with child tabs — zero duplicate requests)
+  // 5. DISCIPLINE COUNT (shared queryKey with child tab — zero duplicate requests)
   const { data: disciplineRecords = [] } = useQuery<DisciplineRecord[]>({
     queryKey: ["admin", "discipline"],
-    enabled: isAuthorized,
+    enabled: isAuthorized && canManageDiscipline,
     queryFn: async () => {
       const res = await api.get("/admin/discipline");
       return (res.data.records ?? []) as DisciplineRecord[];
     },
   });
 
-  const { data: rubricItems = [] } = useQuery<RubricItem[]>({
-    queryKey: ["admin", "rubric"],
-    enabled: isAuthorized,
-    queryFn: async () => {
-      const res = await api.get("/admin/rubric");
-      return (res.data.rubric ?? []) as RubricItem[];
-    },
-  });
-
-  const handleApprove = (id: string, approved: boolean) => {
-    approveMutation.mutate({ id, approved });
+  const handleApprove = (id: string, approved: boolean, studentName?: string) => {
+    approveMutation.mutate({ id, approved, studentName });
   };
 
-  const handleSaveNotes = (id: string, newStatus: string) => {
+  const handleSaveNotes = (id: string, newStatus: string, trackingCode?: string) => {
     const fallbackNotes =
       complaints.find((item) => item.id === id)?.adminNotes ?? "";
     const adminNotes = editingNotes[id] ?? fallbackNotes;
-    complaintMutation.mutate({ id, status: newStatus, adminNotes });
+    complaintMutation.mutate({ id, status: newStatus, adminNotes, trackingCode });
   };
 
   const handleInspectCertificate = async (certId: string) => {
+    if (inspectingCertId) return;
+    setInspectingCertId(certId);
     try {
       const res = await api.get(`/integrations/certs/${certId}/view`);
       if (res.data?.url) {
         window.open(res.data.url, "_blank", "noopener,noreferrer");
+      } else {
+        setQueueFeedback({
+          type: "error",
+          text: "No certificate file URL was returned. The upload may no longer exist.",
+        });
       }
-    } catch {
-      // Ignore if file was removed or storage is offline
+    } catch (err: unknown) {
+      setQueueFeedback({
+        type: "error",
+        text: extractApiError(
+          err,
+          "Could not open certificate file. The upload may have been removed or storage is offline.",
+        ),
+      });
+    } finally {
+      setInspectingCertId(null);
     }
   };
 
@@ -475,6 +670,7 @@ export function AdminDashboard() {
     if (isExporting) return;
     setIsExporting(format);
     setExportErrorMsg(null);
+    setExportSuccessMsg(null);
     try {
       const res = await api.get(`/admin/export/students?format=${format}`);
       const dateStamp = new Date().toISOString().slice(0, 10);
@@ -487,6 +683,9 @@ export function AdminDashboard() {
         anchor.download = `cryptid-students-${dateStamp}.csv`;
         anchor.click();
         URL.revokeObjectURL(url);
+        const msg = `Downloaded CSV student report (cryptid-students-${dateStamp}.csv).`;
+        setExportSuccessMsg(msg);
+        setQueueFeedback({ type: "success", text: msg });
         return;
       }
 
@@ -513,6 +712,9 @@ export function AdminDashboard() {
         anchor.download = `cryptid-students-${dateStamp}.json`;
         anchor.click();
         URL.revokeObjectURL(url);
+        const msg = `Downloaded JSON student report (${rawStudents.length} records).`;
+        setExportSuccessMsg(msg);
+        setQueueFeedback({ type: "success", text: msg });
         return;
       }
 
@@ -526,7 +728,6 @@ export function AdminDashboard() {
         "HackTheBox",
         "Codeforces",
         "LeetCode",
-        "TryHackMe",
         "GeeksforGeeks",
       ];
 
@@ -547,7 +748,6 @@ export function AdminDashboard() {
           byProvider.get("HTB") ?? "",
           byProvider.get("CODEFORCES") ?? "",
           byProvider.get("LEETCODE") ?? "",
-          byProvider.get("THM") ?? "",
           byProvider.get("GFG") ?? "",
         ]
           .map(escapeCsvCell)
@@ -562,12 +762,16 @@ export function AdminDashboard() {
       anchor.download = `cryptid-students-${dateStamp}.csv`;
       anchor.click();
       URL.revokeObjectURL(url);
+      const msg = `Downloaded CSV student report (${rawStudents.length} records).`;
+      setExportSuccessMsg(msg);
+      setQueueFeedback({ type: "success", text: msg });
     } catch (err: unknown) {
-      const maybeAxios = err as { response?: { data?: { error?: string } } };
-      setExportErrorMsg(
-        maybeAxios?.response?.data?.error ??
-          "Could not export student list. Wait a moment and try again.",
+      const errText = extractApiError(
+        err,
+        "Could not export student list. Wait a moment and try again.",
       );
+      setExportErrorMsg(errText);
+      setQueueFeedback({ type: "error", text: errText });
     } finally {
       setIsExporting(null);
     }
@@ -639,6 +843,162 @@ export function AdminDashboard() {
     }
   };
 
+  // Filtered triage queues (100% client-side over existing payloads)
+  const filteredFulfillments = useMemo(() => {
+    const q = fulfillSearch.trim().toLowerCase();
+    return fulfillments.filter((f) => {
+      if (
+        fulfillHouse !== "ALL" &&
+        (f.user?.house ?? "").toUpperCase() !== fulfillHouse
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (f.user?.name ?? "").toLowerCase().includes(q) ||
+        (f.user?.email ?? "").toLowerCase().includes(q) ||
+        (f.perkItem?.name ?? "").toLowerCase().includes(q) ||
+        (f.ticketCode ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [fulfillments, fulfillSearch, fulfillHouse]);
+
+  const filteredApprovals = useMemo(() => {
+    const q = approvalSearch.trim().toLowerCase();
+    return approvals.filter((a) => {
+      if (approvalType !== "ALL" && a.type.toUpperCase() !== approvalType) {
+        return false;
+      }
+      if (
+        approvalHouse !== "ALL" &&
+        (a.studentHouse ?? "").toUpperCase() !== approvalHouse
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        a.studentName.toLowerCase().includes(q) ||
+        a.description.toLowerCase().includes(q) ||
+        formatSubmissionType(a.type).toLowerCase().includes(q)
+      );
+    });
+  }, [approvals, approvalSearch, approvalType, approvalHouse]);
+
+  const filteredComplaints = useMemo(() => {
+    const q = complaintSearch.trim().toLowerCase();
+    return complaints.filter((c) => {
+      const statusUpper = c.status.toUpperCase();
+      if (complaintStatus === "OPEN") {
+        if (statusUpper !== "SUBMITTED" && statusUpper !== "UNDER_REVIEW") {
+          return false;
+        }
+      } else if (complaintStatus !== "ALL" && statusUpper !== complaintStatus) {
+        return false;
+      }
+      if (
+        complaintCategory !== "ALL" &&
+        c.category.toUpperCase() !== complaintCategory
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        c.trackingCode.toLowerCase().includes(q) ||
+        c.content.toLowerCase().includes(q) ||
+        formatComplaintCategory(c.category).toLowerCase().includes(q)
+      );
+    });
+  }, [complaints, complaintSearch, complaintStatus, complaintCategory]);
+
+  const filteredRiskStudents = useMemo(() => {
+    const q = riskSearch.trim().toLowerCase();
+    return riskStudents.filter((s) => {
+      if (riskHouse !== "ALL" && (s.house ?? "").toUpperCase() !== riskHouse) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        (s.email ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [riskStudents, riskSearch, riskHouse]);
+
+  // Auto-select the first visible urgent queue with pending work once initial queries resolve
+  const urgentQueriesLoading =
+    (canReviewApprovals && loadingApprovals) ||
+    (canFulfill && loadingFills) ||
+    (canModerateComplaints && loadingComplaints) ||
+    (canViewParticipation && loadingRisk);
+
+  useEffect(() => {
+    if (!isAuthorized || hasManualTabPick.current || hasAutoPickedTab.current) {
+      return;
+    }
+    if (user?.role === "IAM" && canManageIam) {
+      setActiveTab("iam");
+      hasAutoPickedTab.current = true;
+      return;
+    }
+    if (urgentQueriesLoading) return;
+
+    const priorityCandidates: Array<{ id: AdminTabId; visible: boolean; count: number }> = [
+      { id: "approvals", visible: canReviewApprovals, count: approvals.length },
+      { id: "fulfillment", visible: canFulfill, count: fulfillments.length },
+      {
+        id: "moderation",
+        visible: canModerateComplaints,
+        count: unresolvedComplaintsCount,
+      },
+      { id: "risk", visible: canViewParticipation, count: riskStudents.length },
+    ];
+
+    const firstWithWork = priorityCandidates.find((c) => c.visible && c.count > 0);
+    if (firstWithWork) {
+      setActiveTab(firstWithWork.id);
+    } else {
+      const firstVisible = priorityCandidates.find((c) => c.visible);
+      if (firstVisible) {
+        setActiveTab(firstVisible.id);
+      }
+    }
+    hasAutoPickedTab.current = true;
+  }, [
+    isAuthorized,
+    user?.role,
+    canManageIam,
+    urgentQueriesLoading,
+    canReviewApprovals,
+    canFulfill,
+    canModerateComplaints,
+    canViewParticipation,
+    approvals.length,
+    fulfillments.length,
+    unresolvedComplaintsCount,
+    riskStudents.length,
+  ]);
+
+  const handleCopyVisibleRiskEmails = async () => {
+    const emails = filteredRiskStudents
+      .map((s) => s.email?.trim())
+      .filter((e): e is string => Boolean(e));
+    if (emails.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(emails.join(", "));
+      setCopiedRiskEmails(true);
+      setQueueFeedback({
+        type: "success",
+        text: `Copied ${emails.length} student ${emails.length === 1 ? "email" : "emails"} to clipboard.`,
+      });
+      globalThis.setTimeout(() => setCopiedRiskEmails(false), 2000);
+    } catch {
+      setQueueFeedback({
+        type: "error",
+        text: "Could not copy emails to clipboard. Check browser clipboard permissions.",
+      });
+    }
+  };
+
   if (!isAuthorized) {
     return (
       <div className="mx-auto my-12 max-w-lg px-4 font-sans">
@@ -659,7 +1019,7 @@ export function AdminDashboard() {
           </div>
           <div className="flex flex-col items-center gap-5 p-8">
             <p className="m-0 text-sm text-muted-foreground [text-wrap:pretty]">
-              Faculty or admin access is required to open this page.
+              Faculty, IAM, or delegated management access is required to open this console.
             </p>
             <Two26ActionPill to="/" variant="ink" size="sm">
               Return home
@@ -670,77 +1030,123 @@ export function AdminDashboard() {
     );
   }
 
-  const tabs: ReadonlyArray<{
+  const allTabs: ReadonlyArray<{
     id: AdminTabId;
+    group: AdminTabGroupId;
     label: string;
-    count: number;
+    count?: number;
     urgent: boolean;
     icon: ReactNode;
+    visible: boolean;
   }> = [
     {
-      id: "fulfillment",
-      label: "Fulfillment",
-      count: fulfillments.length,
-      urgent: fulfillments.length > 0,
-      icon: <Award01Icon size={15} />,
-    },
-    {
       id: "approvals",
+      group: "triage",
       label: "Point approvals",
       count: approvals.length,
       urgent: approvals.length > 0,
       icon: <CheckIcon size={15} />,
+      visible: canReviewApprovals,
     },
     {
-      id: "import",
-      label: "Import sheet",
-      count: 0,
-      urgent: false,
-      icon: <FileSpreadsheet size={15} />,
-    },
-    {
-      id: "participation",
-      label: "Participation",
-      count: 0,
-      urgent: false,
-      icon: <UserGroupIcon size={15} />,
-    },
-    {
-      id: "discipline",
-      label: "Discipline",
-      count: disciplineRecords.length,
-      urgent: false,
-      icon: <Alert02Icon size={15} />,
+      id: "fulfillment",
+      group: "triage",
+      label: "Fulfillment",
+      count: fulfillments.length,
+      urgent: fulfillments.length > 0,
+      icon: <Award01Icon size={15} />,
+      visible: canFulfill,
     },
     {
       id: "moderation",
+      group: "triage",
       label: "Complaints",
       count: unresolvedComplaintsCount,
       urgent: unresolvedComplaintsCount > 0,
       icon: <FileCheckIcon size={15} />,
+      visible: canModerateComplaints,
     },
     {
       id: "risk",
+      group: "triage",
       label: "Inactive",
       count: riskStudents.length,
       urgent: riskStudents.length > 0,
       icon: <UserGroupIcon size={15} />,
+      visible: canViewParticipation,
+    },
+    {
+      id: "participation",
+      group: "tracking",
+      label: "Participation",
+      urgent: false,
+      icon: <UserGroupIcon size={15} />,
+      visible: canViewParticipation,
+    },
+    {
+      id: "import",
+      group: "tracking",
+      label: "Import sheet",
+      urgent: false,
+      icon: <FileSpreadsheet size={15} />,
+      visible: canImportSheets,
+    },
+    {
+      id: "discipline",
+      group: "tracking",
+      label: "Discipline",
+      count: disciplineRecords.length > 0 ? disciplineRecords.length : undefined,
+      urgent: false,
+      icon: <Alert02Icon size={15} />,
+      visible: canManageDiscipline,
     },
     {
       id: "rubric",
+      group: "setup",
       label: "Points Rubric",
-      count: rubricItems.length,
       urgent: false,
       icon: <SlidersHorizontalIcon size={15} />,
+      visible: canViewRubric,
     },
     {
       id: "export",
+      group: "setup",
       label: "Export & term",
-      count: user?.role === "ADMIN" ? 2 : 1,
       urgent: false,
       icon: <Layers01Icon size={15} />,
+      visible: canExportReports || canResetTerm,
+    },
+    {
+      id: "iam",
+      group: "setup",
+      label: "IAM & Access",
+      urgent: false,
+      icon: <ShieldCheckIcon size={15} />,
+      visible: canManageIam,
     },
   ];
+
+  const tabs = allTabs.filter((t) => t.visible);
+  const currentTab: AdminTabId = tabs.some((t) => t.id === activeTab)
+    ? activeTab
+    : (tabs[0]?.id ?? "approvals");
+
+  const tabGroups: ReadonlyArray<{
+    id: AdminTabGroupId;
+    label: string;
+    items: typeof tabs;
+  }> = (
+    [
+      { id: "triage" as const, label: "Daily triage" },
+      { id: "tracking" as const, label: "Student tracking" },
+      { id: "setup" as const, label: "Department setup" },
+    ]
+  )
+    .map((g) => ({
+      ...g,
+      items: tabs.filter((t) => t.group === g.id),
+    }))
+    .filter((g) => g.items.length > 0);
 
   const handleTabKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
@@ -767,7 +1173,7 @@ export function AdminDashboard() {
     }
     const nextTab = tabs[nextIndex];
     if (nextTab) {
-      setActiveTab(nextTab.id);
+      selectTab(nextTab.id);
       tabButtonRefs.current[nextIndex]?.focus();
     }
   };
@@ -780,18 +1186,18 @@ export function AdminDashboard() {
     highlight: boolean;
   }> = [
     {
-      id: "fulfillment",
-      label: "Pending redemptions",
-      value: fulfillments.length,
-      hint: "Waiting for delivery",
-      highlight: fulfillments.length > 0,
-    },
-    {
       id: "approvals",
       label: "Pending point proofs",
       value: approvals.length,
       hint: "Certs, results & transfers",
       highlight: approvals.length > 0,
+    },
+    {
+      id: "fulfillment",
+      label: "Pending redemptions",
+      value: fulfillments.length,
+      hint: "Waiting for delivery",
+      highlight: fulfillments.length > 0,
     },
     {
       id: "moderation",
@@ -808,6 +1214,76 @@ export function AdminDashboard() {
       highlight: riskStudents.length > 0,
     },
   ];
+
+  const visibleKpis = kpiCards.filter((kpi) =>
+    tabs.some((t) => t.id === kpi.id),
+  );
+
+  const kpiGridColsClass =
+    visibleKpis.length === 1
+      ? "grid-cols-1"
+      : visibleKpis.length === 2
+        ? "grid-cols-1 sm:grid-cols-2 sm:divide-x"
+        : visibleKpis.length === 3
+          ? "grid-cols-1 sm:grid-cols-3 sm:divide-x"
+          : "grid-cols-2 lg:grid-cols-4 lg:divide-x";
+
+  // Next urgent queue with pending work for actionable empty-state CTAs
+  const nextPendingQueue = (
+    [
+      {
+        id: "approvals" as const,
+        count: approvals.length,
+        cta: `Review ${approvals.length} pending point ${approvals.length === 1 ? "proof" : "proofs"}`,
+      },
+      {
+        id: "fulfillment" as const,
+        count: fulfillments.length,
+        cta: `Fulfill ${fulfillments.length} pending perk ${fulfillments.length === 1 ? "request" : "requests"}`,
+      },
+      {
+        id: "moderation" as const,
+        count: unresolvedComplaintsCount,
+        cta: `Review ${unresolvedComplaintsCount} open ${unresolvedComplaintsCount === 1 ? "complaint" : "complaints"}`,
+      },
+      {
+        id: "risk" as const,
+        count: riskStudents.length,
+        cta: `Check ${riskStudents.length} inactive ${riskStudents.length === 1 ? "student" : "students"}`,
+      },
+    ] as const
+  ).find(
+    (q) =>
+      q.id !== currentTab &&
+      q.count > 0 &&
+      tabs.some((t) => t.id === q.id),
+  );
+
+  const isTeacherFrame = !canManageIam && user?.role === "TEACHER";
+  const isDelegatedFrame = !canManageIam && user?.role !== "TEACHER";
+
+  const visibleApprovalIds = filteredApprovals.map((a) => a.id);
+  const selectedVisibleApprovalIds = visibleApprovalIds.filter((id) =>
+    selectedApprovalIds.has(id),
+  );
+  const allVisibleApprovalsSelected =
+    visibleApprovalIds.length > 0 &&
+    selectedVisibleApprovalIds.length === visibleApprovalIds.length;
+
+  const hasFulfillFilters =
+    fulfillSearch.trim().length > 0 || fulfillHouse !== "ALL";
+  const hasApprovalFilters =
+    approvalSearch.trim().length > 0 ||
+    approvalType !== "ALL" ||
+    approvalHouse !== "ALL";
+  const hasComplaintFilters =
+    complaintSearch.trim().length > 0 ||
+    complaintStatus !== "OPEN" ||
+    complaintCategory !== "ALL";
+  const hasRiskFilters = riskSearch.trim().length > 0 || riskHouse !== "ALL";
+  const visibleRiskEmailCount = filteredRiskStudents.filter((s) =>
+    Boolean(s.email?.trim()),
+  ).length;
 
   const currentAttachment =
     lightbox && lightbox.attachments[lightbox.index]
@@ -828,154 +1304,224 @@ export function AdminDashboard() {
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.16em] text-[#D6CFC7] uppercase">
                 <ShieldCheckIcon size={14} className="shrink-0 text-[#FF7A38]" />
-                SECE Cybersecurity &middot; Faculty &amp; Admin
+                {canManageIam
+                  ? "SECE Cybersecurity · Faculty & IAM"
+                  : isTeacherFrame
+                    ? "SECE Cybersecurity · Faculty Desk"
+                    : "SECE Cybersecurity · Department Console"}
               </span>
               <span className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.07] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#F4EFEA]">
-                {user?.role === "ADMIN" ? "Admin access" : "Faculty access"}
+                {user?.role === "IAM"
+                  ? "IAM access"
+                  : user?.role === "TEACHER"
+                    ? "Faculty access"
+                    : "Delegated access"}
               </span>
             </div>
             <h1 className="m-0 font-display-condensed text-4xl font-bold leading-[1.0] tracking-[-0.024em] text-[#F4EFEA] sm:text-5xl">
-              Faculty &amp; <span className="italic text-[#F4EFEA]/85">Admin</span>.
+              {canManageIam ? (
+                <>
+                  Faculty &amp; <span className="italic text-[#F4EFEA]/85">IAM</span>.
+                </>
+              ) : isTeacherFrame ? (
+                <>
+                  Faculty <span className="italic text-[#F4EFEA]/85">Desk</span>.
+                </>
+              ) : (
+                <>
+                  Department <span className="italic text-[#F4EFEA]/85">Console</span>.
+                </>
+              )}
             </h1>
             <p className="m-0 max-w-[64ch] text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
-              Review point submissions, fulfill perk requests, handle anonymous complaints, and check on inactive students.
+              {canManageIam
+                ? "Manage identities, roles, and access policies, review point submissions, fulfill perk requests, handle anonymous complaints, and check on inactive students."
+                : isDelegatedFrame
+                  ? "Review your assigned department queues, track batch participation, and keep house standings accurate."
+                  : "Review student point proofs, fulfill perk requests, respond to anonymous complaints, and check in on inactive students."}
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
-            <button
-              type="button"
-              disabled={isExporting !== null}
-              onClick={() => void handleExport("csv")}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#F4EFEA] px-5 py-2.5 font-sans text-sm font-semibold text-[#100F0E] transition-[opacity,transform] duration-150 hover-fine:hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              <Download size={14} strokeWidth={2.3} />
-              <span>
-                {isExporting === "csv" ? "Generating CSV…" : "Export student CSV"}
-              </span>
-            </button>
-          </div>
+          {canExportReports ? (
+            <div className="flex shrink-0 items-center gap-2.5">
+              <button
+                type="button"
+                disabled={isExporting !== null}
+                onClick={() => void handleExport("csv")}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#F4EFEA] px-5 py-2.5 font-sans text-sm font-semibold text-[#100F0E] transition-[opacity,transform] duration-150 hover-fine:hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                <Download size={14} strokeWidth={2.3} />
+                <span>
+                  {isExporting === "csv" ? "Generating CSV…" : "Export student CSV"}
+                </span>
+              </button>
+            </div>
+          ) : null}
         </div>
       </header>
 
-      {/* Hairline-Divided KPI Summary Strip */}
-      <section
-        aria-label="Operational queue summary"
-        className="grid grid-cols-2 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card sm:divide-y-0 lg:grid-cols-4 lg:divide-x"
-      >
-        {kpiCards.map((kpi) => {
-          const isSelected = activeTab === kpi.id;
-          return (
-            <button
-              key={kpi.id}
-              type="button"
-              onClick={() => setActiveTab(kpi.id)}
-              className={cn(
-                "relative flex cursor-pointer flex-col items-start justify-between gap-2.5 p-5 text-left outline-none transition-colors duration-100",
-                "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF5400]/55",
-                isSelected
-                  ? "bg-secondary/55"
-                  : "hover-fine:hover:bg-secondary/35",
-              )}
-            >
-              {isSelected ? (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[#FF5400]"
-                />
-              ) : null}
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  {kpi.label}
-                </span>
-                <span
-                  aria-hidden
-                  className={cn(
-                    "size-2 shrink-0 rounded-full",
-                    kpi.highlight ? "bg-[#FF5400]" : "bg-border",
-                  )}
-                />
-              </div>
-              <div className="flex w-full items-baseline justify-between gap-2">
-                <span className="font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-3xl">
-                  {kpi.value}
-                </span>
-                <span className="truncate font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {kpi.hint}
-                </span>
-              </div>
-            </button>
-          );
-        })}
-      </section>
-
-      {/* 7 Operational Tabs (100+/day gate: instant state + 100ms color transition only) */}
-      <div className="overflow-x-auto no-scrollbar">
-        <div
-          role="tablist"
-          aria-label="Faculty and admin tabs"
-          className="inline-flex min-w-full items-center gap-1 rounded-2xl border border-border bg-secondary/80 p-1 sm:min-w-0"
+      {/* Permission-Filtered KPI Summary Strip */}
+      {visibleKpis.length > 0 ? (
+        <section
+          aria-label="Operational queue summary"
+          className={cn(
+            "grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card sm:divide-y-0",
+            kpiGridColsClass,
+          )}
         >
-          {tabs.map((tab, index) => {
-            const isActive = activeTab === tab.id;
+          {visibleKpis.map((kpi) => {
+            const isSelected = currentTab === kpi.id;
             return (
               <button
-                key={tab.id}
-                ref={(el) => {
-                  tabButtonRefs.current[index] = el;
-                }}
-                id={`admin-tab-${tab.id}`}
+                key={kpi.id}
                 type="button"
-                role="tab"
-                aria-selected={isActive}
-                aria-controls={`admin-panel-${tab.id}`}
-                tabIndex={isActive ? 0 : -1}
-                onClick={() => setActiveTab(tab.id)}
-                onKeyDown={(e) => handleTabKeyDown(e, index)}
+                onClick={() => selectTab(kpi.id)}
                 className={cn(
-                  "inline-flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap outline-none transition-colors duration-100 sm:text-sm",
-                  "focus-visible:ring-2 focus-visible:ring-[#FF5400]/45",
-                  isActive
-                    ? "border border-border/80 bg-card text-foreground shadow-matte-sm"
-                    : "border border-transparent text-muted-foreground hover-fine:hover:text-foreground",
+                  "relative flex cursor-pointer flex-col items-start justify-between gap-2.5 p-5 text-left outline-none transition-colors duration-100",
+                  "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF5400]/55",
+                  isSelected
+                    ? "bg-secondary/55"
+                    : "hover-fine:hover:bg-secondary/35",
                 )}
               >
-                <span
-                  className={cn(
-                    "shrink-0",
-                    isActive ? "text-[#FF5400]" : "text-muted-foreground",
-                  )}
-                >
-                  {tab.icon}
-                </span>
-                <span>{tab.label}</span>
-                <span
-                  className={cn(
-                    "inline-flex items-center justify-center rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold tabular-nums",
-                    isActive && tab.urgent
-                      ? "bg-[#FF5400] text-white"
-                      : tab.urgent
-                        ? "bg-[#FF5400]/14 text-[#C2410C] dark:text-[#FF7A38]"
-                        : "bg-background/80 text-muted-foreground",
-                  )}
-                >
-                  {tab.count}
-                </span>
+                {isSelected ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[#FF5400]"
+                  />
+                ) : null}
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                    {kpi.label}
+                  </span>
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "size-2 shrink-0 rounded-full",
+                      kpi.highlight ? "bg-[#FF5400]" : "bg-border",
+                    )}
+                  />
+                </div>
+                <div className="flex w-full items-baseline justify-between gap-2">
+                  <span className="font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-3xl">
+                    {kpi.value}
+                  </span>
+                  <span className="truncate font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {kpi.hint}
+                  </span>
+                </div>
               </button>
             );
           })}
-        </div>
+        </section>
+      ) : null}
+
+      {/* 3 Grouped Tab Sections (zero hidden horizontal overflow clipping) */}
+      <div
+        role="tablist"
+        aria-label="Faculty and admin workspace sections"
+        className="flex flex-col gap-2.5 rounded-2xl border border-border bg-secondary/45 p-3 lg:flex-row lg:flex-wrap lg:items-center lg:gap-4"
+      >
+        {tabGroups.map((group, groupIdx) => (
+          <div
+            key={group.id}
+            className={cn(
+              "flex flex-wrap items-center gap-1.5",
+              groupIdx > 0 && "border-t border-border/70 pt-2.5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4",
+            )}
+          >
+            <span className="mr-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              {group.label}
+            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              {group.items.map((tab) => {
+                const flatIndex = tabs.findIndex((t) => t.id === tab.id);
+                const isActive = currentTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    ref={(el) => {
+                      tabButtonRefs.current[flatIndex] = el;
+                    }}
+                    id={`admin-tab-${tab.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-controls={`admin-panel-${tab.id}`}
+                    tabIndex={isActive ? 0 : -1}
+                    onClick={() => selectTab(tab.id)}
+                    onKeyDown={(e) => handleTabKeyDown(e, flatIndex)}
+                    className={cn(
+                      "inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap outline-none transition-colors duration-100 sm:text-sm",
+                      "focus-visible:ring-2 focus-visible:ring-[#FF5400]/45",
+                      isActive
+                        ? "border border-border/80 bg-card text-foreground shadow-matte-sm"
+                        : "border border-transparent text-muted-foreground hover-fine:hover:bg-card/60 hover-fine:hover:text-foreground",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "shrink-0",
+                        isActive ? "text-[#FF5400]" : "text-muted-foreground",
+                      )}
+                    >
+                      {tab.icon}
+                    </span>
+                    <span>{tab.label}</span>
+                    {tab.count !== undefined ? (
+                      <span
+                        className={cn(
+                          "inline-flex items-center justify-center rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold tabular-nums",
+                          isActive && tab.urgent
+                            ? "bg-[#FF5400] text-white"
+                            : tab.urgent
+                              ? "bg-[#FF5400]/14 text-[#C2410C] dark:text-[#FF7A38]"
+                              : "bg-background/80 text-muted-foreground",
+                        )}
+                      >
+                        {tab.count}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
+
+      {/* Dismissible Queue Feedback Banner */}
+      {queueFeedback ? (
+        <div
+          role={queueFeedback.type === "error" ? "alert" : "status"}
+          className={cn(
+            "flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-medium",
+            queueFeedback.type === "error"
+              ? "border-house-red/30 bg-house-red/10 text-house-red"
+              : "border-house-green/30 bg-house-green/10 text-house-green",
+          )}
+        >
+          <span>{queueFeedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setQueueFeedback(null)}
+            className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-75 transition-opacity hover:opacity-100"
+            aria-label="Dismiss status message"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      ) : null}
 
       {/* Operational Panel Surface */}
       <section
-        id={`admin-panel-${activeTab}`}
+        id={`admin-panel-${currentTab}`}
         role="tabpanel"
-        aria-labelledby={`admin-tab-${activeTab}`}
+        aria-labelledby={`admin-tab-${currentTab}`}
         className="overflow-hidden rounded-2xl border border-border bg-card shadow-matte-sm"
       >
         {/* 1. FULFILLMENT QUEUE */}
-        {activeTab === "fulfillment" ? (
+        {currentTab === "fulfillment" ? (
           <div className="flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/45 px-5 py-3.5">
               <div>
@@ -987,9 +1533,67 @@ export function AdminDashboard() {
                 </p>
               </div>
               <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
-                {fulfillments.length} pending
+                {hasFulfillFilters
+                  ? `Showing ${filteredFulfillments.length} of ${fulfillments.length}`
+                  : `${fulfillments.length} pending`}
               </span>
             </div>
+
+            {fulfillments.length > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border bg-secondary/15 px-5 py-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="relative w-full sm:w-64">
+                    <Search
+                      size={14}
+                      aria-hidden
+                      className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+                    />
+                    <Input
+                      value={fulfillSearch}
+                      onChange={(e) => setFulfillSearch(e.target.value)}
+                      placeholder="Search student, perk, or ticket…"
+                      aria-label="Search perk fulfillments"
+                      className="h-9 bg-card pl-8 text-sm"
+                    />
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Filter fulfillments by house"
+                    className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-1"
+                  >
+                    {HOUSE_FILTER_OPTIONS.map((h) => (
+                      <button
+                        key={h.id}
+                        type="button"
+                        aria-pressed={fulfillHouse === h.id}
+                        onClick={() => setFulfillHouse(h.id)}
+                        className={cn(
+                          "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                          fulfillHouse === h.id
+                            ? "bg-foreground text-background shadow-xs"
+                            : "text-muted-foreground hover-fine:hover:text-foreground",
+                        )}
+                      >
+                        {h.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {hasFulfillFilters ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      setFulfillSearch("");
+                      setFulfillHouse("ALL");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
 
             {loadingFills ? (
               <div className="flex justify-center px-6 py-14">
@@ -1002,16 +1606,49 @@ export function AdminDashboard() {
                 />
               </div>
             ) : fulfillments.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
+              <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
                 <div className="flex size-10 items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground">
                   <Award01Icon size={20} />
                 </div>
-                <h3 className="m-0 text-sm font-semibold text-foreground">
-                  No pending perk requests
-                </h3>
-                <p className="m-0 max-w-sm text-xs text-muted-foreground">
-                  New student redemptions will appear here for sign-off.
+                <div className="space-y-1">
+                  <h3 className="m-0 text-sm font-semibold text-foreground">
+                    No pending perk requests
+                  </h3>
+                  <p className="m-0 max-w-sm text-xs text-muted-foreground">
+                    New student redemptions will appear here for sign-off.
+                  </p>
+                </div>
+                {nextPendingQueue ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => selectTab(nextPendingQueue.id)}
+                  >
+                    <span>{nextPendingQueue.cta}</span>
+                    <ArrowRight size={14} />
+                  </Button>
+                ) : null}
+              </div>
+            ) : filteredFulfillments.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-14 text-center">
+                <p className="m-0 text-sm font-semibold text-foreground">
+                  No perk requests match your filters
                 </p>
+                <p className="m-0 text-xs text-muted-foreground">
+                  Clear the search or house filter to view all {fulfillments.length} pending claims.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setFulfillSearch("");
+                    setFulfillHouse("ALL");
+                  }}
+                >
+                  Clear filters
+                </Button>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1039,7 +1676,7 @@ export function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {fulfillments.map((f) => {
+                    {filteredFulfillments.map((f) => {
                       const studentId = f.userId ?? f.user?.id;
                       const isRowPending =
                         fulfillMutation.isPending &&
@@ -1050,6 +1687,7 @@ export function AdminDashboard() {
                       const isRejectingRow =
                         isRowPending &&
                         fulfillMutation.variables?.action === "reject";
+                      const isConfirmingReject = confirmingFulfillId === f.id;
 
                       return (
                         <tr
@@ -1060,9 +1698,6 @@ export function AdminDashboard() {
                             <div className="text-sm font-semibold text-foreground">
                               {f.perkItem?.name}
                             </div>
-                            <span className="mt-0.5 inline-flex items-center rounded-md border border-border bg-secondary/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
-                              Catalogue perk
-                            </span>
                           </td>
 
                           <td className="px-4 py-3.5">
@@ -1126,42 +1761,72 @@ export function AdminDashboard() {
 
                           <td className="px-4 py-3.5 text-right">
                             <div className="inline-flex items-center justify-end gap-2">
-                              <Button
-                                type="button"
-                                size="sm"
-                                loading={isFulfillingRow}
-                                disabled={fulfillMutation.isPending}
-                                onClick={() =>
-                                  fulfillMutation.mutate({
-                                    redemptionId: f.id,
-                                    action: "fulfill",
-                                  })
-                                }
-                                className="bg-house-green text-white hover-fine:hover:opacity-92"
-                              >
-                                <span>
-                                  {isFulfillingRow
-                                    ? "Fulfilling…"
-                                    : "Mark fulfilled"}
-                                </span>
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                loading={isRejectingRow}
-                                disabled={fulfillMutation.isPending}
-                                onClick={() =>
-                                  fulfillMutation.mutate({
-                                    redemptionId: f.id,
-                                    action: "reject",
-                                  })
-                                }
-                              >
-                                <span>
-                                  {isRejectingRow ? "Refunding…" : "Reject & refund"}
-                                </span>
-                              </Button>
+                              {isConfirmingReject ? (
+                                <div className="inline-flex items-center gap-1.5 rounded-lg border border-house-red/30 bg-house-red/10 px-2.5 py-1">
+                                  <span className="text-xs font-medium text-house-red">
+                                    Reject &amp; refund?
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    disabled={isRowPending}
+                                    onClick={() => setConfirmingFulfillId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="xs"
+                                    loading={isRejectingRow}
+                                    disabled={isRowPending}
+                                    onClick={() =>
+                                      fulfillMutation.mutate({
+                                        redemptionId: f.id,
+                                        action: "reject",
+                                        perkName: f.perkItem?.name,
+                                        studentName: f.user?.name,
+                                      })
+                                    }
+                                  >
+                                    {isRejectingRow ? "Refunding…" : "Confirm"}
+                                  </Button>
+                                </div>
+                              ) : (
+                                <>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    loading={isFulfillingRow}
+                                    disabled={isRowPending}
+                                    onClick={() =>
+                                      fulfillMutation.mutate({
+                                        redemptionId: f.id,
+                                        action: "fulfill",
+                                        perkName: f.perkItem?.name,
+                                        studentName: f.user?.name,
+                                      })
+                                    }
+                                    className="bg-house-green text-white hover-fine:hover:opacity-92"
+                                  >
+                                    <span>
+                                      {isFulfillingRow
+                                        ? "Fulfilling…"
+                                        : "Mark fulfilled"}
+                                    </span>
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    disabled={isRowPending}
+                                    onClick={() => setConfirmingFulfillId(f.id)}
+                                  >
+                                    <span>Reject &amp; refund</span>
+                                  </Button>
+                                </>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1175,7 +1840,7 @@ export function AdminDashboard() {
         ) : null}
 
         {/* 2. POINT APPROVALS QUEUE */}
-        {activeTab === "approvals" ? (
+        {currentTab === "approvals" ? (
           <div className="flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/45 px-5 py-3.5">
               <div>
@@ -1187,41 +1852,139 @@ export function AdminDashboard() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                {achievementApprovalIds.length > 0 ? (
+                {filteredApprovals.length > 0 ? (
                   <>
-                    <label className="flex items-center gap-1.5 text-xs text-foreground">
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs text-foreground">
                       <input
                         type="checkbox"
-                        aria-label="Select all achievements"
-                        checked={
-                          achievementApprovalIds.length > 0 &&
-                          achievementApprovalIds.every((id) => selectedApprovalIds.has(id))
-                        }
-                        onChange={(e) =>
-                          setSelectedApprovalIds(
-                            e.target.checked ? new Set(achievementApprovalIds) : new Set(),
-                          )
-                        }
+                        aria-label="Select all visible submissions"
+                        checked={allVisibleApprovalsSelected}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedApprovalIds((prev) => {
+                              const next = new Set(prev);
+                              for (const id of visibleApprovalIds) next.add(id);
+                              return next;
+                            });
+                          } else {
+                            setSelectedApprovalIds((prev) => {
+                              const next = new Set(prev);
+                              for (const id of visibleApprovalIds) next.delete(id);
+                              return next;
+                            });
+                          }
+                        }}
                       />
-                      Select all achievements
+                      Select all visible
                     </label>
-                    <button
+                    <Button
                       type="button"
-                      disabled={selectedApprovalIds.size === 0 || bulkApproveMutation.isPending}
-                      onClick={() => bulkApproveMutation.mutate([...selectedApprovalIds])}
-                      className="inline-flex cursor-pointer items-center rounded-lg bg-[#FF5400] px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                      size="sm"
+                      loading={bulkApproveMutation.isPending}
+                      disabled={
+                        selectedVisibleApprovalIds.length === 0 ||
+                        bulkApproveMutation.isPending
+                      }
+                      onClick={() =>
+                        bulkApproveMutation.mutate(selectedVisibleApprovalIds)
+                      }
+                      className="bg-[#FF5400] text-white hover-fine:hover:opacity-92"
                     >
                       {bulkApproveMutation.isPending
                         ? "Approving…"
-                        : `Approve selected (${selectedApprovalIds.size})`}
-                    </button>
+                        : `Approve selected (${selectedVisibleApprovalIds.length})`}
+                    </Button>
                   </>
                 ) : null}
                 <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
-                  {approvals.length} awaiting review
+                  {hasApprovalFilters
+                    ? `Showing ${filteredApprovals.length} of ${approvals.length}`
+                    : `${approvals.length} awaiting review`}
                 </span>
               </div>
             </div>
+
+            {approvals.length > 0 ? (
+              <div className="flex flex-col gap-2.5 border-b border-border bg-secondary/15 px-5 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="relative w-full sm:w-64">
+                      <Search
+                        size={14}
+                        aria-hidden
+                        className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+                      />
+                      <Input
+                        value={approvalSearch}
+                        onChange={(e) => setApprovalSearch(e.target.value)}
+                        placeholder="Search student or submission…"
+                        aria-label="Search point approvals"
+                        className="h-9 bg-card pl-8 text-sm"
+                      />
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Filter approvals by type"
+                      className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-1"
+                    >
+                      {APPROVAL_TYPE_FILTERS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={approvalType === opt.id}
+                          onClick={() => setApprovalType(opt.id)}
+                          className={cn(
+                            "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                            approvalType === opt.id
+                              ? "bg-foreground text-background shadow-xs"
+                              : "text-muted-foreground hover-fine:hover:text-foreground",
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {hasApprovalFilters ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => {
+                        setApprovalSearch("");
+                        setApprovalType("ALL");
+                        setApprovalHouse("ALL");
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter approvals by house">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    House
+                  </span>
+                  <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-0.5">
+                    {HOUSE_FILTER_OPTIONS.map((h) => (
+                      <button
+                        key={h.id}
+                        type="button"
+                        aria-pressed={approvalHouse === h.id}
+                        onClick={() => setApprovalHouse(h.id)}
+                        className={cn(
+                          "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                          approvalHouse === h.id
+                            ? "bg-foreground text-background shadow-xs"
+                            : "text-muted-foreground hover-fine:hover:text-foreground",
+                        )}
+                      >
+                        {h.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : null}
 
             {loadingApprovals ? (
               <div className="flex justify-center px-6 py-14">
@@ -1235,16 +1998,50 @@ export function AdminDashboard() {
                 />
               </div>
             ) : approvals.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
+              <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
                 <div className="flex size-10 items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground">
                   <CheckIcon size={20} />
                 </div>
-                <h3 className="m-0 text-sm font-semibold text-foreground">
-                  All submissions reviewed
-                </h3>
-                <p className="m-0 max-w-sm text-xs text-muted-foreground">
-                  No pending certificates, CTF wins, or house transfer requests require sign-off.
+                <div className="space-y-1">
+                  <h3 className="m-0 text-sm font-semibold text-foreground">
+                    All submissions reviewed
+                  </h3>
+                  <p className="m-0 max-w-sm text-xs text-muted-foreground">
+                    No pending certificates, CTF wins, or house transfer requests require sign-off.
+                  </p>
+                </div>
+                {nextPendingQueue ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => selectTab(nextPendingQueue.id)}
+                  >
+                    <span>{nextPendingQueue.cta}</span>
+                    <ArrowRight size={14} />
+                  </Button>
+                ) : null}
+              </div>
+            ) : filteredApprovals.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-14 text-center">
+                <p className="m-0 text-sm font-semibold text-foreground">
+                  No submissions match your filters
                 </p>
+                <p className="m-0 text-xs text-muted-foreground">
+                  Clear the search, type, or house filter to see all {approvals.length} pending items.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setApprovalSearch("");
+                    setApprovalType("ALL");
+                    setApprovalHouse("ALL");
+                  }}
+                >
+                  Clear filters
+                </Button>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1275,11 +2072,13 @@ export function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {approvals.map((a) => {
+                    {filteredApprovals.map((a) => {
                       const studentId = a.userId ?? a.studentId ?? a.user?.id;
                       const isRowMutating =
                         approveMutation.isPending &&
                         approveMutation.variables?.id === a.id;
+                      const isConfirmingReject = confirmingApprovalId === a.id;
+                      const isInspectingCert = inspectingCertId === a.id;
 
                       return (
                         <tr
@@ -1287,14 +2086,12 @@ export function AdminDashboard() {
                           className="border-b border-border last:border-b-0 transition-colors duration-100 hover-fine:hover:bg-secondary/35"
                         >
                           <td className="px-4 py-3.5">
-                            {a.type.toUpperCase() === "ACHIEVEMENT" ? (
-                              <input
-                                type="checkbox"
-                                aria-label={`Select ${a.studentName}: ${a.description}`}
-                                checked={selectedApprovalIds.has(a.id)}
-                                onChange={() => toggleApproval(a.id)}
-                              />
-                            ) : null}
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${a.studentName}: ${cleanApprovalDescription(a.description)}`}
+                              checked={selectedApprovalIds.has(a.id)}
+                              onChange={() => toggleApproval(a.id)}
+                            />
                           </td>
                           <td className="px-4 py-3.5">
                             <div className="flex flex-col gap-1">
@@ -1331,15 +2128,20 @@ export function AdminDashboard() {
 
                           <td className="px-4 py-3.5">
                             <p className="m-0 max-w-md text-sm text-foreground [text-wrap:pretty]">
-                              {a.description}
+                              {cleanApprovalDescription(a.description)}
                             </p>
                             {a.type.toUpperCase() === "CERTIFICATE" ? (
                               <button
                                 type="button"
+                                disabled={isInspectingCert}
                                 onClick={() => void handleInspectCertificate(a.id)}
-                                className="mt-1 inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] font-semibold text-[#C2410C] dark:text-[#FF7A38] hover-fine:hover:underline"
+                                className="mt-1 inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] font-semibold text-[#C2410C] disabled:cursor-wait disabled:opacity-60 dark:text-[#FF7A38] hover-fine:hover:underline"
                               >
-                                <span>Inspect uploaded file</span>
+                                <span>
+                                  {isInspectingCert
+                                    ? "Opening file…"
+                                    : "Inspect uploaded file"}
+                                </span>
                                 <ExternalLink size={11} />
                               </button>
                             ) : null}
@@ -1361,38 +2163,70 @@ export function AdminDashboard() {
 
                           <td className="px-4 py-3.5 text-right">
                             <div className="inline-flex items-center justify-end gap-2">
-                              <Button
-                                type="button"
-                                size="sm"
-                                loading={
-                                  isRowMutating &&
-                                  Boolean(approveMutation.variables?.approved)
-                                }
-                                disabled={approveMutation.isPending}
-                                onClick={() => handleApprove(a.id, true)}
-                                className="border-house-green/30 bg-house-green/12 text-house-green hover-fine:hover:bg-house-green hover-fine:hover:text-white"
-                              >
-                                {isRowMutating &&
-                                approveMutation.variables?.approved
-                                  ? "Approving…"
-                                  : "Approve"}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                loading={
-                                  isRowMutating &&
-                                  !approveMutation.variables?.approved
-                                }
-                                disabled={approveMutation.isPending}
-                                onClick={() => handleApprove(a.id, false)}
-                              >
-                                {isRowMutating &&
-                                !approveMutation.variables?.approved
-                                  ? "Rejecting…"
-                                  : "Reject"}
-                              </Button>
+                              {isConfirmingReject ? (
+                                <div className="inline-flex items-center gap-1.5 rounded-lg border border-house-red/30 bg-house-red/10 px-2.5 py-1">
+                                  <span className="text-xs font-medium text-house-red">
+                                    Reject?
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    disabled={isRowMutating}
+                                    onClick={() => setConfirmingApprovalId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="xs"
+                                    loading={
+                                      isRowMutating &&
+                                      !approveMutation.variables?.approved
+                                    }
+                                    disabled={isRowMutating}
+                                    onClick={() =>
+                                      handleApprove(a.id, false, a.studentName)
+                                    }
+                                  >
+                                    {isRowMutating &&
+                                    !approveMutation.variables?.approved
+                                      ? "Rejecting…"
+                                      : "Confirm"}
+                                  </Button>
+                                </div>
+                              ) : (
+                                <>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    loading={
+                                      isRowMutating &&
+                                      Boolean(approveMutation.variables?.approved)
+                                    }
+                                    disabled={isRowMutating || bulkApproveMutation.isPending}
+                                    onClick={() =>
+                                      handleApprove(a.id, true, a.studentName)
+                                    }
+                                    className="border-house-green/30 bg-house-green/12 text-house-green hover-fine:hover:bg-house-green hover-fine:hover:text-white"
+                                  >
+                                    {isRowMutating &&
+                                    approveMutation.variables?.approved
+                                      ? "Approving…"
+                                      : "Approve"}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    disabled={isRowMutating || bulkApproveMutation.isPending}
+                                    onClick={() => setConfirmingApprovalId(a.id)}
+                                  >
+                                    Reject
+                                  </Button>
+                                </>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1406,14 +2240,14 @@ export function AdminDashboard() {
         ) : null}
 
         {/* 3. DISCIPLINE TAB */}
-        {activeTab === "discipline" ? (
+        {currentTab === "discipline" ? (
           <div className="p-5 sm:p-6">
             <AdminDisciplineTab />
           </div>
         ) : null}
 
         {/* 4. ZERO-KNOWLEDGE GRIEVANCES MODERATION */}
-        {activeTab === "moderation" ? (
+        {currentTab === "moderation" ? (
           <div className="flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/45 px-5 py-3.5">
               <div>
@@ -1425,9 +2259,91 @@ export function AdminDashboard() {
                 </p>
               </div>
               <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
-                {unresolvedComplaintsCount} open · {complaints.length} total
+                Showing {filteredComplaints.length} · {unresolvedComplaintsCount} open · {complaints.length} total
               </span>
             </div>
+
+            {complaints.length > 0 ? (
+              <div className="flex flex-col gap-2.5 border-b border-border bg-secondary/15 px-5 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="relative w-full sm:w-64">
+                      <Search
+                        size={14}
+                        aria-hidden
+                        className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+                      />
+                      <Input
+                        value={complaintSearch}
+                        onChange={(e) => setComplaintSearch(e.target.value)}
+                        placeholder="Search tracking code or text…"
+                        aria-label="Search anonymous complaints"
+                        className="h-9 bg-card pl-8 text-sm"
+                      />
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Filter complaints by status"
+                      className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-1"
+                    >
+                      {COMPLAINT_STATUS_FILTERS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={complaintStatus === opt.id}
+                          onClick={() => setComplaintStatus(opt.id)}
+                          className={cn(
+                            "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                            complaintStatus === opt.id
+                              ? "bg-foreground text-background shadow-xs"
+                              : "text-muted-foreground hover-fine:hover:text-foreground",
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {hasComplaintFilters ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => {
+                        setComplaintSearch("");
+                        setComplaintStatus("OPEN");
+                        setComplaintCategory("ALL");
+                      }}
+                    >
+                      Reset filters
+                    </Button>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter complaints by category">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Category
+                  </span>
+                  <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-0.5">
+                    {COMPLAINT_CATEGORY_FILTERS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={complaintCategory === opt.id}
+                        onClick={() => setComplaintCategory(opt.id)}
+                        className={cn(
+                          "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                          complaintCategory === opt.id
+                            ? "bg-foreground text-background shadow-xs"
+                            : "text-muted-foreground hover-fine:hover:text-foreground",
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : null}
 
             {loadingComplaints ? (
               <div className="flex justify-center px-6 py-14">
@@ -1440,20 +2356,69 @@ export function AdminDashboard() {
                 />
               </div>
             ) : complaints.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
+              <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
                 <div className="flex size-10 items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground">
                   <FileCheckIcon size={20} />
                 </div>
-                <h3 className="m-0 text-sm font-semibold text-foreground">
-                  No anonymous complaints
-                </h3>
-                <p className="m-0 max-w-sm text-xs text-muted-foreground">
-                  New reports will appear here when students submit them.
+                <div className="space-y-1">
+                  <h3 className="m-0 text-sm font-semibold text-foreground">
+                    No anonymous complaints
+                  </h3>
+                  <p className="m-0 max-w-sm text-xs text-muted-foreground">
+                    New reports will appear here when students submit them.
+                  </p>
+                </div>
+                {nextPendingQueue ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => selectTab(nextPendingQueue.id)}
+                  >
+                    <span>{nextPendingQueue.cta}</span>
+                    <ArrowRight size={14} />
+                  </Button>
+                ) : null}
+              </div>
+            ) : filteredComplaints.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-14 text-center">
+                <p className="m-0 text-sm font-semibold text-foreground">
+                  {complaintStatus === "OPEN" && !complaintSearch.trim() && complaintCategory === "ALL"
+                    ? "No open complaints"
+                    : "No complaints match your filters"}
                 </p>
+                <p className="m-0 text-xs text-muted-foreground">
+                  Switch status to All or clear filters to browse all {complaints.length} reports.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setComplaintSearch("");
+                      setComplaintStatus("ALL");
+                      setComplaintCategory("ALL");
+                    }}
+                  >
+                    Show all complaints
+                  </Button>
+                  {complaintStatus === "OPEN" && nextPendingQueue ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => selectTab(nextPendingQueue.id)}
+                    >
+                      <span>{nextPendingQueue.cta}</span>
+                      <ArrowRight size={14} />
+                    </Button>
+                  ) : null}
+                </div>
               </div>
             ) : (
               <div className="divide-y divide-border">
-                {complaints.map((c) => {
+                {filteredComplaints.map((c) => {
                   const isExpanded = expandedComplaint === c.id;
                   const statusMeta = getComplaintStatusMeta(c.status);
                   const attachments = Array.isArray(c.attachments)
@@ -1463,6 +2428,10 @@ export function AdminDashboard() {
                       )
                     : [];
                   const noteValue = editingNotes[c.id] ?? c.adminNotes ?? "";
+                  const isComplaintMutating =
+                    complaintMutation.isPending &&
+                    complaintMutation.variables?.id === c.id;
+                  const isConfirmingDismiss = confirmingComplaintId === c.id;
 
                   return (
                     <div key={c.id} className="flex flex-col">
@@ -1470,6 +2439,7 @@ export function AdminDashboard() {
                         type="button"
                         aria-expanded={isExpanded}
                         onClick={() => {
+                          setConfirmingComplaintId(null);
                           if (isExpanded) {
                             setExpandedComplaint(null);
                           } else {
@@ -1616,49 +2586,76 @@ export function AdminDashboard() {
 
                           {/* Moderation action bar */}
                           <div className="flex flex-wrap items-center justify-end gap-2.5">
-                            <Button
-                              type="button"
-                              variant="destructive"
-                              size="sm"
-                              loading={
-                                complaintMutation.isPending &&
-                                complaintMutation.variables?.id === c.id &&
-                                complaintMutation.variables?.status === "REJECTED"
-                              }
-                              disabled={complaintMutation.isPending}
-                              onClick={() => handleSaveNotes(c.id, "REJECTED")}
-                            >
-                              Reject
-                            </Button>
+                            {isConfirmingDismiss ? (
+                              <div className="inline-flex items-center gap-1.5 rounded-lg border border-house-red/30 bg-house-red/10 px-2.5 py-1">
+                                <span className="text-xs font-medium text-house-red">
+                                  Dismiss report?
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  disabled={isComplaintMutating}
+                                  onClick={() => setConfirmingComplaintId(null)}
+                                >
+                                  Cancel
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="destructive"
+                                  size="xs"
+                                  loading={
+                                    isComplaintMutating &&
+                                    complaintMutation.variables?.status === "REJECTED"
+                                  }
+                                  disabled={isComplaintMutating}
+                                  onClick={() =>
+                                    handleSaveNotes(c.id, "REJECTED", c.trackingCode)
+                                  }
+                                >
+                                  Confirm
+                                </Button>
+                              </div>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                disabled={isComplaintMutating}
+                                onClick={() => setConfirmingComplaintId(c.id)}
+                              >
+                                Dismiss report
+                              </Button>
+                            )}
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
                               loading={
-                                complaintMutation.isPending &&
-                                complaintMutation.variables?.id === c.id &&
+                                isComplaintMutating &&
                                 complaintMutation.variables?.status === "UNDER_REVIEW"
                               }
-                              disabled={complaintMutation.isPending}
+                              disabled={isComplaintMutating}
                               onClick={() =>
-                                handleSaveNotes(c.id, "UNDER_REVIEW")
+                                handleSaveNotes(c.id, "UNDER_REVIEW", c.trackingCode)
                               }
                             >
-                              Mark in review
+                              Mark in progress
                             </Button>
                             <Button
                               type="button"
                               size="sm"
                               loading={
-                                complaintMutation.isPending &&
-                                complaintMutation.variables?.id === c.id &&
+                                isComplaintMutating &&
                                 complaintMutation.variables?.status === "PUBLISHED"
                               }
-                              disabled={complaintMutation.isPending}
-                              onClick={() => handleSaveNotes(c.id, "PUBLISHED")}
+                              disabled={isComplaintMutating}
+                              onClick={() =>
+                                handleSaveNotes(c.id, "PUBLISHED", c.trackingCode)
+                              }
                               className="bg-house-green text-white hover-fine:hover:opacity-92"
                             >
-                              Publish resolution
+                              Resolve &amp; reply
                             </Button>
                           </div>
                         </div>
@@ -1672,7 +2669,7 @@ export function AdminDashboard() {
         ) : null}
 
         {/* 5. AT-RISK STUDENTS */}
-        {activeTab === "risk" ? (
+        {currentTab === "risk" ? (
           <div className="flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/45 px-5 py-3.5">
               <div>
@@ -1683,10 +2680,90 @@ export function AdminDashboard() {
                   Students with no login in 21+ days. Open their profile or copy their email to check in.
                 </p>
               </div>
-              <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
-                {riskStudents.length} inactive
-              </span>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {visibleRiskEmailCount > 0 ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleCopyVisibleRiskEmails()}
+                  >
+                    {copiedRiskEmails ? (
+                      <>
+                        <Check size={13} className="text-house-green" />
+                        <span>Copied {visibleRiskEmailCount} emails</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={13} />
+                        <span>Copy all visible emails ({visibleRiskEmailCount})</span>
+                      </>
+                    )}
+                  </Button>
+                ) : null}
+                <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
+                  {hasRiskFilters
+                    ? `Showing ${filteredRiskStudents.length} of ${riskStudents.length}`
+                    : `${riskStudents.length} inactive`}
+                </span>
+              </div>
             </div>
+
+            {riskStudents.length > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border bg-secondary/15 px-5 py-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="relative w-full sm:w-64">
+                    <Search
+                      size={14}
+                      aria-hidden
+                      className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+                    />
+                    <Input
+                      value={riskSearch}
+                      onChange={(e) => setRiskSearch(e.target.value)}
+                      placeholder="Search student or email…"
+                      aria-label="Search inactive students"
+                      className="h-9 bg-card pl-8 text-sm"
+                    />
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Filter inactive students by house"
+                    className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-1"
+                  >
+                    {HOUSE_FILTER_OPTIONS.map((h) => (
+                      <button
+                        key={h.id}
+                        type="button"
+                        aria-pressed={riskHouse === h.id}
+                        onClick={() => setRiskHouse(h.id)}
+                        className={cn(
+                          "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                          riskHouse === h.id
+                            ? "bg-foreground text-background shadow-xs"
+                            : "text-muted-foreground hover-fine:hover:text-foreground",
+                        )}
+                      >
+                        {h.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {hasRiskFilters ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      setRiskSearch("");
+                      setRiskHouse("ALL");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
 
             {loadingRisk ? (
               <div className="flex justify-center px-6 py-14">
@@ -1699,16 +2776,49 @@ export function AdminDashboard() {
                 />
               </div>
             ) : riskStudents.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
+              <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
                 <div className="flex size-10 items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground">
                   <UserGroupIcon size={20} />
                 </div>
-                <h3 className="m-0 text-sm font-semibold text-foreground">
-                  No inactive students
-                </h3>
-                <p className="m-0 max-w-sm text-xs text-muted-foreground">
-                  Every student has signed in within the last 21 days.
+                <div className="space-y-1">
+                  <h3 className="m-0 text-sm font-semibold text-foreground">
+                    No inactive students
+                  </h3>
+                  <p className="m-0 max-w-sm text-xs text-muted-foreground">
+                    Every student has signed in within the last 21 days.
+                  </p>
+                </div>
+                {nextPendingQueue ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => selectTab(nextPendingQueue.id)}
+                  >
+                    <span>{nextPendingQueue.cta}</span>
+                    <ArrowRight size={14} />
+                  </Button>
+                ) : null}
+              </div>
+            ) : filteredRiskStudents.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-14 text-center">
+                <p className="m-0 text-sm font-semibold text-foreground">
+                  No inactive students match your filters
                 </p>
+                <p className="m-0 text-xs text-muted-foreground">
+                  Clear the search or house filter to see all {riskStudents.length} inactive students.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setRiskSearch("");
+                    setRiskHouse("ALL");
+                  }}
+                >
+                  Clear filters
+                </Button>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1736,7 +2846,7 @@ export function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {riskStudents.map((student) => (
+                    {filteredRiskStudents.map((student) => (
                       <tr
                         key={student.id}
                         className="border-b border-border last:border-b-0 transition-colors duration-100 hover-fine:hover:bg-secondary/35"
@@ -1800,29 +2910,36 @@ export function AdminDashboard() {
           </div>
         ) : null}
 
-        {/* IMPORT PARTICIPATION SHEET */}
-        {activeTab === "import" ? (
+        {/* IAM & ACCESS CONTROL */}
+        {currentTab === "iam" && canManageIam ? (
           <div className="p-5 sm:p-6">
-            <AdminImportTab />
+            <AdminIamTab />
+          </div>
+        ) : null}
+
+        {/* IMPORT PARTICIPATION SHEET */}
+        {currentTab === "import" ? (
+          <div className="p-5 sm:p-6">
+            <AdminImportTab onNavigateTab={(tab) => selectTab(tab)} />
           </div>
         ) : null}
 
         {/* PARTICIPATION TRACKER */}
-        {activeTab === "participation" ? (
+        {currentTab === "participation" ? (
           <div className="p-5 sm:p-6">
             <AdminParticipationTab />
           </div>
         ) : null}
 
         {/* 6. POINTS RUBRIC TAB */}
-        {activeTab === "rubric" ? (
+        {currentTab === "rubric" ? (
           <div className="p-5 sm:p-6">
             <AdminRubricTab />
           </div>
         ) : null}
 
         {/* 7. EXPORT & SEMESTER TERM RESET */}
-        {activeTab === "export" ? (
+        {currentTab === "export" ? (
           <div className="flex flex-col gap-6 p-5 sm:p-8">
             {/* Accreditation Records Export */}
             <div className="flex flex-col justify-between gap-5 rounded-2xl border border-border bg-secondary/35 p-6 lg:flex-row lg:items-center">
@@ -1865,6 +2982,23 @@ export function AdminDashboard() {
                 </Two26ActionPill>
               </div>
             </div>
+
+            {exportSuccessMsg ? (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-3 rounded-xl border border-house-green/30 bg-house-green/10 px-4 py-2.5 text-xs font-medium text-house-green"
+              >
+                <span>{exportSuccessMsg}</span>
+                <button
+                  type="button"
+                  onClick={() => setExportSuccessMsg(null)}
+                  className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-75 hover:opacity-100"
+                  aria-label="Dismiss export confirmation"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ) : null}
 
             {exportErrorMsg ? (
               <div
@@ -1944,46 +3078,51 @@ export function AdminDashboard() {
                         copiedLabel="Copied"
                       />
                     </div>
-                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                      <Input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={totpVerifyCode}
-                        onChange={(e) =>
-                          setTotpVerifyCode(e.target.value.replace(/\D/g, ""))
-                        }
-                        placeholder="6-digit code"
-                        aria-label="6-digit authenticator verification code"
-                        className="w-36 bg-card font-mono text-sm tracking-widest tabular-nums"
-                      />
-                      <Button
-                        type="button"
-                        loading={totpSetupStatus === "verifying"}
-                        disabled={
-                          totpSetupStatus === "verifying" ||
-                          totpVerifyCode.length !== 6
-                        }
-                        onClick={() => void handleVerify2faSetup()}
-                        className="bg-house-green text-white hover-fine:hover:opacity-92"
-                      >
-                        <span>
-                          {totpSetupStatus === "verifying"
-                            ? "Verifying…"
-                            : "Enable 2FA"}
-                        </span>
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => {
-                          setTotpSetupData(null);
-                          setTotpVerifyCode("");
-                          setTotpSetupMsg(null);
-                        }}
-                      >
-                        Cancel
-                      </Button>
+                    <div className="space-y-1.5 pt-1">
+                      <Label htmlFor="totp-verify-code">
+                        6-digit authenticator code
+                      </Label>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <Input
+                          id="totp-verify-code"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={totpVerifyCode}
+                          onChange={(e) =>
+                            setTotpVerifyCode(e.target.value.replace(/\D/g, ""))
+                          }
+                          placeholder="000000"
+                          className="w-36 bg-card font-mono text-sm tracking-widest tabular-nums"
+                        />
+                        <Button
+                          type="button"
+                          loading={totpSetupStatus === "verifying"}
+                          disabled={
+                            totpSetupStatus === "verifying" ||
+                            totpVerifyCode.length !== 6
+                          }
+                          onClick={() => void handleVerify2faSetup()}
+                          className="bg-house-green text-white hover-fine:hover:opacity-92"
+                        >
+                          <span>
+                            {totpSetupStatus === "verifying"
+                              ? "Verifying…"
+                              : "Enable 2FA"}
+                          </span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            setTotpSetupData(null);
+                            setTotpVerifyCode("");
+                            setTotpSetupMsg(null);
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -2004,8 +3143,8 @@ export function AdminDashboard() {
               ) : null}
             </div>
 
-            {/* Semester Term Reset (ADMIN only) */}
-            {user?.role === "ADMIN" ? (
+            {/* Semester Term Reset (term:reset permission) */}
+            {canResetTerm ? (
               <div className="flex flex-col gap-5 rounded-2xl border border-house-red/25 bg-house-red/[0.04] p-6">
                 <div className="flex items-start gap-3.5">
                   <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-house-red/25 bg-house-red/10 text-house-red">
@@ -2017,7 +3156,7 @@ export function AdminDashboard() {
                         Semester term reset
                       </h3>
                       <span className="inline-flex rounded-full border border-house-red/25 bg-house-red/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-house-red uppercase">
-                        Admin only · Deliberate hold
+                        Admin only · Hold 1.5s to confirm
                       </span>
                     </div>
                     <p className="m-0 max-w-[65ch] text-sm text-muted-foreground [text-wrap:pretty]">
@@ -2027,14 +3166,14 @@ export function AdminDashboard() {
                 </div>
 
                 <div className="flex flex-col gap-3 border-t border-border/70 pt-4 md:flex-row md:items-end md:justify-between">
-                  <div className="w-full max-w-sm space-y-1.5">
+                  <div className="w-full max-w-sm space-y-2">
                     <Label htmlFor="semester-reset-label">
                       Archive snapshot label
                     </Label>
                     <Input
                       id="semester-reset-label"
                       type="text"
-                      placeholder="e.g. Spring 2026"
+                      placeholder="e.g. Odd Sem 2026"
                       value={termResetName}
                       onChange={(e) => {
                         setTermResetName(e.target.value);
@@ -2042,6 +3181,30 @@ export function AdminDashboard() {
                       }}
                       className="bg-card"
                     />
+                    <div
+                      className="flex flex-wrap items-center gap-1.5"
+                      role="group"
+                      aria-label="Quick term label presets"
+                    >
+                      {TERM_LABEL_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setTermResetName(preset);
+                            if (resetErrorMsg) setResetErrorMsg(null);
+                          }}
+                          className={cn(
+                            "min-h-[26px] cursor-pointer rounded-lg border px-2.5 py-0.5 font-mono text-xs font-medium transition-colors duration-100",
+                            termResetName.trim() === preset
+                              ? "border-house-red/40 bg-house-red/12 text-house-red"
+                              : "border-border bg-card text-muted-foreground hover-fine:hover:text-foreground",
+                          )}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <div className="flex flex-col items-start gap-1.5 md:items-end">

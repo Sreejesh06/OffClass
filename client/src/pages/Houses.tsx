@@ -39,16 +39,25 @@ const TOTAL_TRACKS = HOUSE_LIST.reduce(
 export const Houses: React.FC = () => {
   const location = useLocation();
   const [filter, setFilter] = useState<HouseFilter>('all');
+  const [pendingScrollHouse, setPendingScrollHouse] = useState<HouseId | null>(null);
 
   useEffect(() => {
     const rawHash = location.hash.replace(/^#house-?/i, '').trim();
     const matched = normalizeHouseId(rawHash);
     if (!matched) return;
-    const target = document.getElementById(`house-${matched}`);
-    if (target) {
-      target.scrollIntoView({ behavior: 'auto', block: 'start' });
-    }
+    setFilter('all');
+    setPendingScrollHouse(matched);
   }, [location.hash]);
+
+  useEffect(() => {
+    if (!pendingScrollHouse || filter !== 'all') return;
+    const rafId = requestAnimationFrame(() => {
+      const target = document.getElementById(`house-${pendingScrollHouse}`);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setPendingScrollHouse(null);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [filter, pendingScrollHouse]);
 
   const { data: hallOfFameData } = useQuery<HallOfFamePayload>({
     queryKey: ['hero-hall-of-fame'],
@@ -195,7 +204,7 @@ export const Houses: React.FC = () => {
                 role="tab"
                 aria-selected={filter === 'all'}
                 onClick={() => setFilter('all')}
-                className={`cursor-pointer rounded-full px-3.5 py-1.5 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
+                className={`inline-flex min-h-9 cursor-pointer items-center rounded-full px-4 py-2 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
                   filter === 'all'
                     ? 'bg-[#F4EFEA] text-[#100F0E]'
                     : 'border border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]'
@@ -216,7 +225,7 @@ export const Houses: React.FC = () => {
                     style={{
                       borderColor: active ? house.darkHex : undefined,
                     }}
-                    className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
+                    className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border px-4 py-2 font-mono text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none ${
                       active
                         ? 'bg-white/12 text-[#F4EFEA]'
                         : 'border-white/15 bg-white/[0.04] text-[#D6CFC7] hover-fine:hover:border-white/30 hover-fine:hover:text-[#F4EFEA]'
@@ -265,8 +274,7 @@ export const Houses: React.FC = () => {
               type="button"
               onClick={() => {
                 setFilter('all');
-                const el = document.getElementById(`house-${house.id}`);
-                el?.scrollIntoView({ behavior: 'auto', block: 'start' });
+                setPendingScrollHouse(house.id);
               }}
               className="group flex cursor-pointer flex-col justify-between p-5 text-left transition-colors duration-150 hover-fine:hover:bg-secondary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-reduce:transition-none"
             >
@@ -541,15 +549,15 @@ export const Houses: React.FC = () => {
                 <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
                   <div className="flex flex-wrap items-center gap-3">
                     <Link
-                      to="/leaderboard"
-                      className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 font-sans text-xs font-semibold text-ink-foreground transition-[opacity,transform] duration-150 hover-fine:hover:opacity-90 active:scale-[0.98] motion-reduce:transition-none"
+                      to={`/leaderboard?house=${house.id}`}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-ink px-4 py-2 font-sans text-xs font-semibold text-ink-foreground transition-[opacity,transform] duration-150 hover-fine:hover:opacity-90 active:scale-[0.98] motion-reduce:transition-none"
                     >
                       <span>{house.shortName} House rankings</span>
                       <ArrowUpRight size={14} aria-hidden="true" />
                     </Link>
                     <Link
-                      to="/opportunities"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-sans text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary/60 motion-reduce:transition-none"
+                      to={`/opportunities?house=${house.upperKey}`}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-sans text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary/60 motion-reduce:transition-none"
                     >
                       <span>{house.shortName} CTFs &amp; openings</span>
                       <ArrowUpRight size={14} aria-hidden="true" />

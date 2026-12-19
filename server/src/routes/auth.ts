@@ -20,6 +20,7 @@ import {
   buildVerificationEmail,
 } from "../lib/emailTemplates.js";
 import { logAction } from "../lib/audit.js";
+import { getSystemConfig, isEmailDomainAllowed } from "../lib/systemConfig.js";
 import { z } from "zod";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { RedisRateLimitStore } from "../lib/rateLimitStore.js";
@@ -99,15 +100,27 @@ router.post("/signup", ...authGuards, async (req: Request, res: Response): Promi
     const normalizedEmail = payload.email.trim().toLowerCase();
     const cleanName = payload.name.trim();
 
-    const result = await prisma.$transaction(async (tx) => {
-      const allowedDomain = (
-        process.env.ALLOWED_EMAIL_DOMAIN || "@sece.ac.in"
-      )
-        .trim()
-        .toLowerCase();
+    const systemConfig = await getSystemConfig();
+    if (systemConfig.maintenanceMode) {
+      res.status(503).json({
+        error:
+          systemConfig.maintenanceMessage ||
+          "Cryptid is temporarily in maintenance mode. New signups are paused.",
+      });
+      return;
+    }
+    if (!systemConfig.openSignupEnabled) {
+      res.status(403).json({
+        error:
+          "Self-registration is currently closed by the department IAM administrator.",
+      });
+      return;
+    }
 
-      if (!normalizedEmail.endsWith(allowedDomain)) {
-        throw new Error(`Only ${allowedDomain} emails are allowed`);
+    const result = await prisma.$transaction(async (tx) => {
+      if (!isEmailDomainAllowed(normalizedEmail, systemConfig.allowedEmailDomains)) {
+        const domainList = systemConfig.allowedEmailDomains.join(", ");
+        throw new Error(`Only ${domainList} emails are allowed`);
       }
 
       const existingUser = await tx.user.findFirst({
@@ -236,9 +249,17 @@ router.post("/login", ...authGuards, async (req: Request, res: Response): Promis
       return;
     }
 
-    const requireEmailVerification =
-      process.env.REQUIRE_EMAIL_VERIFICATION === "true";
-    if (requireEmailVerification && !user.emailVerified) {
+    const systemConfig = await getSystemConfig();
+    if (systemConfig.maintenanceMode && user.role !== "IAM") {
+      res.status(503).json({
+        error:
+          systemConfig.maintenanceMessage ||
+          "Cryptid is temporarily in maintenance mode. Please check back shortly.",
+      });
+      return;
+    }
+
+    if (systemConfig.requireEmailVerification && !user.emailVerified) {
       res
         .status(403)
         .json({ error: "Please verify your email address before logging in." });
@@ -301,7 +322,11 @@ router.post("/login", ...authGuards, async (req: Request, res: Response): Promis
       return;
     }
 
-    const accessToken = generateAccessToken(user.id, user.role);
+    const accessToken = generateAccessToken(
+      user.id,
+      user.role,
+      user.tokenVersion
+    );
     const refreshToken = generateRefreshToken();
 
     await prisma.$transaction([
@@ -384,9 +409,16 @@ router.post("/refresh", async (req, res): Promise<void> => {
       return;
     }
 
+    if (storedToken.user.lockedUntil && storedToken.user.lockedUntil > new Date()) {
+      clearAuthCookies(res);
+      res.status(403).json({ error: "Account is currently locked." });
+      return;
+    }
+
     const newAccessToken = generateAccessToken(
       storedToken.userId,
-      storedToken.user.role
+      storedToken.user.role,
+      storedToken.user.tokenVersion
     );
     const newRefreshToken = generateRefreshToken();
 
@@ -465,7 +497,10 @@ router.get("/me", requireAuth, async (req: Request, res: Response): Promise<void
       return;
     }
 
-    res.json(user);
+    res.json({
+      ...user,
+      permissions: req.user!.permissions,
+    });
   } catch {
     res.status(500).json({ error: "Internal server error" });
   }
@@ -498,7 +533,11 @@ router.post("/login/totp", ...authGuards, async (req: Request, res: Response): P
       return;
     }
 
-    const accessToken = generateAccessToken(user.id, user.role);
+    const accessToken = generateAccessToken(
+      user.id,
+      user.role,
+      user.tokenVersion
+    );
     const refreshToken = generateRefreshToken();
     const hashedToken = hashToken(refreshToken);
     const familyId = crypto.randomUUID();
