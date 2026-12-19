@@ -75,7 +75,7 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
               <span className="italic text-foreground/85">One cyber campus.</span>
             </h2>
             <p className="max-w-[58ch] font-sans text-base leading-relaxed text-muted-foreground sm:text-lg [text-wrap:pretty]">
-              Every student joins Red, Blue, Green, or Purple House&mdash;building real depth in a cybersecurity craft while competing on an even, roster-normalized semester ledger.
+              Every student joins Red, Blue, Green, or Purple House to build depth in a cybersecurity track and compete in a roster-normalized semester cup.
             </p>
           </div>
 
@@ -260,7 +260,7 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
           <div className="relative z-10 border-t border-white/15 pt-5">
             <div className="mb-3 flex items-center justify-between gap-2">
               <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#D6CFC7]">
-                Seasonal House Cup Ledger
+                Roster-Normalized House Cup
               </span>
               <span className="font-mono text-[10px] text-[#D6CFC7] tabular-nums">
                 {maxScore > 0 ? 'Roster-normalized' : 'Fresh Term Slate'}
@@ -329,14 +329,14 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
                   Core Specialization Curriculum
                 </p>
                 <h4 className="mt-1 font-display-condensed text-2xl font-bold text-foreground sm:text-3xl">
-                  {selected.subtitle} &mdash; Learning Path
+                  {selected.subtitle} · Skill Path
                 </h4>
               </div>
               <span
                 style={{ color: selected.color }}
                 className="font-mono text-xs font-semibold tabular-nums"
               >
-                {selected.skillsets.length} Canonical Tracks
+                {selected.skillsets.length} Skill Tracks
               </span>
             </div>
 
@@ -367,7 +367,7 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
             {/* Core Tooling Strip */}
             <div className="mt-6 pt-5">
               <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                Core Tooling &amp; Lab Stack
+                Core tools &amp; labs
               </p>
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {selected.coreTools.map((tool) => (
@@ -407,7 +407,7 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
                 style={{ color: selected.color }}
                 className="inline-flex items-center gap-1 font-mono text-xs font-semibold underline-offset-4 hover-fine:hover:underline"
               >
-                <span>Full {selected.shortName} dossier</span>
+                <span>Full {selected.shortName} profile</span>
                 <ArrowUpRight size={13} aria-hidden="true" />
               </Link>
             )}

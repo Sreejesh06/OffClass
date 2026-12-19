@@ -156,10 +156,9 @@ export function AdminDisciplineTab() {
           <div className="flex justify-center px-6 py-14">
             <CryptidCipherLoader
               size="sm"
-              label="Conduct Ledger"
+              label="Discipline log"
               phrases={[
-                "Loading discipline ledger…",
-                "Reading house penalty logs…",
+                "Loading penalties…",
               ]}
             />
           </div>
@@ -169,10 +168,10 @@ export function AdminDisciplineTab() {
               <ShieldCheckIcon size={20} />
             </div>
             <p className="m-0 text-sm font-semibold text-foreground">
-              No disciplinary incidents recorded
+              No penalties recorded
             </p>
             <p className="m-0 max-w-md text-xs text-muted-foreground [text-wrap:pretty]">
-              All four specialization houses have a clean conduct ledger for this term.
+              All four houses have a clean record this term.
             </p>
           </div>
         ) : (
@@ -366,7 +365,7 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
     onError: (err: unknown) => {
       const maybeAxios = err as { response?: { data?: { error?: string } } };
       setErrorMsg(
-        maybeAxios.response?.data?.error ?? "Unable to record disciplinary deduction. Check inputs and try again.",
+        maybeAxios.response?.data?.error ?? "Could not log penalty. Check the fields and try again.",
       );
     },
   });
@@ -390,7 +389,7 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
             <DialogTitle>Log disciplinary action</DialogTitle>
           </div>
           <DialogDescription>
-            Select a student and document the infraction. Points are deducted atomically from their standing and house cup score.
+            Select a student and describe the infraction. Points are deducted from their account and house score.
           </DialogDescription>
         </DialogHeader>
 
@@ -590,7 +589,7 @@ function LogPenaltyModal({ open, onOpenChange }: LogPenaltyModalProps) {
               className="bg-house-red text-white hover-fine:hover:opacity-92"
             >
               {submitMutation.isPending
-                ? "Logging deduction…"
+                ? "Logging penalty…"
                 : `Deduct ${Number.isFinite(formData.pointsDeducted) && formData.pointsDeducted > 0 ? formData.pointsDeducted : 0} pts`}
             </Button>
           ) : null}

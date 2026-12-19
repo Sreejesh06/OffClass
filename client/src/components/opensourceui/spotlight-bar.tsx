@@ -47,7 +47,7 @@ export const SpotlightBar = forwardRef<HTMLFormElement, SpotlightBarProps>(
       value: controlledValue,
       defaultValue = "",
       onValueChange,
-      placeholder = "Search dossiers, credentials, opportunities…",
+      placeholder = "Search profiles, credentials, opportunities…",
       suggestions = [],
       showShortcut = false,
       shortcutKey = "K",

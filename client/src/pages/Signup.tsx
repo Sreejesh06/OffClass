@@ -69,42 +69,42 @@ export function Signup() {
     setError(null);
 
     if (!name || !email || !password || !confirmPassword) {
-      setError("All fields are required.");
+      setError("Enter your name, college email, and password.");
       return;
     }
 
     if (!email.endsWith("@sece.ac.in")) {
-      setError("Only @sece.ac.in emails are permitted.");
+      setError("Use your @sece.ac.in college email.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError("Passwords do not match. Retype both fields to match.");
       return;
     }
 
     if (password.length < 8) {
-      setError("Password must be at least 8 characters long.");
+      setError("Password is too short. Use at least 8 characters.");
       return;
     }
 
     if (!/[A-Z]/.test(password)) {
-      setError("Password must contain at least one uppercase letter.");
+      setError("Password needs an uppercase letter. Add A through Z.");
       return;
     }
 
     if (!/[a-z]/.test(password)) {
-      setError("Password must contain at least one lowercase letter.");
+      setError("Password needs a lowercase letter. Add a through z.");
       return;
     }
 
     if (!/[0-9]/.test(password)) {
-      setError("Password must contain at least one number.");
+      setError("Password needs a number. Add a digit from 0 to 9.");
       return;
     }
 
     if (!/[^A-Za-z0-9]/.test(password)) {
-      setError("Password must contain at least one special character.");
+      setError("Password needs a symbol. Add a character like ! or @.");
       return;
     }
 
@@ -118,7 +118,8 @@ export function Signup() {
     } catch (err: unknown) {
       const apiErr = err as ApiErrorShape;
       setError(
-        apiErr?.response?.data?.error || "Registration failed. Try again.",
+        apiErr?.response?.data?.error ||
+          "Could not create your account. Check your details and try again.",
       );
     } finally {
       setIsLoading(false);
@@ -173,14 +174,14 @@ export function Signup() {
 
               <div className="space-y-2">
                 <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
-                  Dossier <span className="italic text-[#FF5400]">created</span>.
+                  Account <span className="italic text-[#FF5400]">created</span>.
                 </h1>
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   Check your{" "}
                   <strong className="font-mono font-semibold text-foreground">
                     {email || "@sece.ac.in"}
                   </strong>{" "}
-                  inbox and click the email verification link before signing in.
+                  inbox and open the verification link before signing in.
                 </p>
               </div>
 
@@ -190,12 +191,12 @@ export function Signup() {
                   className="text-[#FF5400]"
                   aria-hidden
                 />
-                <span>Redirecting to sign in shortly…</span>
+                <span>Taking you to sign in…</span>
               </div>
 
               <div className="flex justify-center pt-1">
                 <Two26ActionPill to="/login" variant="ink" size="md">
-                  Continue to sign in
+                  Go to sign in
                 </Two26ActionPill>
               </div>
             </div>
@@ -219,7 +220,7 @@ export function Signup() {
                 <div className="relative z-10 space-y-5">
                   <div className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-[#B5AEA7]">
                     <span className="size-1.5 rounded-full bg-[#FF5400]" aria-hidden="true" />
-                    <span>Verified @sece.ac.in Enrollment</span>
+                    <span>SECE Student Sign Up</span>
                   </div>
 
                   <h2 className="font-display-condensed text-4xl lg:text-5xl font-bold tracking-tight text-[#F4EFEA]">
@@ -230,9 +231,9 @@ export function Signup() {
                   </h2>
 
                   <p className="text-sm leading-relaxed text-[#D8D1C9] text-pretty">
-                    Every SECE Cybersecurity student gets a permanent skill
-                    dossier, automatic house assignment, and verifiable Polygon
-                    Amoy achievement anchors.
+                    Every SECE Cybersecurity student gets a profile, automatic
+                    house assignment, and verifiable credential hashes on
+                    Polygon Amoy.
                   </p>
                 </div>
 
@@ -243,11 +244,11 @@ export function Signup() {
                       className="mt-0.5 shrink-0 text-[#FF5400]"
                     />
                     <span>
-                      Restricted strictly to official{" "}
+                      Only official{" "}
                       <code className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-[#F4EFEA]">
                         @sece.ac.in
                       </code>{" "}
-                      department emails.
+                      college emails can register.
                     </span>
                   </div>
                   <div className="flex items-start gap-2.5">
@@ -256,8 +257,8 @@ export function Signup() {
                       className="mt-0.5 shrink-0 text-[#FF5400]"
                     />
                     <span>
-                      Link GitHub, HackTheBox, and Codeforces right after
-                      verifying your email.
+                      Link GitHub, HackTheBox, and Codeforces after verifying
+                      your email.
                     </span>
                   </div>
                 </div>
@@ -275,8 +276,8 @@ export function Signup() {
                       <span className="italic text-[#FF5400]">account</span>.
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                      Register with your college email to receive your
-                      verification link.
+                      Use your college email to set up your profile and receive
+                      a verification link.
                     </p>
                   </div>
 

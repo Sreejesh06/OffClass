@@ -21,13 +21,13 @@ import type { House, OpportunityType } from 'shared';
 import { cn } from '../lib/utils';
 
 const OPPORTUNITY_TYPES: { value: OpportunityType; label: string }[] = [
-  { value: 'BUG_BOUNTY', label: 'Bug Bounty' },
+  { value: 'BUG_BOUNTY', label: 'Bug bounty' },
   { value: 'HACKATHON', label: 'Hackathon' },
-  { value: 'CTF', label: 'Capture The Flag (CTF)' },
-  { value: 'INTERNSHIP', label: 'Internship / Placement' },
-  { value: 'WORKSHOP', label: 'Workshop / Training' },
-  { value: 'CERT_DISCOUNT', label: 'Certification Voucher / Discount' },
-  { value: 'OTHER', label: 'Other Dispatch' },
+  { value: 'CTF', label: 'CTF' },
+  { value: 'INTERNSHIP', label: 'Internship / placement' },
+  { value: 'WORKSHOP', label: 'Workshop / training' },
+  { value: 'CERT_DISCOUNT', label: 'Cert discount / voucher' },
+  { value: 'OTHER', label: 'Other' },
 ];
 
 const ALL_HOUSES: House[] = ['RED', 'BLUE', 'GREEN', 'PURPLE'];
@@ -72,7 +72,7 @@ export function OpportunityCompose() {
         'response' in err &&
         typeof (err as { response?: { data?: { error?: string } } }).response?.data?.error === 'string'
           ? (err as { response: { data: { error: string } } }).response.data.error
-          : 'Failed to post opportunity';
+          : 'Could not post opportunity. Check required fields and try again.';
       setError(msg);
     },
   });
@@ -116,14 +116,14 @@ export function OpportunityCompose() {
     e.preventDefault();
     setError('');
     if (!title.trim() || !description.trim() || !externalUrl.trim()) {
-      setError('Please fill in headline, mission details, and external URL.');
+      setError('Add a title, details, and registration URL before posting.');
       return;
     }
 
     try {
       new URL(externalUrl.trim());
     } catch {
-      setError('Please provide a valid full URL (e.g. https://ctftime.org/…).');
+      setError('Enter a full URL starting with https:// (e.g. https://ctftime.org/).');
       return;
     }
 
@@ -149,7 +149,7 @@ export function OpportunityCompose() {
         className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 font-mono text-xs font-semibold text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary hover-fine:hover:text-foreground"
       >
         <ArrowLeft size={14} />
-        <span>Back to Headquarters</span>
+        <span>Back to opportunities</span>
       </button>
 
       <div className="overflow-hidden rounded-[28px] border border-border bg-card text-card-foreground">
@@ -163,13 +163,13 @@ export function OpportunityCompose() {
           <div className="relative z-10 space-y-3">
             <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
               <Compass01Icon size={14} className="text-[#FF7A38]" />
-              SECE Cybersecurity &middot; Department Dispatch
+              SECE Cybersecurity &middot; Opportunities
             </span>
             <h1 className="font-display-condensed text-3xl sm:text-4xl font-bold tracking-[-0.024em] text-[#F4EFEA] leading-[1.02]">
-              Dispatch an <span className="italic text-[#F4EFEA]/85">opportunity</span>.
+              Post an <span className="italic text-[#F4EFEA]/85">opportunity</span>.
             </h1>
             <p className="max-w-[56ch] text-sm text-[#D6CFC7] leading-relaxed">
-              Broadcast a CTF, bug bounty, internship, or workshop to department houses.
+              Share a CTF, bug bounty, internship, or workshop with the department.
             </p>
           </div>
         </header>
@@ -186,27 +186,27 @@ export function OpportunityCompose() {
           </div>
         ) : null}
 
-        {/* Headline */}
+        {/* Title */}
         <div className="space-y-1.5">
           <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-            Headline *
+            Title *
           </label>
           <input
             type="text"
-            placeholder="e.g. Google CTF 2026 Qualifiers — Forming 4-Operative Squad"
+            placeholder="e.g. Google CTF 2026 Qualifiers, 4-person team"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className={`${inputClass} font-semibold`}
           />
         </div>
 
-        {/* Mission Details */}
+        {/* Details & Eligibility */}
         <div className="space-y-1.5">
           <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-            Mission Brief &amp; Eligibility *
+            Details &amp; Eligibility *
           </label>
           <textarea
-            placeholder="Share scope, prerequisites, team size, prize pool, or faculty coordinator notes…"
+            placeholder="Share scope, prerequisites, team size, prizes, or coordinator notes…"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             className={`${inputClass} min-h-[140px] resize-y leading-relaxed`}
@@ -217,7 +217,7 @@ export function OpportunityCompose() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-              Official Registration / Brief URL *
+              Registration URL *
             </label>
             <div className="relative">
               <Link2
@@ -236,7 +236,7 @@ export function OpportunityCompose() {
 
           <div className="space-y-1.5">
             <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-              Registration Deadline (Optional)
+              Registration deadline (optional)
             </label>
             <div className="relative">
               <Calendar
@@ -336,7 +336,7 @@ export function OpportunityCompose() {
         {/* Optional Cover Image */}
         <div className="space-y-2">
           <label className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-            Cover Banner (Optional)
+            Cover image (optional)
           </label>
           {image ? (
             <div className="relative max-w-md overflow-hidden rounded-2xl border border-border bg-secondary">
@@ -361,7 +361,7 @@ export function OpportunityCompose() {
               className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border-2 border-dashed border-border bg-secondary/25 px-5 py-4 text-xs font-semibold text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/55 hover-fine:hover:text-foreground"
             >
               <ImageIcon size={17} className="text-[#FF5400]" />
-              <span>Upload cover banner (JPEG / PNG)</span>
+              <span>Upload cover image (JPG / PNG)</span>
             </button>
           )}
           <input
@@ -395,7 +395,7 @@ export function OpportunityCompose() {
             }
             icon={<Send size={14} />}
           >
-            {createMutation.isPending ? 'Publishing…' : 'Publish opportunity'}
+            {createMutation.isPending ? 'Posting…' : 'Post opportunity'}
           </Two26ActionPill>
         </div>
       </form>

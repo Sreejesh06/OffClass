@@ -27,53 +27,53 @@ import {
 gsap.registerPlugin(ScrollTrigger);
 
 const RIBBON_ITEMS = [
-  'PROOF OF WORK DOSSIERS',
+  'STUDENT SKILL PROFILES',
   'FOUR SPECIALIZATION HOUSES',
-  'POLYGON AMOY NOTARY',
-  'ZERO-TRACE GRIEVANCES',
-  'SEASONAL POINTS LEDGER',
+  'ON-CHAIN VERIFICATION',
+  'ANONYMOUS SPEAK UP',
+  'SEMESTER HOUSE CUP',
 ] as const;
 
 const FAQ_ITEMS: readonly Two26FaqItem[] = [
   {
     id: 'faq-term-resets',
-    tag: 'SEASONAL LEDGER',
+    tag: 'HOUSE CUP',
     badgeLabel: '01',
-    question: 'Why do leaderboard points reset every academic term?',
+    question: 'Why do leaderboard points reset every semester?',
     answer:
-      'If points accumulated forever, incoming first-year students could never catch fourth-year seniors. Resetting the competitive points ledger each semester keeps the House Cup contested every term, while your permanent proof-of-work—anchored certificates, CTF victories, and 365-day platform activity—stays on your dossier permanently.',
+      'If points carried over forever, first-year students could never catch seniors. Resetting the roster-normalized House Cup each term gives every batch a fair shot. Your permanent work, including anchored certificates, CTF wins, and platform history, stays on your profile.',
   },
   {
     id: 'faq-platform-syncs',
-    tag: 'EXTERNAL TELEMETRY',
+    tag: 'LINKED PLATFORMS',
     badgeLabel: '02',
-    question: 'How do external platform syncs work across GitHub, HackTheBox, and Codeforces?',
+    question: 'How do platform syncs work across GitHub, HackTheBox, and Codeforces?',
     answer:
-      'Once you link your public handles in your dossier, background BullMQ workers fetch and normalize stats from GitHub, HackTheBox, Codeforces, TryHackMe, LeetCode, and GeeksforGeeks. Automatic activity pairs with faculty-reviewed submissions for CTF writeups, workshops, and industry certifications.',
+      'Link your public handles once in your profile. Background jobs run nightly and on demand to sync stats from GitHub, HackTheBox, Codeforces, TryHackMe, LeetCode, and GeeksforGeeks. Automated activity pairs with teacher-approved CTF writeups, workshops, and certifications.',
   },
   {
     id: 'faq-od-redemptions',
-    tag: 'PERKS & REDEMPTIONS',
+    tag: 'DEPARTMENT PERKS',
     badgeLabel: '03',
     question: 'How do On-Duty (OD) pass and perk redemptions stay fair?',
     answer:
-      'Every point earned references a published rubric category, and every perk—academic On-Duty passes, priority CTF team seats, workshop slots, or lab access—runs inside an atomic PostgreSQL transaction so balances can never double-spend. Academic perks route directly to teachers for recorded sign-off.',
+      'Every point earned maps to a published rubric value. Redemptions for On-Duty passes, priority CTF seats, workshop slots, and lab access run inside atomic Postgres transactions so points cannot be spent twice. Academic perks go to teachers for recorded sign-off.',
   },
   {
     id: 'faq-polygon-amoy',
-    tag: 'IMMUTABLE NOTARY',
+    tag: 'ON-CHAIN VERIFICATION',
     badgeLabel: '04',
     question: 'What student data is placed on the Polygon Amoy blockchain?',
     answer:
-      'Zero personal information ever touches the blockchain. Campus PostgreSQL remains the primary database. When a high-value credential is approved, the server computes a deterministic SHA-256 integrity hash and anchors only that digest asynchronously to our lightweight Polygon Amoy contract so external recruiters can verify authenticity without trusting our server.',
+      'No personal information ever touches the blockchain. Postgres stays the campus database. When a high-value credential is approved, the backend creates a SHA-256 hash and anchors only that hash on Polygon Amoy so recruiters can verify it without trusting our server.',
   },
   {
     id: 'faq-anonymous-complaints',
-    tag: 'SPEAK UP PRIVACY',
+    tag: 'ANONYMOUS SPEAK UP',
     badgeLabel: '05',
-    question: 'Are anonymous grievances genuinely untraceable to my student account?',
+    question: 'Are anonymous reports really separate from my student account?',
     answer:
-      'Yes. The Speak Up pipeline is engineered not to know who submitted a report: session cookies, JWTs, IP addresses, roll numbers, and exact timestamps are stripped before storage, while browser-side SHA-256 proof-of-work prevents spam without login. You receive a random tracking key receipt to check faculty responses anonymously.',
+      'Yes. The Speak Up pipeline strips session cookies, JWTs, IP addresses, roll numbers, and exact timestamps before saving a report. Browser-side proof-of-work blocks spam without login, and you get a random tracking code to read faculty replies.',
   },
 ];
 
@@ -276,7 +276,7 @@ export const ModernLanding: React.FC = () => {
                         : '[transform:translate3d(0,12px,0)] opacity-0'
                     }`}
                   >
-                    The department platform for Sri Eshwar cybersecurity students. Sync live GitHub, HackTheBox, and Codeforces work, compete across Red, Blue, Green, and Purple houses, trade earned points for On-Duty passes, and verify credentials on Polygon Amoy.
+                    Track GitHub, HackTheBox, and Codeforces work across four cybersecurity houses. Earn points for verified achievements, redeem On-Duty passes, and share tamper-proof credentials.
                   </p>
 
                   {/* Primary & Secondary Actions (Scoped High-Contrast for Dark Stage) */}
@@ -293,7 +293,7 @@ export const ModernLanding: React.FC = () => {
                       size="lg"
                       className="bg-[#F4EFEA] text-[#0B0A09] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.65)] hover-fine:hover:bg-white dark:bg-[#F4EFEA] dark:text-[#0B0A09]"
                     >
-                      Enter your dossier
+                      Open your profile
                     </Two26ActionPill>
                     <Two26ActionPill
                       to="/leaderboard"
@@ -301,7 +301,7 @@ export const ModernLanding: React.FC = () => {
                       size="lg"
                       className="border-white/22 bg-[#141312]/80 text-[#F4EFEA] backdrop-blur-md hover-fine:hover:border-white/40 hover-fine:hover:bg-[#1C1A19]/90 dark:border-white/22 dark:bg-[#141312]/80 dark:text-[#F4EFEA]"
                     >
-                      View live standings
+                      View standings
                     </Two26ActionPill>
                   </div>
                 </div>
@@ -362,7 +362,7 @@ export const ModernLanding: React.FC = () => {
               </div>
 
               <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-                Straight answers on how seasonal points, platform syncs, academic perks, and privacy protections work on campus.
+                Straight answers on how semester points, linked platforms, department perks, and anonymous reporting work on campus.
               </p>
             </div>
 

@@ -185,7 +185,7 @@ export function AdminParticipationTab() {
           <CryptidCipherLoader size="sm" label="Participation" phrases={["Counting entries…"]} />
         </div>
       ) : isError || !data ? (
-        <p className="m-0 text-sm text-[#FF5400]">Could not load participation.</p>
+        <p className="m-0 text-sm text-[#FF5400]">Could not load participation data. Refresh the page and try again.</p>
       ) : (
         <>
           <div className="flex flex-wrap gap-4 font-mono text-xs text-muted-foreground tabular-nums">
@@ -193,7 +193,7 @@ export function AdminParticipationTab() {
             <span>{data.totals.entries} entries</span>
             <span>{data.totals.prizes} prizes</span>
             <span className={data.totals.noParticipation ? "text-[#FF5400]" : undefined}>
-              ⚠ {data.totals.noParticipation} with none
+              {data.totals.noParticipation} with 0 entries
             </span>
           </div>
           <div className="max-h-[32rem] overflow-auto rounded-2xl border border-border">
@@ -236,7 +236,7 @@ export function AdminParticipationTab() {
                         <tr className="bg-secondary/20">
                           <td colSpan={7} className="px-5 py-3">
                             {!entries ? (
-                              <span className="text-xs text-muted-foreground">Loading…</span>
+                              <span className="text-xs text-muted-foreground">Loading entries…</span>
                             ) : entries.length === 0 ? (
                               <span className="text-xs text-muted-foreground">No entries for this filter.</span>
                             ) : (

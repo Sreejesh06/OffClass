@@ -113,7 +113,7 @@ const BLUE_HOUSE: HousePaletteEntry = {
   philosophy: 'We build resilient systems and defend what matters.',
   banner: 'Strong systems. Safer tomorrows.',
   focusSummary:
-    'Blue House focuses on telemetry engineering, SIEM triage, packet and memory forensics, and rapid incident containment—turning raw host and network logs into decisive defensive action.',
+    'Blue House focuses on log analysis, SIEM triage, packet and memory analysis, and incident containment. Students turn raw host and network logs into defensive action.',
   pigmentName: 'Prussian Cobalt',
   artwork: '/assets/houses/blue-house.jpg',
   artworkAlt:
@@ -130,7 +130,7 @@ const BLUE_HOUSE: HousePaletteEntry = {
   coreTools: ['Wazuh / SIEM', 'Wireshark', 'Sigma / YARA', 'Volatility', 'Zeek'],
   deliverables: [
     'Custom Sigma & YARA detection rules',
-    'PCAP and memory forensic investigations',
+    'PCAP and memory investigations',
     'Incident response tabletop playbooks',
   ],
   skillsets: [
@@ -161,7 +161,7 @@ const GREEN_HOUSE: HousePaletteEntry = {
   philosophy: 'We turn ideas into solutions for real-world impact.',
   banner: 'Ideas today. Impact tomorrow.',
   focusSummary:
-    'Green House engineers security directly into software, containers, firmware, and cryptographic protocols—shipping hardened tools, automated CI guardrails, and open-source security prototypes.',
+    'Green House builds security directly into software, containers, firmware, and cryptographic protocols. Members ship hardened tools, CI checks, and open-source prototypes.',
   pigmentName: 'Botanical Cypress',
   artwork: '/assets/houses/green-house.jpg',
   artworkAlt:
@@ -209,7 +209,7 @@ const PURPLE_HOUSE: HousePaletteEntry = {
   philosophy: 'We connect people, processes and possibilities.',
   banner: 'Think beyond. Secure for all.',
   focusSummary:
-    'Purple House bridges technical signals with strategic decisions—mapping adversary campaigns through OSINT and MITRE ATT&CK while shaping privacy, compliance, and organizational resilience.',
+    'Purple House connects technical signals with policy decisions. Students map adversary campaigns with OSINT and MITRE ATT&CK while covering privacy, compliance, and resilience.',
   pigmentName: 'Imperial Aubergine',
   artwork: '/assets/houses/purple-house.jpg',
   artworkAlt:
@@ -226,7 +226,7 @@ const PURPLE_HOUSE: HousePaletteEntry = {
   coreTools: ['MISP', 'Maltego / OSINT', 'MITRE ATT&CK', 'ISO 27001', 'NIST CSF'],
   deliverables: [
     'Threat intelligence briefs & ATT&CK maps',
-    'OSINT investigation dossiers',
+    'OSINT investigation reports',
     'GRC, privacy & risk posture reviews',
   ],
   skillsets: [

@@ -17,10 +17,10 @@ export function CertificateUploadModal({ onClose }: CertificateUploadModalProps)
             </div>
             <div>
               <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
-                Upload Credential
+                Upload Certificate
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Permanent proof-of-work archived &amp; anchored upon faculty review.
+                PDF, JPG, or PNG up to 10 MB. Added to your profile after faculty review.
               </DialogDescription>
             </div>
           </div>

@@ -82,8 +82,8 @@ export function InterestedStudentsModal({
               <div className="flex items-center gap-2">
                 <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
                   {user?.role === 'STUDENT'
-                    ? 'Squad Matchmaking'
-                    : 'Interested Operatives'}
+                    ? 'Find Teammates'
+                    : 'Interested Students'}
                 </DialogTitle>
                 {data ? (
                   <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground tabular-nums">
@@ -101,13 +101,13 @@ export function InterestedStudentsModal({
         <div className="p-5 overflow-y-auto flex-1">
           {isLoading ? (
             <div className="py-10 text-center font-mono text-xs text-muted-foreground">
-              Loading interested operatives…
+              Loading students…
             </div>
           ) : !data || data.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-10 px-4 text-center text-sm text-muted-foreground">
               {user?.role === 'STUDENT'
-                ? 'No operatives have flagged "Find team" on this opportunity yet. Click "Find team" on the card to be the first!'
-                : 'No students have bookmarked this opportunity yet.'}
+                ? 'No students are looking for a team yet. Click "Find team" on the card to be first.'
+                : 'No students have saved this opportunity yet.'}
             </div>
           ) : (
             <div className="flex flex-col gap-2.5">

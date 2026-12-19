@@ -78,9 +78,9 @@ const STRIPPED_ITEMS = [
 
 const SENT_ITEMS = [
   "Category",
-  "Coarsened Day",
+  "Date filed",
   "Report Text",
-  "Local Browser SHA-256 PoW",
+  "Local anti-spam check",
 ] as const;
 
 interface CategoryOption {
@@ -132,11 +132,11 @@ const POW_TERMINAL_LINES: readonly TerminalLogLine[] = [
   },
   {
     type: "info",
-    text: "Computing local anti-spam Proof-of-Work nonce inside your browser…",
+    text: "Running local anti-spam check in your browser…",
   },
   {
     type: "ok",
-    text: "Zero third-party CAPTCHAs, cookies, session tokens, or IP logs attached.",
+    text: "No third-party CAPTCHAs, cookies, login tokens, or IP logs attached.",
   },
 ];
 
@@ -202,7 +202,7 @@ export function Complaints() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (content.trim().length < 10) {
-      setErrorMsg("Please provide more detail (at least 10 characters).");
+      setErrorMsg("Add a bit more detail. Write at least 10 characters before submitting.");
       return;
     }
 
@@ -238,7 +238,7 @@ export function Complaints() {
       setSubmitStatus("error");
       setErrorMsg(
         apiErr?.response?.data?.error ||
-          "Failed to submit complaint. Please try again.",
+          "Could not submit your report. Check your connection and try again.",
       );
     }
   };
@@ -248,7 +248,7 @@ export function Complaints() {
     if (!files || files.length === 0) return;
 
     if (attachments.length >= 5) {
-      setErrorMsg("You can only upload up to 5 attachments.");
+      setErrorMsg("Attachment limit reached. You can add up to 5 screenshots.");
       return;
     }
 
@@ -341,7 +341,7 @@ export function Complaints() {
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
-                Zero-Knowledge Grievance Channel &middot; Client-Side PoW
+                Anonymous Grievance Channel &middot; No Login Required
               </span>
               {isLoggedIn ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[#6DB898]/35 bg-[#6DB898]/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#6DB898]">
@@ -358,8 +358,8 @@ export function Complaints() {
 
             <p className="max-w-[60ch] font-sans text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
               Raise grading disputes, house fairness issues, conduct concerns,
-              or platform bugs. Built to be unlinked from your identity at the
-              network and database layers&mdash;not merely hidden in the UI.
+              or platform bugs. We strip cookies, login tokens, IP addresses,
+              roll numbers, and exact timestamps before saving your report.
             </p>
           </div>
 
@@ -414,12 +414,12 @@ export function Complaints() {
           }}
           className="rounded-2xl border p-5 text-sm text-foreground"
         >
-          <p className="font-bold">JavaScript is required for local Proof-of-Work</p>
+          <p className="font-bold">JavaScript is required for the anti-spam check</p>
           <p className="mt-1 text-muted-foreground">
-            Cryptid computes a local SHA-256 anti-spam challenge in your browser
-            instead of third-party tracking CAPTCHAs. If JavaScript is disabled,
-            you may drop a written note with the SECE Cybersecurity Department
-            faculty coordinator office directly.
+            Cryptid runs a local SHA-256 anti-spam check in your browser instead
+            of third-party CAPTCHAs. If JavaScript is disabled, you can leave a
+            written note at the SECE Cybersecurity Department coordinator
+            office.
           </p>
         </div>
       </noscript>
@@ -440,9 +440,9 @@ export function Complaints() {
           isLoggedIn={isLoggedIn}
           powStatusText={
             submitStatus === "submitting"
-              ? "HASHING_SHA256_NONCE…"
+              ? "RUNNING_CHECK…"
               : submitStatus === "success"
-                ? "VERIFIED_LOCAL_POW"
+                ? "CHECK_PASSED"
                 : "READY_IN_BROWSER"
           }
         />
@@ -451,10 +451,10 @@ export function Complaints() {
           <div className="p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-xs font-bold tracking-wider text-[var(--house-red)] uppercase">
-                Stripped / Never Stored
+                Not Stored
               </span>
               <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Dropped at Airgap
+                Stripped First
               </span>
             </div>
             <ul className="mt-3 flex flex-wrap gap-2">
@@ -481,7 +481,7 @@ export function Complaints() {
                 Sent to Faculty Queue
               </span>
               <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Zero PII Payload
+                No Personal Data
               </span>
             </div>
             <ul className="mt-3 flex flex-wrap gap-2">
@@ -526,12 +526,11 @@ export function Complaints() {
                   <ShieldCheckIcon size={24} />
                 </span>
                 <h2 className="font-display-condensed text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                  Report <span className="italic">filed</span> &mdash; zero
-                  identity stored.
+                  Report <span className="italic">filed</span> anonymously.
                 </h2>
                 <p className="max-w-lg text-sm text-muted-foreground">
-                  Because Cryptid stores zero account or session metadata with
-                  this report,{" "}
+                  We save no account, session, or IP details with this report,
+                  so{" "}
                   <strong className="font-semibold text-foreground">
                     neither faculty nor admins can recover your tracking key
                   </strong>{" "}
@@ -561,16 +560,16 @@ export function Complaints() {
               {/* Perforated Thermal Receipt with Copy + .txt Download */}
               <div className="flex justify-center">
                 <ThermalReceipt
-                  title="SPEAK UP RECEIPT"
-                  subtitle="Cryptid • SECE Cybersecurity Department"
-                  badgeText="ZERO-TRACE FILED"
+                  title="ANONYMOUS SPEAK UP RECEIPT"
+                  subtitle="Cryptid · SECE Cybersecurity Department"
+                  badgeText="ANONYMOUSLY FILED"
                   timestamp={coarsenedToday}
                   highlightLabel="8-CHAR TRACKING KEY"
                   highlightValue={trackingCode}
                   rows={[
                     { label: "Category", value: category, tone: "default" },
                     {
-                      label: "Coarsened Day",
+                      label: "Date filed",
                       value: coarsenedToday,
                       tone: "muted",
                     },
@@ -628,7 +627,7 @@ export function Complaints() {
                     }}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-[transform,border-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 active:scale-[0.97] motion-reduce:transition-none"
                   >
-                    Verify key in status lookup →
+                    Check status →
                   </button>
                 </div>
               </div>
@@ -696,9 +695,9 @@ export function Complaints() {
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Include specific dates, course/event context, or house details
-                  so faculty can act—avoid typing your own name or roll number
-                  if you want to stay anonymous.
+                  Include dates, course or event names, or house details so
+                  faculty can act. Leave out your name and roll number to stay
+                  anonymous.
                 </p>
                 <textarea
                   id="complaint-content"
@@ -716,7 +715,7 @@ export function Complaints() {
                   <span className="text-sm font-bold text-foreground">
                     3. Evidence screenshots{" "}
                     <span className="font-normal text-muted-foreground">
-                      (optional, re-encoded locally via canvas — strips EXIF)
+                      (optional, image metadata removed in your browser)
                     </span>
                   </span>
                   <span className="font-mono text-xs font-semibold text-muted-foreground tabular-nums">
@@ -797,10 +796,10 @@ export function Complaints() {
               {/* Live Local SHA-256 Proof-of-Work Terminal during submission */}
               {submitStatus === "submitting" ? (
                 <TerminalLogCard
-                  title="cryptid-airgap-pow — webcrypto"
+                  title="cryptid-anon-pow · webcrypto"
                   lines={POW_TERMINAL_LINES}
                   isRunning
-                  status="COMPUTING LOCAL SHA-256 NONCE"
+                  status="RUNNING LOCAL ANTI-SPAM CHECK"
                 />
               ) : null}
 
@@ -826,8 +825,8 @@ export function Complaints() {
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <LockKeyholeIcon size={15} className="shrink-0 text-[#FF5400]" />
                   <span>
-                    Protected by client-side WebCrypto Proof-of-Work (zero tracking
-                    CAPTCHAs).
+                    Protected by a local browser anti-spam check. No third-party
+                    CAPTCHAs.
                   </span>
                 </div>
 
@@ -840,7 +839,7 @@ export function Complaints() {
                   {submitStatus === "submitting" ? (
                     <>
                       <CryptidStrobeSpinner size={15} aria-hidden />
-                      <span>Hashing local PoW &amp; filing…</span>
+                      <span>Submitting anonymously…</span>
                     </>
                   ) : (
                     <>
@@ -895,7 +894,7 @@ export function Complaints() {
               ) : (
                 <>
                   <Search size={15} strokeWidth={2.2} aria-hidden />
-                  <span>Check key</span>
+                  <span>Check status</span>
                 </>
               )}
             </button>
@@ -930,7 +929,7 @@ export function Complaints() {
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border bg-secondary/45 px-5 py-4">
                 <div className="space-y-0.5">
                   <span className="block font-mono text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-                    Coarsened Filing Day
+                    Date filed
                   </span>
                   <span className="font-mono text-sm font-bold text-foreground tabular-nums">
                     {lookupResult.reportedDay}

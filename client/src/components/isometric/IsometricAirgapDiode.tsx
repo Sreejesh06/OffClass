@@ -42,15 +42,15 @@ const AIRGAP_STAGES: readonly AirgapStageSpec[] = [
     shortLabel: 'Student Browser',
     title: 'Client-Side SHA-256 Proof-of-Work',
     detail:
-      'Computes anti-spam SHA-256 nonce locally via WebCrypto—zero third-party CAPTCHA scripts, cookies, or fingerprinting.',
+      'Runs an anti-spam SHA-256 check inside your browser with no third-party CAPTCHA scripts, cookies, or trackers.',
   },
   {
     id: 'grate',
     index: '02',
-    shortLabel: 'Zero-Trace Grate',
-    title: 'Stateless Redaction Airgap Filter',
+    shortLabel: 'Privacy Filter',
+    title: 'Metadata Redaction Filter',
     detail:
-      'Auth JWT, IP headers, student roll number & sub-second timestamps are never read or persisted—dropped before DB write.',
+      'We strip cookies, login tokens, IP addresses, roll numbers, and exact timestamps before saving your report.',
   },
   {
     id: 'queue',
@@ -58,7 +58,7 @@ const AIRGAP_STAGES: readonly AirgapStageSpec[] = [
     shortLabel: 'Faculty Queue',
     title: 'Isolated Faculty Triage & 8-Char Receipt',
     detail:
-      'Stores only { category, dayBucket, reportText, 8CharTrackingKey } so faculty can act while identity remains mathematically unrecoverable.',
+      'Stores only category, filing date, report text, and an 8-character tracking key so faculty can act while your identity stays unlinked.',
   },
 ];
 
@@ -219,7 +219,7 @@ export function IsometricAirgapDiode({
             aria-hidden="true"
           />
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            Zero-Knowledge Grievance Airgap Diode
+            Anonymous Grievance Channel · Privacy Filter
           </span>
         </div>
 
@@ -237,8 +237,8 @@ export function IsometricAirgapDiode({
         >
           <span>
             {inspectPacket
-              ? 'Hide Live Packet Comparison'
-              : 'Show Live Packet Comparison'}
+              ? 'Hide packet comparison'
+              : 'Show packet comparison'}
           </span>
         </button>
       </div>
@@ -249,7 +249,7 @@ export function IsometricAirgapDiode({
           viewBox="85 20 715 335"
           className="w-full h-auto max-h-[355px] block"
           role="group"
-          aria-label="Interactive 3-stage isometric diagram proving anonymous grievance metadata stripping"
+          aria-label="Interactive 3-stage diagram showing how personal details are stripped from anonymous reports"
         >
           <path
             d={floorGrid}
@@ -509,7 +509,7 @@ export function IsometricAirgapDiode({
             role="button"
             tabIndex={0}
             aria-pressed={activeStage === 'grate'}
-            aria-label="Stage 2: Zero-Trace Airgap Filter. Strips IP Address, Auth JWT, Roll Number, and Exact Timestamp."
+            aria-label="Stage 2: Privacy Filter. Strips IP Address, Auth JWT, Roll Number, and Exact Timestamp."
             data-active={activeStage === 'grate'}
             className="iso-node"
             onClick={() => selectStage('grate')}
@@ -672,7 +672,7 @@ export function IsometricAirgapDiode({
                 fontWeight="700"
                 fill="var(--iso-label-ink)"
               >
-                02 AIRGAP FILTER
+                02 PRIVACY FILTER
               </text>
             </g>
 
@@ -955,7 +955,7 @@ export function IsometricAirgapDiode({
           <div
             className="flex flex-wrap items-center gap-1.5"
             role="tablist"
-            aria-label="Airgap Diode Stages"
+            aria-label="Privacy filter stages"
           >
             {AIRGAP_STAGES.map((stage) => {
               const isSelected = activeStage === stage.id;
@@ -1011,8 +1011,8 @@ export function IsometricAirgapDiode({
                 className="font-bold mb-2 flex items-center justify-between"
                 style={{ color: 'var(--house-red)' }}
               >
-                <span>✗ STRIPPED AT AIRGAP</span>
-                <span>0 BYTES LOGGED</span>
+                <span>✗ NOT STORED</span>
+                <span>0 BYTES SAVED</span>
               </div>
               <pre className="text-muted-foreground whitespace-pre-wrap leading-relaxed">
                 {JSON.stringify(
@@ -1021,7 +1021,7 @@ export function IsometricAirgapDiode({
                       ? 'PRESENT LOCALLY → BLOCKED'
                       : 'NONE',
                     clientIpHeader: 'DROPPED_AT_INGRESS',
-                    studentRollNo: 'NEVER_READ',
+                    studentRollNo: 'NOT_READ',
                     exactTimestamp: 'TRUNCATED_TO_UTC_DAY',
                   },
                   null,
@@ -1044,8 +1044,8 @@ export function IsometricAirgapDiode({
                 className="font-bold mb-2 flex items-center justify-between"
                 style={{ color: 'var(--house-green)' }}
               >
-                <span>✓ CRYPTID STORED PAYLOAD</span>
-                <span>ZERO-PII</span>
+                <span>✓ STORED PAYLOAD</span>
+                <span>NO IDENTITY</span>
               </div>
               <pre className="text-foreground whitespace-pre-wrap leading-relaxed">
                 {JSON.stringify(

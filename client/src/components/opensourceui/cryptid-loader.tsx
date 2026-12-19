@@ -7,10 +7,10 @@ import { cn } from "@/lib/cn";
 /* -------------------------------------------------------------------------- */
 
 const DEFAULT_CIPHER_PHRASES = [
-  "Decrypting student dossier…",
-  "Verifying seasonal house ledger…",
-  "Syncing campus telemetry…",
-  "Checking cryptographic seals…",
+  "Loading student profile…",
+  "Syncing house standings…",
+  "Checking linked platforms…",
+  "Verifying credential hashes…",
 ] as const;
 
 const CIPHER_PRISM_BARS = [

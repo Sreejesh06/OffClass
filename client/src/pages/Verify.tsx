@@ -133,7 +133,7 @@ export function Verify() {
       } catch {
         throw new VerifyLookupError(
           "OFFLINE",
-          "Campus verification API is currently unreachable. Use the live WebCrypto SHA-256 Avalanche Simulator above to test tamper detection directly in your browser.",
+          "Verification service is unreachable. Try the interactive SHA-256 hash demo above, or check again shortly.",
         );
       }
 
@@ -148,15 +148,15 @@ export function Verify() {
             "NOT_FOUND",
             body.error ||
               (res.status === 404
-                ? "No approved credential found for this UUID."
-                : "This credential has not been approved by faculty yet."),
+                ? "No approved credential matches this ID. Check the ID and try again."
+                : "This credential is waiting for faculty approval. Check back after review."),
             res.status,
           );
         }
 
         throw new VerifyLookupError(
           "OFFLINE",
-          `Campus verification service is temporarily offline (HTTP ${res.status}). Use the live WebCrypto SHA-256 Avalanche Simulator above while the server reconnects.`,
+          `Verification service is offline (HTTP ${res.status}). Try the interactive SHA-256 hash demo above while it reconnects.`,
           res.status,
         );
       }
@@ -164,7 +164,7 @@ export function Verify() {
       if (!contentType.includes("application/json")) {
         throw new VerifyLookupError(
           "OFFLINE",
-          "Campus verification gateway returned an unexpected response. Use the live WebCrypto SHA-256 Avalanche Simulator above.",
+          "Verification service returned an unexpected response. Try the interactive SHA-256 hash demo above.",
         );
       }
 
@@ -220,7 +220,7 @@ export function Verify() {
           status: "OFFLINE",
           onChainHash: null,
           rpcNote:
-            "Polygon Amoy CryptidRegistry contract address is not configured in this environment.",
+            "Polygon Amoy registry contract is not configured here. Check back later.",
         };
       }
 
@@ -289,7 +289,7 @@ export function Verify() {
               onChainHash: null,
               contractMethod: "CryptidRegistry.verifyHash(string)",
               rpcNote:
-                "Approved in campus vault; awaiting asynchronous Polygon Amoy anchor transaction.",
+                "Approved in department database. Waiting to be anchored on Polygon Amoy.",
             };
           }
 
@@ -336,7 +336,7 @@ export function Verify() {
               onChainHash: null,
               contractMethod: "AchievementAnchor.achievementHashes(bytes32)",
               rpcNote:
-                "Approved in campus vault; awaiting asynchronous Polygon Amoy anchor transaction.",
+                "Approved in department database. Waiting to be anchored on Polygon Amoy.",
             };
           }
 
@@ -355,7 +355,7 @@ export function Verify() {
           status: "OFFLINE",
           onChainHash: null,
           rpcNote:
-            "Polygon Amoy JSON-RPC node is temporarily unreachable from this browser.",
+            "Polygon Amoy network is temporarily unreachable. Retry check in a moment.",
         };
       }
     },
@@ -412,7 +412,7 @@ export function Verify() {
   ]);
 
   const formattedDate = useMemo(() => {
-    if (!data?.achievement.date) return "—";
+    if (!data?.achievement.date) return "--";
     const parsed = new Date(data.achievement.date);
     if (Number.isNaN(parsed.getTime())) return data.achievement.date;
     return parsed.toLocaleDateString("en-IN", {
@@ -435,7 +435,7 @@ export function Verify() {
         },
         {
           type: "out",
-          text: "Paste a credential UUID above—or test the live browser SHA-256 simulator.",
+          text: "Paste a credential ID above to verify it, or try the interactive SHA-256 hash demo above.",
         },
       ];
     }
@@ -450,7 +450,7 @@ export function Verify() {
     if (isLoading) {
       lines.push({
         type: "info",
-        text: "Fetching faculty-approved record & canonical SHA-256 digest…",
+        text: "Checking department database and computing SHA-256 hash…",
       });
       return lines;
     }
@@ -496,7 +496,7 @@ export function Verify() {
           },
           {
             type: "ok",
-            text: "✓ Exact cryptographic match confirmed on CryptidRegistry — Zero PII stored on-chain.",
+            text: "✓ Hash matches CryptidRegistry on Polygon Amoy · Zero PII on-chain.",
           },
         );
       } else if (pipelineStatus === "FAILED") {
@@ -507,7 +507,7 @@ export function Verify() {
           },
           {
             type: "err",
-            text: "✕ Cryptographic digest mismatch against Polygon Amoy contract.",
+            text: "✕ SHA-256 hash does not match the Polygon Amoy record.",
           },
         );
       } else if (pipelineStatus === "OFFLINE") {
@@ -515,7 +515,7 @@ export function Verify() {
           type: "info",
           text:
             currentChainResult?.rpcNote ||
-            "Polygon Amoy RPC temporarily unreachable — no hash mismatch reported.",
+            "Polygon Amoy network unreachable · no hash mismatch reported.",
         });
       }
     }
@@ -549,9 +549,9 @@ export function Verify() {
           pipelineStatus === "VERIFIED"
             ? "VERIFIED MATCH"
             : pipelineStatus === "LOADING"
-              ? "CHECKING RPC…"
+              ? "CHECKING…"
               : pipelineStatus === "OFFLINE"
-                ? "RPC OFFLINE"
+                ? "NETWORK OFFLINE"
                 : "HASH MISMATCH",
         tone:
           pipelineStatus === "VERIFIED"
@@ -592,7 +592,7 @@ export function Verify() {
         <div className="relative z-10 space-y-4">
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
-              Immutable Notary &middot; Polygon Amoy
+              Verify Credential &middot; Polygon Amoy
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#6DB898]/35 bg-[#6DB898]/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#6DB898]">
               <CheckIcon size={12} />
@@ -601,27 +601,26 @@ export function Verify() {
           </div>
 
           <h1 className="font-display-condensed text-4xl font-bold leading-[0.98] tracking-[-0.026em] text-[#F4EFEA] sm:text-5xl md:text-6xl">
-            Credential{" "}
-            <span className="italic text-[#F4EFEA]/85">verification.</span>
+            Verify{" "}
+            <span className="italic text-[#F4EFEA]/85">Credential.</span>
           </h1>
           <p className="max-w-[60ch] font-sans text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
-            External recruiters and partner institutions can independently
-            confirm that a SECE Cybersecurity achievement was approved by
-            faculty and has never been altered&mdash;directly against the
-            Polygon Amoy smart contract.
+            Recruiters and partners can confirm that a SECE Cybersecurity
+            credential was approved by faculty and has not been altered,
+            checked directly against Polygon Amoy.
           </p>
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-white/12 pt-4 font-mono text-[11px] text-[#D6CFC7] tabular-nums">
-            <span>Direct browser JSON-RPC read</span>
-            <span>SHA-256 deterministic digest</span>
-            <span>Off-chain Postgres vault</span>
+            <span>Direct Polygon Amoy check</span>
+            <span>SHA-256 hash match</span>
+            <span>Department database</span>
           </div>
         </div>
       </header>
 
       {/* UUID Search / Jump Bar */}
       <section
-        aria-label="Verify achievement by UUID"
+        aria-label="Verify credential by ID"
         className="rounded-2xl border border-border bg-card p-4 sm:p-5"
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -630,7 +629,7 @@ export function Verify() {
             value={searchId}
             onValueChange={setSearchId}
             onSubmit={triggerVerifyNavigation}
-            placeholder="Enter Achievement UUID (e.g. 550e8400-e29b-41d4-a716-446655440000)"
+            placeholder="Enter Credential ID (e.g. 550e8400-e29b-41d4-a716-446655440000)"
             leadingIcon={<QrCodeScanIcon size={16} />}
             inputClassName="font-mono text-xs sm:text-sm tabular-nums"
             clearable
@@ -649,7 +648,7 @@ export function Verify() {
               </>
             ) : (
               <>
-                <span>Run verification</span>
+                <span>Verify credential</span>
                 <ArrowUpRight size={15} aria-hidden="true" />
               </>
             )}
@@ -658,7 +657,7 @@ export function Verify() {
       </section>
 
       {/* Interactive Isometric Notary Pipeline Schematic */}
-      <section aria-label="Vault to Polygon Amoy notary architecture">
+      <section aria-label="How credential verification works">
         <IsometricNotaryPipeline
           status={pipelineStatus}
           expectedHash={expectedHex ?? undefined}
@@ -698,14 +697,14 @@ export function Verify() {
           <div className="space-y-1">
             <h2 className="text-base font-bold text-foreground">
               {error.kind === "OFFLINE"
-                ? "Campus verification service temporarily offline"
-                : "No approved credential found for this UUID"}
+                ? "Verification service temporarily offline"
+                : "No approved credential found for this ID"}
             </h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
               {error.message}
             </p>
             <p className="font-mono text-xs text-muted-foreground tabular-nums">
-              Queried UUID: {id}
+              Credential ID: {id}
             </p>
           </div>
         </section>
@@ -756,19 +755,19 @@ export function Verify() {
               ) : pipelineStatus === "LOADING" ? (
                 <>
                   <CryptidStrobeSpinner size={12} aria-hidden />
-                  <span>Verifying pipeline…</span>
+                  <span>Checking credential…</span>
                 </>
               ) : pipelineStatus === "OFFLINE" ? (
-                "Service Offline • Simulator Ready"
+                "Offline · Demo Ready"
               ) : pipelineStatus === "NOT_FOUND" ? (
-                "UUID Not Found"
+                "ID Not Found"
               ) : (
                 "✕ Stage 3 Hash Mismatch"
               )}
             </span>
           ) : (
             <span className="font-mono text-xs text-muted-foreground">
-              Awaiting credential UUID
+              Enter a credential ID above
             </span>
           )}
         </div>
@@ -796,7 +795,7 @@ export function Verify() {
                 </span>
                 <div>
                   <p className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                    Stage 01 • Off-Chain Source of Truth
+                    Stage 01 · Department Database
                   </p>
                   <h3 className="text-base sm:text-lg font-bold text-foreground">
                     Department Record Located
@@ -886,9 +885,8 @@ export function Verify() {
               </div>
             ) : (
               <p className="mt-3 text-sm text-muted-foreground">
-                Retrieves the faculty-approved achievement metadata from the
-                campus PostgreSQL vault while keeping roll numbers and raw files
-                off-chain.
+                Loads the faculty-approved record from the department database
+                while keeping roll numbers and uploaded files private.
               </p>
             )}
           </article>
@@ -915,10 +913,10 @@ export function Verify() {
                 </span>
                 <div>
                   <p className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                    Stage 02 • Tamper-Evident Fingerprint
+                    Stage 02 · SHA-256 Fingerprint
                   </p>
                   <h3 className="text-base sm:text-lg font-bold text-foreground">
-                    Deterministic SHA-256 Digest Computed
+                    SHA-256 Hash Computed
                   </h3>
                 </div>
               </div>
@@ -928,8 +926,8 @@ export function Verify() {
                   size="sm"
                   variant="default"
                   value={expectedHex}
-                  label="Copy digest"
-                  copiedLabel="Digest copied"
+                  label="Copy hash"
+                  copiedLabel="Hash copied"
                 />
               ) : null}
             </div>
@@ -946,8 +944,8 @@ export function Verify() {
               </div>
             ) : (
               <p className="mt-3 text-sm text-muted-foreground">
-                Computes a canonical 256-bit digest of the record. Changing even
-                one character in the database alters this 64-character hash.
+                Builds a 256-bit SHA-256 hash of the record. Changing even one
+                character changes the entire 64-character hash.
               </p>
             )}
           </article>
@@ -1025,7 +1023,7 @@ export function Verify() {
                 </span>
                 <div>
                   <p className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                    Stage 03 • Direct Browser RPC Call
+                    Stage 03 · Polygon Amoy Check
                   </p>
                   <h3 className="text-base sm:text-lg font-bold text-foreground">
                     Polygon Amoy Smart Contract Match
@@ -1052,7 +1050,7 @@ export function Verify() {
                     ) : (
                       <RefreshCw size={12} aria-hidden />
                     )}
-                    Re-query RPC
+                    Retry check
                   </button>
                 ) : null}
               </div>
@@ -1082,10 +1080,10 @@ export function Verify() {
                   </div>
                   <div className="rounded-2xl border border-border bg-background/85 px-4 py-3 font-mono text-xs sm:text-sm font-medium break-all text-foreground tabular-nums select-all">
                     {pipelineStatus === "LOADING"
-                      ? "Querying Polygon Amoy JSON-RPC node…"
+                      ? "Checking Polygon Amoy…"
                       : pipelineStatus === "OFFLINE"
                         ? currentChainResult?.rpcNote ||
-                          "Polygon Amoy JSON-RPC node temporarily unreachable"
+                          "Polygon Amoy network temporarily unreachable"
                         : onChainHash || ZERO_BYTES32}
                   </div>
                 </div>
@@ -1094,22 +1092,22 @@ export function Verify() {
                   <div className="space-y-0.5">
                     {pipelineStatus === "VERIFIED" ? (
                       <p className="text-sm font-bold text-[var(--house-green)]">
-                        Cryptographically Verified — Database digest matches
-                        immutable Polygon Amoy contract state.
+                        Verified · Department database hash matches the Polygon
+                        Amoy record.
                       </p>
                     ) : pipelineStatus === "FAILED" ? (
                       <p className="text-sm font-bold text-[var(--house-red)]">
-                        Hash Mismatch Detected — On-chain digest does not match
-                        the expected SHA-256 record hash.
+                        Hash mismatch · On-chain record does not match the
+                        expected SHA-256 hash.
                       </p>
                     ) : pipelineStatus === "OFFLINE" ? (
                       <p className="text-sm font-bold text-[var(--accent-amber)]">
                         {currentChainResult?.rpcNote ||
-                          "Polygon Amoy RPC currently unreachable — off-chain digest located, awaiting contract read."}
+                          "Polygon Amoy RPC currently unreachable · off-chain hash located, awaiting contract check."}
                       </p>
                     ) : (
                       <p className="text-sm font-medium text-muted-foreground">
-                        Verifying cryptographic anchor against Polygon Amoy…
+                        Checking credential hash on Polygon Amoy…
                       </p>
                     )}
                     <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
@@ -1158,18 +1156,18 @@ export function Verify() {
           }
         >
           <TerminalLogCard
-            title="cryptid-notary-rpc — polygon-amoy"
+            title="cryptid-notary-rpc · polygon-amoy"
             lines={terminalLines}
             isRunning={isBusy}
             status={
               !id
-                ? "IDLE • READY"
+                ? "IDLE · READY"
                 : isBusy
-                  ? "QUERYING POLYGON AMOY RPC"
+                  ? "CHECKING POLYGON AMOY"
                   : pipelineStatus === "VERIFIED"
                     ? "MATCH CONFIRMED (0 PII)"
                     : pipelineStatus === "OFFLINE"
-                      ? "SERVICE OFFLINE • SIMULATOR ACTIVE"
+                      ? "OFFLINE · DEMO ACTIVE"
                       : pipelineStatus === "NOT_FOUND"
                         ? "RECORD NOT FOUND"
                         : "HASH MISMATCH DETECTED"
@@ -1187,18 +1185,18 @@ export function Verify() {
             <ThermalReceipt
               title="CRYPTID NOTARY RECEIPT"
               subtitle="SECE Cybersecurity • Polygon Amoy"
-              receiptId={`UUID ${id.slice(0, 8).toUpperCase()}`}
+              receiptId={`ID ${id.slice(0, 8).toUpperCase()}`}
               timestamp={formattedDate}
               badgeText={
                 pipelineStatus === "VERIFIED"
                   ? "CRYPTOGRAPHICALLY VERIFIED"
                   : pipelineStatus === "LOADING"
-                    ? "VERIFYING RPC"
+                    ? "CHECKING NETWORK"
                     : pipelineStatus === "OFFLINE"
-                      ? "RPC OFFLINE"
+                      ? "NETWORK OFFLINE"
                       : "HASH MISMATCH"
               }
-              highlightLabel="EXPECTED SHA-256 DIGEST"
+              highlightLabel="EXPECTED SHA-256 HASH"
               highlightValue={expectedHex}
               rows={receiptRows}
               copyValue={shareUrl}

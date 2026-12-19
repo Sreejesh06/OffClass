@@ -195,7 +195,7 @@ const fetchSyncStatus = async (): Promise<PlatformLink[]> => {
         externalHandle: link.externalHandle,
         requiresPublicProfile: p.requiresPublicProfile,
         state: 'FAILED',
-        errorDetail: sync.lastError || 'Sync failed. Verify handle and public visibility.',
+        errorDetail: sync.lastError || 'Sync failed. Check your handle and public visibility.',
       };
     }
 
@@ -224,7 +224,7 @@ const fetchSyncStatus = async (): Promise<PlatformLink[]> => {
       externalHandle: link.externalHandle,
       requiresPublicProfile: p.requiresPublicProfile,
       state: 'STALE',
-      lastSync: 'Pending initial run',
+      lastSync: 'Waiting for first sync',
     };
   });
 };
@@ -298,7 +298,7 @@ export function AccountLinker({
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
     },
     onError: (err: unknown, variables) => {
-      const msg = extractApiError(err, 'Failed to link account. Check the handle and try again.');
+      const msg = extractApiError(err, 'Could not link account. Check the handle and try again.');
       setInlineErrors((prev) => ({ ...prev, [variables.platformId]: msg }));
     },
   });
@@ -320,7 +320,7 @@ export function AccountLinker({
     },
     onError: (err: unknown, platformId) => {
       setSyncingPlatformId(null);
-      const msg = extractApiError(err, 'Failed to trigger sync. Please retry shortly.');
+      const msg = extractApiError(err, 'Could not start sync. Wait a moment and try again.');
       setInlineErrors((prev) => ({ ...prev, [platformId]: msg }));
     },
   });
@@ -345,7 +345,7 @@ export function AccountLinker({
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
     },
     onError: (err: unknown, platformId) => {
-      const msg = extractApiError(err, 'Failed to unlink account.');
+      const msg = extractApiError(err, 'Could not unlink account. Refresh and try again.');
       setInlineErrors((prev) => ({ ...prev, [platformId]: msg }));
     },
   });
@@ -375,10 +375,9 @@ export function AccountLinker({
       <div className="flex justify-center py-10">
         <CryptidCipherLoader
           size="sm"
-          label="Telemetry"
+          label="Platform sync"
           phrases={[
-            'Loading platform telemetry connectors…',
-            'Checking verified sync status…',
+            'Loading linked platforms…',
           ]}
         />
       </div>
@@ -435,7 +434,7 @@ export function AccountLinker({
                     {isSyncingThis ? (
                       <>
                         <CryptidStrobeSpinner size={13} className="text-[#FF5400]" aria-hidden />
-                        <span className="text-[#FF5400] font-medium">Syncing telemetry…</span>
+                        <span className="text-[#FF5400] font-medium">Syncing stats…</span>
                       </>
                     ) : platform.state === 'UP_TO_DATE' ? (
                       <>
@@ -455,7 +454,7 @@ export function AccountLinker({
                       <>
                         <AlertCircle size={13} className="text-house-red shrink-0" />
                         <span className="text-house-red">
-                          Sync attention required
+                          Sync failed
                         </span>
                       </>
                     ) : (

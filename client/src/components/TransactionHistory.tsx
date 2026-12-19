@@ -41,7 +41,9 @@ export function TransactionHistory({
     return (
       <div className="w-full rounded-xl border border-dashed border-border bg-secondary/30 py-8 px-4 text-center">
         <p className="text-sm text-muted-foreground">
-          No recent {filterType === 'ACHIEVEMENTS' ? 'achievement entries' : 'seasonal ledger entries'} recorded yet.
+          {filterType === 'ACHIEVEMENTS'
+            ? 'No achievement entries yet. Submit an achievement to see it here.'
+            : 'No point history yet. Earn points by linking platforms or uploading a certificate.'}
         </p>
       </div>
     );

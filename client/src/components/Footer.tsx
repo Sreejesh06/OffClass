@@ -7,16 +7,16 @@ import { Two26ActionPill } from "@/components/opensourceui";
 const PLATFORM_LINKS = [
   { label: "Houses & Tracks", to: "/houses" },
   { label: "Leaderboard", to: "/leaderboard" },
-  { label: "Spotlight", to: "/hall-of-fame" },
-  { label: "Opportunities HQ", to: "/opportunities" },
-  { label: "Perks Catalogue", to: "/redeem" },
+  { label: "Hall of Fame", to: "/hall-of-fame" },
+  { label: "Opportunities", to: "/opportunities" },
+  { label: "Department Perks", to: "/redeem" },
 ] as const;
 
 const TRUST_LINKS = [
-  { label: "Student Dossier", to: "/profile" },
-  { label: "Credential Notary", to: "/verify" },
+  { label: "Student Profile", to: "/profile" },
+  { label: "Verify Credentials", to: "/verify" },
   { label: "Anonymous Speak Up", to: "/complaints" },
-  { label: "Faculty Operations", to: "/admin" },
+  { label: "Faculty Tools", to: "/admin" },
 ] as const;
 
 const EXTERNAL_LINKS = [
@@ -96,7 +96,7 @@ export const Footer: React.FC = () => {
                 size="md"
                 className="dark:bg-[#0A0A0A] dark:text-white"
               >
-                Open your dossier
+                Open your profile
               </Two26ActionPill>
 
               <Link
@@ -126,7 +126,7 @@ export const Footer: React.FC = () => {
                     Department Ethos
                   </p>
                   <p className="mt-2 max-w-md text-lg italic font-medium leading-snug text-[#0A0A0A]">
-                    “You can&apos;t defend what you don&apos;t understand — we build, break, and verify from the ground up.”
+                    “You can&apos;t defend what you don&apos;t understand. We build, break, and verify from the ground up.”
                   </p>
                 </div>
               </div>
@@ -213,20 +213,20 @@ export const Footer: React.FC = () => {
           {/* Legal Bar */}
           <div className="flex flex-col items-start justify-between gap-3 border-t border-[#0A0A0A]/15 pt-6 font-mono text-xs font-medium text-[#0A0A0A]/85 sm:flex-row sm:items-center">
             <div>
-              © {new Date().getFullYear()} Cryptid • Sri Eshwar College of Engineering (CSE — Cybersecurity)
+              © {new Date().getFullYear()} Cryptid · Sri Eshwar College of Engineering (CSE Cybersecurity)
             </div>
             <div className="flex flex-wrap items-center gap-5">
               <Link
                 to="/complaints"
                 className="underline-offset-4 hover-fine:hover:underline"
               >
-                Zero-Trace Grievance Policy
+                Anonymous Grievance Policy
               </Link>
               <Link
                 to="/verify"
                 className="underline-offset-4 hover-fine:hover:underline"
               >
-                Polygon Amoy Notary
+                On-Chain Verification
               </Link>
             </div>
           </div>

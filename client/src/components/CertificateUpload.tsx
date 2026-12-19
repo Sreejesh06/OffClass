@@ -26,11 +26,11 @@ export function CertificateUpload() {
     setProgress(0);
 
     if (file.size > 10 * 1024 * 1024) {
-      setErrorMsg('File must be under 10MB.');
+      setErrorMsg('File is over 10 MB. Upload a smaller PDF, JPG, or PNG.');
       return;
     }
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
-      setErrorMsg('Invalid format. File must be PDF, JPG, or PNG only.');
+      setErrorMsg('Unsupported file type. Upload a PDF, JPG, or PNG file.');
       return;
     }
 
@@ -56,11 +56,11 @@ export function CertificateUpload() {
           if (xhr.status >= 200 && xhr.status < 300) {
             resolve();
           } else {
-            reject(new Error('Upload to storage failed.'));
+            reject(new Error('Upload failed. Check your connection and try again.'));
           }
         });
         xhr.addEventListener('error', () =>
-          reject(new Error('Network error during upload.')),
+          reject(new Error('Upload failed. Check your connection and try again.')),
         );
         xhr.open('PUT', uploadUrl);
         xhr.setRequestHeader('Content-Type', file.type);
@@ -73,7 +73,7 @@ export function CertificateUpload() {
 
       setStatus('success');
       setSuccessMsg(
-        `Uploaded "${file.name}". It is now queued for verification and visible on your dossier.`,
+        `Uploaded "${file.name}". It is queued for faculty review and added to your profile.`,
       );
       if (fileInputRef.current) fileInputRef.current.value = '';
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
@@ -87,7 +87,7 @@ export function CertificateUpload() {
         maybeAxios?.response?.data?.error ||
         (err instanceof Error
           ? err.message
-          : 'An unexpected error occurred during upload. Please try again.');
+          : 'Upload failed. Check your file and try again.');
       setErrorMsg(message);
     }
   };
@@ -97,7 +97,7 @@ export function CertificateUpload() {
   return (
     <div className="w-full flex flex-col gap-4">
       <p className="text-sm text-muted-foreground leading-relaxed">
-        Upload official cybersecurity or engineering certifications to earn verified credentials. Max <span className="font-mono font-semibold text-foreground tabular-nums">10MB</span> — PDF, JPG, or PNG.
+        Upload certificates to earn points and verify your skills. Max <span className="font-mono font-semibold text-foreground tabular-nums">10 MB</span>: PDF, JPG, or PNG.
       </p>
 
       <button
@@ -140,10 +140,10 @@ export function CertificateUpload() {
                 <CryptidStrobeSpinner size={14} className="text-[#FF5400]" aria-hidden />
                 <FileCheckIcon size={15} className="text-[#FF5400]" />
                 {status === 'presigning'
-                  ? 'Requesting signed vault slot…'
+                  ? 'Preparing upload…'
                   : status === 'verifying'
-                    ? 'Registering digest with server…'
-                    : 'Uploading to vault…'}
+                    ? 'Saving certificate…'
+                    : 'Uploading file…'}
               </span>
               <span className="font-mono font-semibold text-[#FF5400] tabular-nums">
                 {progress}%

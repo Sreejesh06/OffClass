@@ -81,7 +81,7 @@ export function ProfileEditorModal({
       setValidationError(
         maybeAxios.response?.data?.error ||
           maybeAxios.message ||
-          'Failed to save profile changes. Please check your inputs and try again.',
+          'Could not save profile. Check your inputs and try again.',
       );
     },
   });
@@ -136,10 +136,10 @@ export function ProfileEditorModal({
             </div>
             <div>
               <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
-                {isOnboarding ? 'Complete Your Dossier' : 'Edit Operative Dossier'}
+                {isOnboarding ? 'Complete Your Profile' : 'Edit Profile'}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Configure your specialization focus, technical skills, and work history.
+                Update your focus, skills, and experience.
               </DialogDescription>
             </div>
           </div>
@@ -151,7 +151,7 @@ export function ProfileEditorModal({
               <AlertCircle size={15} className="mt-0.5 shrink-0" />
               <span>
                 {validationError ||
-                  'Failed to save profile changes. Please check your inputs and try again.'}
+                  'Could not save profile. Check your inputs and try again.'}
               </span>
             </div>
           ) : null}
@@ -159,7 +159,7 @@ export function ProfileEditorModal({
           {/* Identity Section */}
           <section className="space-y-3.5">
             <h3 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-              01 · Identity &amp; Specialization Focus
+              01 · Profile &amp; Focus
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -195,7 +195,7 @@ export function ProfileEditorModal({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-xs font-medium text-muted-foreground">
-                  Dossier Summary (Bio)
+                  Bio
                 </label>
                 <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                   {bio.length}/400
@@ -218,7 +218,7 @@ export function ProfileEditorModal({
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                02 · Technical Arsenal
+                02 · Skills &amp; tools
               </h3>
               <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                 {skills.length} / 20 skills
@@ -231,7 +231,7 @@ export function ProfileEditorModal({
                 value={newSkill}
                 onChange={(e) => setNewSkill(e.target.value)}
                 onKeyDown={handleAddSkill}
-                placeholder="Type a tool or skill and press Enter (e.g. Burp Suite, Rust, Ghidra)"
+                placeholder="Add a skill or tool (e.g. Burp Suite, Rust)"
                 className={`${inputClass} flex-1`}
                 disabled={skills.length >= 20}
               />
@@ -266,7 +266,7 @@ export function ProfileEditorModal({
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                No technical skills listed yet.
+                No skills added yet. Type one above and press Enter.
               </p>
             )}
           </section>
@@ -388,7 +388,7 @@ export function ProfileEditorModal({
             disabled={mutation.isPending}
             className="h-9 rounded-full bg-[#FF5400] px-5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
           >
-            {mutation.isPending ? 'Saving…' : 'Save dossier'}
+            {mutation.isPending ? 'Saving…' : 'Save profile'}
           </button>
         </div>
       </DialogContent>

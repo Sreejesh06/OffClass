@@ -245,7 +245,7 @@ function PodiumCard({
         to={`/profile/${entry.id}`}
         className="relative z-10 mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-sans text-xs font-semibold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary/70 active:scale-[0.98] motion-reduce:transition-none"
       >
-        <span>Inspect dossier</span>
+        <span>View profile</span>
         <ArrowUpRight size={14} aria-hidden="true" />
       </Link>
     </article>
@@ -515,16 +515,16 @@ export function Leaderboard() {
           <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
             <div className="max-w-2xl space-y-3">
               <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
-                Seasonal Ledger &middot; Resets Each Term
+                Term Standings &middot; Resets Each Semester
               </p>
               <h1 className="font-display-condensed text-4xl font-bold leading-[0.98] tracking-[-0.026em] text-[#F4EFEA] sm:text-5xl md:text-6xl">
                 Inter-house{" "}
                 <span className="italic text-[#F4EFEA]/85">standings.</span>
               </h1>
               <p className="max-w-[58ch] font-sans text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
-                Every point is backed by synced GitHub commits, competitive
-                ratings, CTF solves, or faculty-verified credentials across all
-                four specialization houses.
+                Points come from synced GitHub commits, competitive ratings,
+                CTF solves, and faculty-approved submissions across all four
+                houses.
               </p>
             </div>
 
@@ -533,7 +533,7 @@ export function Leaderboard() {
                 to="/houses"
                 className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-4 py-2 font-sans text-xs font-semibold text-[#F4EFEA] transition-colors duration-150 hover-fine:hover:border-white/35 hover-fine:hover:bg-white/12 motion-reduce:transition-none"
               >
-                <span>Explore 4 houses</span>
+                <span>Browse houses</span>
                 <ArrowUpRight size={14} aria-hidden="true" />
               </Link>
               <Link
@@ -603,7 +603,7 @@ export function Leaderboard() {
                   {houseCup.totalPoints.toLocaleString()} pts
                 </strong>
               </span>
-              <span>Roster-normalized Cup</span>
+              <span>Balanced by house size</span>
             </div>
           </div>
         </div>
@@ -620,12 +620,12 @@ export function Leaderboard() {
               4-House Cup Standings
             </h2>
             <p className="text-xs text-muted-foreground">
-              Weighted proportionally by house roster size so every house
-              competes fairly.
+              Weighted by house size so smaller and larger houses compete on
+              equal footing.
             </p>
           </div>
           <span className="font-mono text-xs text-muted-foreground tabular-nums">
-            Click a house to filter roster
+            Select a house to filter
           </span>
         </div>
 
@@ -791,7 +791,7 @@ export function Leaderboard() {
               to={`/houses#house-${activeHouseMeta.id}`}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#F4EFEA] px-4 py-2 font-sans text-xs font-semibold text-[#100F0E] transition-opacity duration-150 hover-fine:hover:opacity-90 motion-reduce:transition-none"
             >
-              <span>Explore house track</span>
+              <span>View house track</span>
               <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
           </div>
@@ -875,7 +875,7 @@ export function Leaderboard() {
                 to="/profile"
                 className="inline-flex items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2 font-sans text-xs font-semibold text-ink-foreground transition-opacity duration-150 hover-fine:hover:opacity-90 motion-reduce:transition-none"
               >
-                <span>Your dossier</span>
+                <span>Your profile</span>
                 <ArrowUpRight size={14} aria-hidden="true" />
               </Link>
             </div>
@@ -939,7 +939,7 @@ export function Leaderboard() {
             </span>
             <div className="min-w-0">
               <p className="truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                View points
+                Total points
               </p>
               <p className="font-mono text-base font-bold text-foreground tabular-nums sm:text-lg">
                 {totalVisiblePoints.toLocaleString()}
@@ -960,7 +960,7 @@ export function Leaderboard() {
                   ? houseCup.leader.shortName
                   : activeHouseMeta
                     ? activeHouseMeta.shortName
-                    : "—"}
+                    : "--"}
               </p>
             </div>
           </div>
@@ -973,7 +973,7 @@ export function Leaderboard() {
               setSearchQuery(next);
               setPage(1);
             }}
-            placeholder="Filter roster by student name…"
+            placeholder="Search students by name…"
             showShortcut
             shortcutKey="K"
             clearable
@@ -987,10 +987,10 @@ export function Leaderboard() {
           <div className="flex flex-col items-center justify-center rounded-2xl border border-border bg-card py-20">
             <CryptidCipherLoader
               size="md"
-              label="Seasonal Standings"
+              label="Term Standings"
               phrases={[
-                "Verifying seasonal house ledger…",
-                "Ranking department dossiers…",
+                "Loading standings…",
+                "Updating house totals…",
               ]}
             />
           </div>
@@ -999,12 +999,12 @@ export function Leaderboard() {
             <p className="text-base font-semibold text-foreground">
               {searchQuery.trim()
                 ? `No students matching "${searchQuery.trim()}"`
-                : "No ranked students in this view yet"}
+                : "No ranked students yet."}
             </p>
             <p className="max-w-md text-sm text-muted-foreground">
               {searchQuery.trim()
                 ? "Check the spelling or clear the search filter to return to the full roster."
-                : "Standings update automatically as GitHub, HackTheBox, Codeforces, and faculty submissions are verified."}
+                : "Link your accounts or submit an achievement from your profile to earn points."}
             </p>
             {searchQuery.trim() ? (
               <button
@@ -1017,7 +1017,14 @@ export function Leaderboard() {
               >
                 Clear filter
               </button>
-            ) : null}
+            ) : (
+              <Link
+                to="/profile"
+                className="mt-2 inline-flex items-center rounded-full border border-border bg-secondary px-4 py-2 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 active:scale-[0.97] motion-reduce:transition-none"
+              >
+                Go to profile
+              </Link>
+            )}
           </div>
         ) : paginatedData.length === 0 ? null : (
           <div className="overflow-hidden rounded-2xl border border-border bg-card">
@@ -1151,7 +1158,7 @@ export function Leaderboard() {
                       <Link
                         to={`/profile/${entry.id}`}
                         onClick={(e) => e.stopPropagation()}
-                        aria-label={`View ${entry.name}'s dossier`}
+                        aria-label={`View ${entry.name}'s profile`}
                         className="inline-flex size-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors duration-150 hover-fine:group-hover:border-foreground/30 hover-fine:group-hover:text-foreground motion-reduce:transition-none"
                       >
                         <ArrowUpRight size={14} strokeWidth={2.2} />

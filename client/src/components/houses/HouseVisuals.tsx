@@ -45,27 +45,27 @@ export const DEPARTMENT_PILLARS = [
   {
     index: '01',
     title: 'Skills for Life',
-    desc: 'Developing technical fundamentals and applied engineering competence.',
+    desc: 'Hands-on labs in Linux, networking, web security, and secure code.',
   },
   {
     index: '02',
     title: 'Competitions for Growth',
-    desc: 'Testing capabilities under pressure in CTFs, hackathons, and war games.',
+    desc: 'Timed practice in college CTFs, hackathons, and attack-defense games.',
   },
   {
     index: '03',
     title: 'Ideas for Impact',
-    desc: 'Translating applied research and tools into tangible department impact.',
+    desc: 'Open-source tools, research writeups, and campus security audits.',
   },
   {
     index: '04',
     title: 'Collaboration for Change',
-    desc: 'Bridging offensive, defensive, infrastructure, and intelligence teams.',
+    desc: 'Cross-house teams across offense, defense, systems, and strategy.',
   },
   {
     index: '05',
     title: 'Leadership for Tomorrow',
-    desc: 'Cultivating strategic minds capable of securing modern infrastructure.',
+    desc: 'Student mentors who run workshops, review proofs, and lead clubs.',
   },
 ] as const;
 

@@ -67,8 +67,8 @@ export const RetroHero: React.FC = () => {
         type="button"
         className="retro-shape float-hourglass"
         onClick={() => navigate('/opportunities')}
-        aria-label="Open Opportunities HQ"
-        title="Opportunities HQ"
+        aria-label="Open Opportunities"
+        title="Opportunities"
       >
         <svg width="40" height="50" viewBox="0 0 24 30" fill="none" stroke="black" strokeWidth="3" aria-hidden="true">
           <path d="M2 2H22L12 15L2 2Z" fill="black" />
@@ -95,8 +95,8 @@ export const RetroHero: React.FC = () => {
         type="button"
         className="retro-shape float-window"
         onClick={() => navigate('/profile')}
-        aria-label="Open My Dossier"
-        title="My Dossier"
+        aria-label="Open My Profile"
+        title="My Profile"
       >
         <div className="window-header" aria-hidden="true">
           <div className="window-dot" />

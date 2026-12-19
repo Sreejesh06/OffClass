@@ -141,7 +141,7 @@ export function NotificationBell({ className }: { className?: string }) {
                 <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-10 text-center">
                   <p className="text-sm font-medium text-foreground">All caught up</p>
                   <p className="text-xs text-muted-foreground">
-                    Points approvals, perk updates, and house notices appear here.
+                    Point approvals, perk updates, and house notices appear here.
                   </p>
                 </div>
               ) : (

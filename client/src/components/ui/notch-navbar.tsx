@@ -73,13 +73,13 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
     { label: "Home", href: "/" },
     { label: "Houses", href: "/houses" },
     { label: "Leaderboard", href: "/leaderboard" },
-    { label: "Spotlight", href: "/hall-of-fame" },
+    { label: "Hall of Fame", href: "/hall-of-fame" },
     { label: "Verify", href: "/verify" },
   ];
 
   const memberItems: NavItem[] = user
     ? [
-        { label: "HQ", href: "/opportunities" },
+        { label: "Opportunities", href: "/opportunities" },
         { label: "Redeem", href: "/redeem" },
         { label: "Speak Up", href: "/complaints" },
         ...(user.role === "ADMIN" || user.role === "TEACHER"
@@ -91,11 +91,11 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
   const mobileItems: NavItem[] = user
     ? [
         { label: "Home", href: "/" },
-        { label: "Dossier", href: "/profile" },
+        { label: "Profile", href: "/profile" },
         { label: "Houses", href: "/houses" },
         { label: "Leaderboard", href: "/leaderboard" },
-        { label: "HQ", href: "/opportunities" },
-        { label: "Spotlight", href: "/hall-of-fame" },
+        { label: "Opportunities", href: "/opportunities" },
+        { label: "Hall of Fame", href: "/hall-of-fame" },
         { label: "Redeem", href: "/redeem" },
         { label: "Speak Up", href: "/complaints" },
         { label: "Verify", href: "/verify" },
@@ -107,7 +107,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
         { label: "Home", href: "/" },
         { label: "Houses", href: "/houses" },
         { label: "Leaderboard", href: "/leaderboard" },
-        { label: "Spotlight", href: "/hall-of-fame" },
+        { label: "Hall of Fame", href: "/hall-of-fame" },
         { label: "Verify", href: "/verify" },
         { label: "Speak Up", href: "/complaints" },
       ];
@@ -140,7 +140,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
             <Link
               to="/"
               aria-label="Cryptid Home"
-              title={hasHouse ? `Active house: ${house.toUpperCase()}` : "Cryptid — SECE Cybersecurity"}
+              title={hasHouse ? `Active house: ${house.toUpperCase()}` : "Cryptid · SECE Cybersecurity"}
               className="group inline-flex items-center rounded-full px-1.5 py-0.5 transition-opacity duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
               <CryptidLogo
@@ -218,7 +218,7 @@ export function NotchNavbar({ className, ...props }: HTMLAttributes<HTMLElement>
                     style={{ backgroundColor: "var(--accent-house)" }}
                     aria-hidden="true"
                   />
-                  <span>Dossier</span>
+                  <span>Profile</span>
                   <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#FF5400] text-white transition-transform duration-150 ease-[var(--ease-out)] hover-fine:group-hover:translate-x-0.5 hover-fine:group-hover:-translate-y-0.5">
                     <ArrowUpRight className="size-3.5 stroke-[2.25]" aria-hidden="true" />
                   </span>

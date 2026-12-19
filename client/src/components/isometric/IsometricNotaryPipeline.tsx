@@ -46,31 +46,31 @@ const STAGE_SPECS: readonly StageSpec[] = [
   {
     id: 'vault',
     index: '01',
-    shortLabel: 'Campus Vault',
-    title: 'Campus PostgreSQL + MinIO Vault',
+    shortLabel: 'Department DB',
+    title: 'Department Database & File Storage',
     zoneBadge: 'PRIVATE OFF-CHAIN',
     boundaryNote:
-      'Full student dossier, certificate PDFs, roll number & faculty approval logs stay strictly inside campus storage.',
+      'Student profiles, certificate PDFs, roll numbers, and approval logs stay inside the department database.',
     payloadLabel: 'record { student, rollNo, certFile, approvedBy }',
   },
   {
     id: 'diode',
     index: '02',
-    shortLabel: 'SHA-256 Diode',
-    title: 'Deterministic SHA-256 One-Way Conduit',
-    zoneBadge: 'PII DEFLECTED',
+    shortLabel: 'SHA-256 Filter',
+    title: 'One-Way SHA-256 Hash Filter',
+    zoneBadge: 'PII KEPT OFF-CHAIN',
     boundaryNote:
-      'Name, Roll No & Email stay inside the campus boundary; only a deterministic 32-byte digest crosses out.',
-    payloadLabel: 'sha256(canonicalRecord) -> bytes32[32]',
+      'Names, roll numbers, and emails stay off-chain. Only a 32-byte SHA-256 hash crosses out.',
+    payloadLabel: 'sha256(record) -> bytes32[32]',
   },
   {
     id: 'amoy',
     index: '03',
     shortLabel: 'Polygon Amoy',
     title: 'Polygon Amoy CryptidRegistry Contract',
-    zoneBadge: 'PUBLIC ZERO-PII RPC',
+    zoneBadge: 'PUBLIC ZERO-PII CHECK',
     boundaryNote:
-      'Recruiter browser calls CryptidRegistry.verifyHash(sha256) directly over RPC—verifying faculty approval without trusting our server.',
+      'Your browser calls CryptidRegistry.verifyHash(sha256) directly on Polygon Amoy to confirm faculty approval without trusting our server.',
     payloadLabel: 'verifyHash(sha256Digest) -> (bool, address)',
   },
 ];
@@ -84,7 +84,7 @@ interface SampleNotaryRecord {
 
 const CANONICAL_SAMPLE_RECORD: SampleNotaryRecord = {
   student: '722823CYS042',
-  title: '1st Place — National CTF',
+  title: '1st Place · National CTF',
   points: 250,
   approvedBy: 'Faculty Senate',
 };
@@ -197,7 +197,7 @@ export function IsometricNotaryPipeline({
       setSimTitle(CANONICAL_SAMPLE_RECORD.title);
       setSimPoints(CANONICAL_SAMPLE_RECORD.points + 1000);
     } else if (preset === 'tamper-title') {
-      setSimTitle('1st Place — National CTf');
+      setSimTitle('1st Place · National CTf');
       setSimPoints(CANONICAL_SAMPLE_RECORD.points);
     }
   };
@@ -437,12 +437,12 @@ export function IsometricNotaryPipeline({
       : status === 'FAILED'
         ? 'TAMPER / HASH MISMATCH DETECTED'
         : status === 'OFFLINE'
-          ? 'CAMPUS API OFFLINE'
+          ? 'VERIFICATION OFFLINE'
           : status === 'NOT_FOUND'
-            ? 'UUID NOT IN VAULT'
+            ? 'ID NOT FOUND'
             : status === 'LOADING'
-              ? 'QUERYING POLYGON AMOY RPC…'
-              : 'IMMUTABLE NOTARY ARCHITECTURE';
+              ? 'CHECKING POLYGON AMOY…'
+              : 'VERIFICATION PIPELINE';
 
   const conduit2CalloutLabel =
     effectiveMatchState === 'mismatch'
@@ -474,7 +474,7 @@ export function IsometricNotaryPipeline({
             aria-hidden="true"
           />
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            ADR-01 • Off-Chain Vault → Polygon Amoy Notary
+            ADR-01 · Department Database → Polygon Amoy
           </span>
         </div>
 
@@ -492,8 +492,8 @@ export function IsometricNotaryPipeline({
           >
             <span>
               {isSimulatorOpen
-                ? 'Hide SHA-256 Simulator'
-                : 'Test Live SHA-256 Tamper'}
+                ? 'Hide hash demo'
+                : 'Try hash demo'}
             </span>
           </button>
 
@@ -1044,7 +1044,7 @@ export function IsometricNotaryPipeline({
             role="button"
             tabIndex={0}
             aria-pressed={activeStage === 'vault'}
-            aria-label="Stage 1: Campus PostgreSQL and MinIO Vault. Click to inspect private off-chain dossier storage."
+            aria-label="Stage 1: Department Database and file storage. Click to inspect private off-chain record storage."
             data-active={activeStage === 'vault'}
             className="iso-node"
             onClick={() => selectStage('vault')}
@@ -1198,7 +1198,7 @@ export function IsometricNotaryPipeline({
                 fontWeight="700"
                 fill="var(--iso-label-ink)"
               >
-                01 CAMPUS VAULT
+                01 DEPT DATABASE
               </text>
             </g>
           </g>
@@ -1358,11 +1358,11 @@ export function IsometricNotaryPipeline({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">DB SHA-256:</span>
                   <span className="font-semibold text-foreground">
-                    {formatShortDigest(expectedHash, '—')}
+                    {formatShortDigest(expectedHash, '--')}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Amoy RPC:</span>
+                  <span className="text-muted-foreground">Amoy check:</span>
                   <span className="font-semibold text-foreground">
                     {status === 'LOADING'
                       ? 'fetching…'
@@ -1387,10 +1387,10 @@ export function IsometricNotaryPipeline({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FF5400]">
-                  Interactive WebCrypto SHA-256 Avalanche Simulator
+                  Interactive SHA-256 Hash Demo
                 </span>
                 <p className="text-sm text-muted-foreground">
-                  Mutate a single character or point value in the sample off-chain database record to watch the browser recompute a real SHA-256 digest against the locked Polygon Amoy anchor.
+                  Edit a single letter or point value in the sample record to watch the browser recompute the SHA-256 hash against the locked Polygon Amoy anchor.
                 </p>
               </div>
 
@@ -1407,7 +1407,7 @@ export function IsometricNotaryPipeline({
                 }}
               >
                 {isSimMatch
-                  ? '✓ MATCH — ACCEPTED BY AMOY CONTRACT'
+                  ? '✓ MATCH · ACCEPTED BY AMOY CONTRACT'
                   : `✗ HASH MISMATCH (${mutatedHexCount}/64 HEX CHARS ALTERED)`}
               </span>
             </div>
@@ -1418,15 +1418,15 @@ export function IsometricNotaryPipeline({
                 [
                   {
                     id: 'authentic',
-                    label: 'Authentic Record (250 pts)',
+                    label: 'Authentic record (250 pts)',
                   },
                   {
                     id: 'tamper-points',
-                    label: 'Tamper DB Points (+1000 pts)',
+                    label: 'Tamper points (+1000 pts)',
                   },
                   {
                     id: 'tamper-title',
-                    label: 'Tamper Title (1 char)',
+                    label: 'Tamper title (1 char)',
                   },
                 ] as const
               ).map((btn) => {
@@ -1456,7 +1456,7 @@ export function IsometricNotaryPipeline({
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
               <label className="sm:col-span-5 block space-y-1">
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Off-Chain DB Title (Editable)
+                  Record title (editable)
                 </span>
                 <input
                   type="text"
@@ -1471,7 +1471,7 @@ export function IsometricNotaryPipeline({
 
               <label className="sm:col-span-3 block space-y-1">
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  DB Points
+                  Points
                 </span>
                 <input
                   type="number"
@@ -1513,7 +1513,7 @@ export function IsometricNotaryPipeline({
                       color: isSimMatch ? 'var(--iso-emerald)' : 'var(--iso-rose)',
                     }}
                   >
-                    Stage 02 • Recomputed DB SHA-256
+                    Stage 02 · Recomputed SHA-256 Hash
                   </span>
                   <span className="text-muted-foreground">WebCrypto Live</span>
                 </div>
@@ -1525,7 +1525,7 @@ export function IsometricNotaryPipeline({
               <div className="rounded-xl border border-border bg-card p-3 space-y-1">
                 <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
                   <span className="text-foreground">
-                    Stage 03 • Immutable Polygon Amoy Anchor
+                    Stage 03 · Locked Polygon Amoy Hash
                   </span>
                   <span className="text-[var(--iso-emerald)]">Locked</span>
                 </div>

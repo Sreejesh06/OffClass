@@ -32,55 +32,55 @@ const MANIFESTO_PRINCIPLES: readonly ManifestoPrinciple[] = [
     index: '01',
     shortLabel: 'Proof of Work',
     title: 'Proof over attendance sheets',
-    body: 'GitHub commits, HackTheBox machine roots, Codeforces ratings, TryHackMe rooms, and faculty-verified certificates compile into one public student dossier.',
+    body: 'GitHub commits, HackTheBox machine roots, Codeforces ratings, TryHackMe rooms, and teacher-approved certificates come together on one public student profile.',
     detail:
-      'Instead of static PDF resumes or self-reported claims, real engineering output becomes auditable across all four undergraduate years.',
+      'Real output stays visible across all four years instead of getting buried in static PDF resumes.',
     accentColor: '#FF5400',
     surfaceTint: 'color-mix(in srgb, #FF5400 9%, transparent)',
     borderTint: 'color-mix(in srgb, #FF5400 26%, transparent)',
-    tags: ['6 Live Connectors', '365d Activity Matrix', 'Public Dossier URL'],
+    tags: ['6 Linked Platforms', '365d Activity Graph', 'Public Profile URL'],
     parallaxFromY: 24,
     parallaxToY: -22,
   },
   {
     index: '02',
-    shortLabel: 'Seasonal Fairness',
+    shortLabel: 'Semester Fairness',
     title: 'Fairness across every batch',
-    body: 'House and individual leaderboards reset each academic term so incoming first-year students compete on equal footing alongside graduating seniors.',
+    body: 'House and individual leaderboards reset each semester so incoming first-year students compete fairly alongside graduating seniors.',
     detail:
-      'Every semester opens a clean House Cup ledger with published rubric weights, while your permanent technical portfolio never expires.',
+      'Each term starts a fresh House Cup with published rubric weights. Your permanent portfolio never expires.',
     accentColor: 'var(--house-blue)',
     surfaceTint: 'color-mix(in srgb, var(--house-blue) 10%, transparent)',
     borderTint: 'color-mix(in srgb, var(--house-blue) 26%, transparent)',
-    tags: ['Semester Ledger Reset', '4 Specialization Houses', '0 Arbitrary Points'],
+    tags: ['Semester Reset', '4 Specialization Houses', 'Published Rubric'],
     parallaxFromY: 36,
     parallaxToY: -16,
   },
   {
     index: '03',
-    shortLabel: 'Polygon Notary',
-    title: 'Immutable verification, zero PII',
-    body: 'External recruiters verify deterministic SHA-256 credential digests directly on Polygon Amoy without needing a Cryptid login or trusting campus servers.',
+    shortLabel: 'On-Chain Verification',
+    title: 'On-chain verification, zero PII',
+    body: 'Recruiters verify SHA-256 credential hashes directly on Polygon Amoy without a Cryptid account or blind trust in campus servers.',
     detail:
-      'PostgreSQL stays the fast campus source of truth while zero bytes of student names, emails, or roll numbers ever touch the blockchain.',
+      'Postgres stays the fast campus database. Zero student names, emails, or roll numbers ever go on-chain.',
     accentColor: 'var(--house-green)',
     surfaceTint: 'color-mix(in srgb, var(--house-green) 10%, transparent)',
     borderTint: 'color-mix(in srgb, var(--house-green) 26%, transparent)',
-    tags: ['SHA-256 Digest Only', 'Polygon Amoy Contract', '0 Bytes PII On-Chain'],
+    tags: ['SHA-256 Hash Only', 'Polygon Amoy Contract', '0 Bytes PII On-Chain'],
     parallaxFromY: 22,
     parallaxToY: -24,
   },
   {
     index: '04',
-    shortLabel: 'Zero-Trace Speak Up',
-    title: 'Untraceable student grievances',
-    body: 'The Speak Up pipeline is architected not to know who submitted a report—stripping cookies, JWTs, client IPs, roll numbers, and exact timestamps before storage.',
+    shortLabel: 'Anonymous Speak Up',
+    title: 'Anonymous student reporting',
+    body: 'The Speak Up form is built not to record who sent a report. It strips cookies, JWTs, client IPs, roll numbers, and exact timestamps before storage.',
     detail:
-      'Local browser SHA-256 proof-of-work blocks spam without authentication, issuing an anonymous tracking key receipt to check faculty resolutions safely.',
+      'Local browser SHA-256 proof-of-work blocks spam without login, and returns a random tracking code to check faculty responses.',
     accentColor: 'var(--house-purple)',
     surfaceTint: 'color-mix(in srgb, var(--house-purple) 10%, transparent)',
     borderTint: 'color-mix(in srgb, var(--house-purple) 26%, transparent)',
-    tags: ['0 Identity Stored', 'Browser SHA-256 PoW', 'Anonymous Receipt Key'],
+    tags: ['0 Identity Stored', 'Browser Proof-of-Work', 'Tracking Code Receipt'],
     parallaxFromY: 34,
     parallaxToY: -14,
   },
@@ -276,7 +276,7 @@ export function StickySplitManifesto() {
             <div className="min-w-0 flex-1 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-bold tracking-wider text-[#FF5400] tabular-nums">
-                  {activePrinciple.index} / 04 — ACTIVE PRINCIPLE
+                  {activePrinciple.index} / 04 · ACTIVE PRINCIPLE
                 </span>
                 <span className="truncate font-mono text-[11px] font-medium text-muted-foreground">
                   {activePrinciple.shortLabel}

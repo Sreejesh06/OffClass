@@ -28,17 +28,26 @@ export function ForgotPassword() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!email) return;
+    if (!email.trim()) {
+      setStatus("error");
+      setMessage("Enter your @sece.ac.in email.");
+      return;
+    }
 
     setStatus("loading");
     try {
       const res = await api.post("/auth/forgot-password", { email });
       setStatus("success");
-      setMessage(res.data.message || "Check your email for a reset link.");
+      setMessage(
+        res.data.message || "Reset link sent. Check your @sece.ac.in inbox.",
+      );
     } catch (err: unknown) {
       const apiErr = err as ApiErrorShape;
       setStatus("error");
-      setMessage(apiErr.response?.data?.error || "Failed to send reset link.");
+      setMessage(
+        apiErr.response?.data?.error ||
+          "Could not send reset link. Check your connection and try again.",
+      );
     }
   };
 
@@ -74,7 +83,7 @@ export function ForgotPassword() {
                   <LockKeyholeIcon size={20} />
                 </div>
                 <span className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                  Account Recovery
+                  Password Recovery
                 </span>
               </div>
               <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
@@ -86,8 +95,7 @@ export function ForgotPassword() {
                 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-foreground">
                   @sece.ac.in
                 </code>{" "}
-                email address and we&apos;ll send a one-time password reset
-                link.
+                email and we&apos;ll send you a password reset link.
               </p>
             </div>
 
@@ -124,7 +132,7 @@ export function ForgotPassword() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="yourname@sece.ac.in"
+                    placeholder="student@sece.ac.in"
                     className="w-full rounded-xl border border-border bg-background px-4 py-3 font-mono text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] placeholder:text-muted-foreground focus:border-[#FF5400] focus:ring-2 focus:ring-[#FF5400]/20 motion-reduce:transition-none"
                   />
                 </div>

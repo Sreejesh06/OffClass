@@ -71,14 +71,14 @@ export function ResetPassword() {
     try {
       await api.post("/auth/reset-password", { token, password });
       setStatus("success");
-      setMessage("Password reset successfully!");
+      setMessage("Password updated.");
       setTimeout(() => navigate("/login"), 2000);
     } catch (err: unknown) {
       const apiErr = err as ApiErrorShape;
       setStatus("error");
       setMessage(
         apiErr.response?.data?.error ||
-          "Failed to reset password. The link may have expired.",
+          "Could not reset password. Request a new link and try again.",
       );
     }
   };
@@ -134,8 +134,8 @@ export function ResetPassword() {
                   link.
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                  No password reset token was found in this URL. Request a fresh
-                  reset link below.
+                  This reset link is missing or expired. Request a new link
+                  below.
                 </p>
               </div>
               <div className="pt-1">
@@ -145,7 +145,7 @@ export function ResetPassword() {
                   size="md"
                   className="w-full justify-between"
                 >
-                  Request a new link
+                  Request new link
                 </Two26ActionPill>
               </div>
             </div>
@@ -161,7 +161,7 @@ export function ResetPassword() {
                     )}
                   </div>
                   <span className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                    Credential Update
+                    Password Reset
                   </span>
                 </div>
                 <h1 className="font-display-condensed text-4xl font-bold tracking-tight text-foreground">
@@ -169,7 +169,7 @@ export function ResetPassword() {
                   <span className="italic text-[#FF5400]">password</span>.
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                  Choose a strong new password for your Cryptid account.
+                  Pick a new password that meets all five rules below.
                 </p>
               </div>
 
@@ -189,7 +189,7 @@ export function ResetPassword() {
                     className="mt-0.5 shrink-0 text-[var(--house-green)]"
                   />
                   <span className="font-medium leading-relaxed">
-                    {message} Redirecting to sign in…
+                    {message} Taking you to sign in…
                   </span>
                 </div>
               ) : (

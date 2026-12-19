@@ -47,8 +47,8 @@ interface RawHouseStanding {
 
 const PREVIEW_MODE_OPTIONS = [
   { value: 'standings', label: 'House Cup & Top Students' },
-  { value: 'dossier', label: 'Dossier Specimen' },
-  { value: 'notary', label: 'Immutable Notary Check' },
+  { value: 'dossier', label: 'Student Profile' },
+  { value: 'notary', label: 'Verify Credential' },
 ] as const;
 
 const HOUSE_FILTER_OPTIONS = [
@@ -62,19 +62,19 @@ const HOUSE_FILTER_OPTIONS = [
 const DOSSIER_SPECIMEN_DECK: readonly StackedCardItem[] = [
   {
     id: 'dossier-primary',
-    badge: 'DOSSIER ARCHITECTURE',
+    badge: 'STUDENT PROFILE',
     title: 'Proof-of-Work Student Profile',
-    subtitle: 'Synced Telemetry + Faculty Ledger',
+    subtitle: 'Linked Platforms + Faculty Review',
     description:
-      'Every student builds an auditable technical record combining external platform syncs, seasonal house points, and verified credentials.',
-    meta: '6 SOURCES',
+      'Every student builds a public record combining linked platform stats, semester house points, and verified credentials.',
+    meta: '6 PLATFORMS',
     accentColor: '#FF5400',
     tags: ['GitHub', 'HackTheBox', 'Codeforces', 'Polygon Amoy'],
     avatarText: 'PW',
   },
   {
     id: 'dossier-layer-2',
-    title: 'Seasonal Term Ledger',
+    title: 'Semester House Cup',
     meta: 'TERM RESET',
   },
   {
@@ -483,7 +483,7 @@ export function HeroLeaderboardMockup() {
                               ) : delta < 0 ? (
                                 <span className="text-[var(--house-red)]">{delta}</span>
                               ) : (
-                                <span className="text-muted-foreground">—</span>
+                                <span className="text-muted-foreground">-</span>
                               )}
                             </span>
                           </div>
@@ -508,7 +508,7 @@ export function HeroLeaderboardMockup() {
                 </p>
                 <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                   <Two26ActionPill to="/login" variant="ink" size="sm">
-                    Claim student dossier
+                    Open your profile
                   </Two26ActionPill>
                   <Two26ActionPill to="/leaderboard" variant="surface" size="sm">
                     Open full leaderboard
@@ -519,7 +519,7 @@ export function HeroLeaderboardMockup() {
 
             <div className="mt-4 flex flex-col gap-2 border-t border-border pt-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
               <span className="font-mono text-muted-foreground">
-                Seasonal ledger resets each academic term • Click any student to inspect their dossier
+                Standings reset each semester · Click any student to view their profile
               </span>
               <Link
                 to="/leaderboard"
@@ -544,12 +544,12 @@ export function HeroLeaderboardMockup() {
                       id: entries[0].id,
                       badge: `${entries[0].house} HOUSE • RANK #${entries[0].rank}`,
                       title: entries[0].name,
-                      subtitle: 'Live Verified Student Dossier',
+                      subtitle: 'Verified Student Profile',
                       description:
-                        'Public proof-of-work record compiling synced platform activity, seasonal house contributions, and anchored certificates.',
+                        'Public proof-of-work record compiling synced platform activity, semester house points, and anchored certificates.',
                       meta: `${entries[0].points.toLocaleString()} PTS`,
                       accentColor: resolveHousePalette(entries[0].house).color,
-                      tags: ['Synced Handles', 'Term Ledger', 'SHA-256 Proof'],
+                      tags: ['Linked Platforms', 'House Cup', 'SHA-256 Hash'],
                       avatarText: entries[0].name.slice(0, 2).toUpperCase(),
                     }
                   : DOSSIER_SPECIMEN_DECK[0]
@@ -561,7 +561,7 @@ export function HeroLeaderboardMockup() {
           <div className="space-y-5 lg:col-span-7">
             <div>
               <span className="font-mono text-xs font-semibold uppercase tracking-widest text-[#FF5400]">
-                Proof-of-Work Dossier Structure
+                Student Profile Structure
               </span>
               <h3 className="mt-1 font-display-condensed text-3xl sm:text-4xl font-bold text-foreground">
                 One verifiable page per student.{' '}
@@ -612,10 +612,10 @@ export function HeroLeaderboardMockup() {
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Two26ActionPill to="/hall-of-fame" variant="ink" size="md">
-                Browse student spotlight
+                Browse Hall of Fame
               </Two26ActionPill>
               <Two26ActionPill to="/leaderboard" variant="surface" size="md">
-                Inspect live dossiers
+                View student profiles
               </Two26ActionPill>
             </div>
           </div>
@@ -641,7 +641,7 @@ export function HeroLeaderboardMockup() {
             </h3>
 
             <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
-              External recruiters never need a Cryptid login. Paste any credential UUID from a student&apos;s dossier or resume to compare the campus digest against the Polygon Amoy notary contract.
+              Recruiters never need a Cryptid login. Paste any credential UUID from a student&apos;s profile or resume to compare its SHA-256 hash against the Polygon Amoy contract.
             </p>
 
             <form onSubmit={handleVerifySubmit} className="space-y-3 pt-1">
@@ -664,7 +664,7 @@ export function HeroLeaderboardMockup() {
 
               <div className="flex flex-wrap items-center gap-2.5">
                 <Two26ActionPill type="submit" variant="vermilion" size="md">
-                  {credentialUuid.trim() ? 'Verify UUID now' : 'Open Notary Verifier'}
+                  {credentialUuid.trim() ? 'Verify UUID now' : 'Open Verifier'}
                 </Two26ActionPill>
                 <Link
                   to="/verify"

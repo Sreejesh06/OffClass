@@ -71,7 +71,7 @@ const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
     ingestedFields:
       'Public repositories, commit velocity, and 365-day contribution heatmap',
     dossierEffect:
-      'Populates your engineering matrix and consistent activity rubric entries.',
+      'Populates your commit graph and consistent activity rubric entries.',
     renderBrandIcon: () => <SiGithub size={17} />,
   },
   {
@@ -82,7 +82,7 @@ const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
     ingestedFields:
       'User/System machine roots, seasonal rank tier, and challenge solves',
     dossierEffect:
-      'Feeds adversary simulation proof directly onto Red & Blue House dossiers.',
+      'Adds lab and machine root progress directly to Red and Blue House profiles.',
     renderBrandIcon: () => <SiHackthebox size={17} />,
   },
   {
@@ -104,7 +104,7 @@ const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
     ingestedFields:
       'Completed defensive/offensive rooms, badges, and learning streaks',
     dossierEffect:
-      'Surfaces foundational SOC and pentesting room completions for underclassmen.',
+      'Surfaces foundational SOC and pentesting room completions for newer students.',
     renderBrandIcon: () => <SiTryhackme size={17} />,
   },
   {
@@ -126,7 +126,7 @@ const PLATFORM_SPECS: readonly PlatformTelemetrySpec[] = [
     ingestedFields:
       'Coding score, institutional rank, and solved problem archive',
     dossierEffect:
-      'Completes the 6-platform technical footprint on student profiles.',
+      'Rounds out the 6-platform coding record on student profiles.',
     renderBrandIcon: () => <SiGeeksforgeeks size={17} />,
   },
 ];
@@ -170,7 +170,7 @@ export function RubricTransparencyCard() {
         </div>
         <div className="flex items-center justify-between">
           <span className="text-muted-foreground">Faculty approval log</span>
-          <span className="font-bold text-[#FF5400]">Immutable</span>
+          <span className="font-bold text-[#FF5400]">Permanent</span>
         </div>
       </div>
     </div>
@@ -224,7 +224,7 @@ export function SyncWorkerTerminalCard() {
           <span className="size-2 rounded-full bg-[#FF5400]" />
           <span className="size-2 rounded-full bg-[#3A3431]" />
           <span className="size-2 rounded-full bg-[#3A3431]" />
-          <span className="ml-1.5 text-[11px] text-[#A39B94]">bullmq-sync-worker</span>
+          <span className="ml-1.5 text-[11px] text-[#A39B94]">platform-sync-worker</span>
         </div>
         <TerminalIcon size={14} className="text-[#FF5400]" />
       </div>
@@ -234,12 +234,12 @@ export function SyncWorkerTerminalCard() {
           <span className="text-[#FF5400]">$</span> cryptid sync --providers 6
         </p>
         <p className="text-[#A39B94]">[ok] GitHub, HTB, CF, THM, LC, GFG normalized</p>
-        <p className="text-[#6DB898]">✓ Cached via Redis 7 • Stored in PostgreSQL 16</p>
+        <p className="text-[#6DB898]">✓ Synced via Redis · Stored in Postgres 17</p>
       </div>
 
       <div className="flex items-center justify-between border-t border-[#262220] pt-1.5 text-[10px] text-[#8C837C]">
-        <span>NON-BLOCKING QUEUE</span>
-        <span className="text-[#F4EFEA]">PG 16 + REDIS 7</span>
+        <span>NIGHTLY &amp; ON-DEMAND</span>
+        <span className="text-[#F4EFEA]">POSTGRES 17 + REDIS</span>
       </div>
     </div>
   );
@@ -251,7 +251,7 @@ export function SixPlatformsCard() {
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-1 font-mono text-[11px] font-semibold text-foreground">
           <Layers01Icon size={14} className="text-[#FF5400]" />
-          <span>External Footprint</span>
+          <span>Linked Platforms</span>
         </span>
         <span className="font-mono text-[11px] font-bold text-[#FF5400] tabular-nums">
           6 Connectors
@@ -263,7 +263,7 @@ export function SixPlatformsCard() {
           Real handles. Automatic stats.
         </h3>
         <p className="mt-1 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-          Link your public profiles once—commits, machine roots, and contest ratings stay current.
+          Link your public profiles once. Commits, machine roots, and contest ratings stay current.
         </p>
       </div>
 
@@ -289,7 +289,7 @@ export function PolygonNotaryCard() {
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#FF5400]">
           <ShieldCheckIcon size={15} />
-          <span>Immutable Notary</span>
+          <span>On-Chain Verification</span>
         </span>
         <span className="rounded-full border border-[#FF5400]/30 bg-card px-2.5 py-0.5 font-mono text-[10px] font-semibold text-foreground">
           Polygon Amoy
@@ -333,7 +333,7 @@ export function CanonicalHousesCard() {
           Specializations
         </h3>
         <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-bold text-foreground tabular-nums">
-          43 Tracks
+          43 Skill Tracks
         </span>
       </div>
 
@@ -371,10 +371,10 @@ export function PerksCatalogueCard() {
       <div className="flex items-center justify-between">
         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#0A0A0A]">
           <Award01Icon size={15} />
-          <span>Perks &amp; Bounties</span>
+          <span>Department Perks</span>
         </span>
         <span className="rounded-full bg-[#0A0A0A] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-white">
-          ACID Ledger
+          Atomic Balance
         </span>
       </div>
 
@@ -394,7 +394,7 @@ export function PerksCatalogueCard() {
       </div>
 
       <div className="flex items-center justify-between border-t border-[#0A0A0A]/20 pt-1.5 font-mono text-[10px] font-bold text-[#0A0A0A]/85">
-        <span>Transactional double-spend guard</span>
+        <span>Atomic Postgres transaction</span>
         <span>Auditable</span>
       </div>
     </div>
@@ -409,7 +409,7 @@ export function ZeroTraceSpeakUpCard() {
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#F4EFEA]">
           <LockKeyholeIcon size={14} className="text-[#FF5400]" />
-          <span>Zero-Trace Speak Up</span>
+          <span>Anonymous Speak Up</span>
         </span>
         <span className="rounded-full border border-[#6DB898]/35 bg-[#6DB898]/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#6DB898]">
           0 Identity Stored
@@ -430,7 +430,7 @@ export function ZeroTraceSpeakUpCard() {
 
       <div className="flex items-center justify-between border-t border-white/10 pt-1.5 font-mono text-[10px] text-[#A39B94]">
         <span className="text-[#6DB898]">✓ Local Browser SHA-256 PoW</span>
-        <span>Tracking Key Receipt</span>
+        <span>Tracking Code Receipt</span>
       </div>
     </div>
   );
@@ -442,10 +442,10 @@ export function FacultyOperationsCard() {
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-1 font-mono text-[11px] font-semibold text-foreground">
           <SlidersHorizontalIcon size={14} className="text-[#FF5400]" />
-          <span>Faculty Triage</span>
+          <span>Faculty Tools</span>
         </span>
         <span className="font-mono text-[10px] font-semibold text-[var(--house-green)]">
-          RBAC Enforced
+          Role Protected
         </span>
       </div>
 
@@ -590,7 +590,7 @@ export function SwapyFeatures() {
         <div className="grid grid-cols-1 items-start gap-10 pb-20 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-5">
             <Two26StickerPill tone="blush" tilt="left" dotColor="#FF5400">
-              6-Platform Telemetry Hub
+              6 Linked Platforms
             </Two26StickerPill>
 
             <h2 className="font-display-condensed text-4xl sm:text-5xl md:text-6xl font-bold text-foreground">
@@ -601,7 +601,7 @@ export function SwapyFeatures() {
             </h2>
 
             <p className="max-w-[56ch] text-base sm:text-lg leading-relaxed text-muted-foreground [text-wrap:pretty]">
-              Connect your public handles once. Background BullMQ workers pull commits, machine roots, room completions, and contest ratings directly into your department dossier.
+              Connect your public handles once. Background syncs pull commits, machine roots, room completions, and contest ratings into your profile.
             </p>
 
             {/* Active Platform Readout Card */}
@@ -631,7 +631,7 @@ export function SwapyFeatures() {
                 to="/verify"
                 className="font-mono text-xs font-semibold text-muted-foreground underline-offset-4 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:text-foreground hover-fine:hover:underline"
               >
-                Inspect credential notary →
+                Verify a credential →
               </Link>
             </div>
           </div>
@@ -641,16 +641,16 @@ export function SwapyFeatures() {
             <div className="rounded-[28px] border border-border bg-background/65 p-5 sm:p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
                 <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  Public Connector Specification • Select Any Provider
+                  Linked Platforms · Select Any Provider
                 </span>
                 <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--house-green)]">
-                  BullMQ + Redis 7 Normalized
+                  Nightly &amp; On-Demand Sync
                 </span>
               </div>
 
               <div
                 role="tablist"
-                aria-label="Telemetry connectors"
+                aria-label="Linked platforms"
                 className="grid grid-cols-1 gap-3 sm:grid-cols-2"
               >
                 {PLATFORM_SPECS.map((spec) => {
@@ -709,13 +709,13 @@ export function SwapyFeatures() {
         <div className="border-t border-border pt-16">
           <div className="mx-auto mb-10 max-w-3xl text-center">
             <span className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[#FF5400]">
-              Interactive Capability Grid • Drag Any Tile to Rearrange
+              Interactive Grid · Drag Any Tile to Rearrange
             </span>
             <h3 className="mt-2 font-display-condensed text-4xl sm:text-5xl font-bold text-foreground">
               Built for campus scale. Zero bloat.
             </h3>
             <p className="mx-auto mt-3 max-w-[58ch] text-base sm:text-lg text-muted-foreground [text-wrap:pretty]">
-              Every subsystem serves a real student or faculty workflow—transparent points, seasonal fairness, untraceable grievances, and one-click teacher approvals.
+              Every tool serves a real student or faculty workflow: published points, semester resets, anonymous reports, and fast teacher approvals.
             </p>
           </div>
 

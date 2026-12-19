@@ -20,10 +20,10 @@ import { Compass01Icon, FireIcon, TrophyIcon } from '@/components/icons/huge';
 type Tab = 'ALL' | House | 'MY_BOOKMARKS';
 
 const HOUSE_TAGLINES: Record<House, string> = {
-  RED: 'Offensive Security · Exploit CTFs, bug bounties & red-team labs.',
-  BLUE: 'Defensive Security · SOC exercises, DFIR challenges & SIEM workshops.',
-  GREEN: 'DevSecOps · Cloud hardening, secure engineering & hackathons.',
-  PURPLE: 'Threat Intelligence · Cryptography, OSINT & security research.',
+  RED: 'Offensive security · CTFs, bug bounties, and red-team labs.',
+  BLUE: 'Defensive security · SOC drills, DFIR challenges, and SIEM labs.',
+  GREEN: 'DevSecOps · Cloud hardening, secure coding, and hackathons.',
+  PURPLE: 'Threat intel · Cryptography, OSINT, and security research.',
 };
 
 interface BookmarkRecord {
@@ -149,7 +149,7 @@ export function OpportunityBoard() {
       return [
         {
           value: studentHouse,
-          label: 'My HQ',
+          label: 'My House',
           accentColor: HOUSE_PALETTE[studentHouse].color,
         },
         { value: 'ALL', label: 'All houses' },
@@ -277,13 +277,13 @@ export function OpportunityBoard() {
                     style={{ backgroundColor: housePalette.darkHex }}
                   />
                   <span>
-                    {housePalette.code} &middot; {dashboardHouse} Sector Command
+                    {housePalette.code} &middot; {housePalette.shortName} House
                   </span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
                   <Compass01Icon size={14} className="text-[#FF7A38]" />
-                  SECE Cybersecurity &middot; Department Dispatch
+                  SECE Cybersecurity &middot; Opportunities
                 </span>
               )}
             </div>
@@ -293,12 +293,12 @@ export function OpportunityBoard() {
                 <>
                   {housePalette.name}{' '}
                   <span className="italic" style={{ color: housePalette.darkHex }}>
-                    headquarters.
+                    opportunities.
                   </span>
                 </>
               ) : (
                 <>
-                  Department <span className="italic text-[#F4EFEA]/85">headquarters</span>.
+                  <span className="italic text-[#F4EFEA]/85">Opportunities</span>.
                 </>
               )}
             </h1>
@@ -306,7 +306,7 @@ export function OpportunityBoard() {
             <p className="max-w-[58ch] text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
               {dashboardHouse !== 'ALL'
                 ? HOUSE_TAGLINES[dashboardHouse]
-                : 'Curated CTFs, bug bounties, internships, and cert vouchers across all 4 cybersecurity houses. Form squads and log verified completions.'}
+                : 'CTFs, bug bounties, internships, and cert discounts across all four houses. Find teammates and log completions.'}
             </p>
           </div>
 
@@ -362,12 +362,12 @@ export function OpportunityBoard() {
               </RouterLink>
             </div>
 
-            {/* Top House Operatives Card */}
+            {/* Top House Students Card */}
             <div className="rounded-2xl border border-border bg-card p-5 space-y-3.5">
               <div className="flex items-center gap-2">
                 <FireIcon size={16} className="text-[#FF5400]" />
                 <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                  Top {housePalette.shortName} Operatives
+                  Top {housePalette.shortName} Students
                 </h2>
               </div>
 
@@ -375,12 +375,12 @@ export function OpportunityBoard() {
                 <div className="flex justify-center py-5">
                   <CryptidCipherLoader
                     size="sm"
-                    phrases={['Loading house roster…']}
+                    phrases={['Loading students…']}
                   />
                 </div>
               ) : houseLeaderboard.length === 0 ? (
                 <div className="py-4 text-center text-xs text-muted-foreground">
-                  No term points recorded yet.
+                  No points recorded this term yet.
                 </div>
               ) : (
                 <div className="flex flex-col gap-1.5">
@@ -432,7 +432,7 @@ export function OpportunityBoard() {
                 <SpotlightBar
                   value={searchQuery}
                   onValueChange={setSearchQuery}
-                  placeholder="Filter by title or keyword…"
+                  placeholder="Search opportunities…"
                 />
               </div>
             </div>
@@ -465,10 +465,9 @@ export function OpportunityBoard() {
           {isLoading ? (
             <div className="flex justify-center py-16">
               <CryptidCipherLoader
-                label="Department Dispatch"
+                label="Opportunities"
                 phrases={[
-                  'Syncing department dispatches…',
-                  'Filtering house opportunities…',
+                  'Loading opportunities…',
                 ]}
               />
             </div>
@@ -476,13 +475,27 @@ export function OpportunityBoard() {
             <div className="rounded-2xl border border-dashed border-border bg-card py-16 px-6 text-center flex flex-col items-center">
               <Telescope size={40} className="mb-3 text-muted-foreground/45" />
               <h3 className="font-display-condensed text-2xl font-bold text-foreground">
-                Quiet on the <span className="italic text-muted-foreground">comms</span>.
+                No matching <span className="italic text-muted-foreground">opportunities</span>.
               </h3>
               <p className="mt-1 text-sm text-muted-foreground max-w-md">
                 {activeTab === 'MY_BOOKMARKS'
-                  ? 'You have not bookmarked any opportunities yet.'
-                  : 'No active dispatches match your current house and category filters.'}
+                  ? 'No saved opportunities yet. Bookmark any opportunity to keep it here.'
+                  : 'No opportunities match your filters. Reset filters or post a new one.'}
               </p>
+              {activeTab !== 'MY_BOOKMARKS' &&
+              (typeFilter !== 'ALL' || searchQuery.trim() !== '' || activeTab !== 'ALL') ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('ALL');
+                    setTypeFilter('ALL');
+                    setSearchQuery('');
+                  }}
+                  className="mt-4 inline-flex h-9 cursor-pointer items-center rounded-full border border-border bg-secondary px-4 text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:bg-secondary/80"
+                >
+                  Reset filters
+                </button>
+              ) : null}
             </div>
           ) : (
             <div

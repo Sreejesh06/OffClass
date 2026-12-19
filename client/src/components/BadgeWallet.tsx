@@ -55,7 +55,7 @@ export function BadgeWallet({ badges: propBadges, emptyMessage }: BadgeWalletPro
   if (propBadges === undefined && isLoading) {
     return (
       <div className="w-full py-6 text-center font-mono text-xs text-muted-foreground">
-        Loading earned badges…
+        Loading badges…
       </div>
     );
   }
@@ -63,7 +63,7 @@ export function BadgeWallet({ badges: propBadges, emptyMessage }: BadgeWalletPro
   if (normalizedBadges.length === 0) {
     return (
       <div className="w-full rounded-xl border border-dashed border-border bg-secondary/30 py-6 px-4 text-center text-sm text-muted-foreground">
-        {emptyMessage ?? 'No badges earned yet.'}
+        {emptyMessage ?? 'No badges earned yet. Earn badges from milestones or the Redeem page.'}
       </div>
     );
   }

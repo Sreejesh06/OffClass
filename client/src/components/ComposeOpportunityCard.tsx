@@ -44,7 +44,7 @@ export function ComposeOpportunityCard() {
       setIsExpanded(false);
     },
     onError: (err: { response?: { data?: { error?: string } } }) => {
-      setError(err.response?.data?.error || "Failed to create opportunity");
+      setError(err.response?.data?.error || "Could not post opportunity. Check required fields and try again.");
     }
   });
 
@@ -62,14 +62,14 @@ export function ComposeOpportunityCard() {
     setError("");
 
     if (!title || !description || !externalUrl) {
-      setError("Please provide a title, description, and link.");
+      setError("Add a title, details, and registration URL.");
       return;
     }
 
     try {
       new URL(externalUrl);
     } catch {
-      setError("Invalid URL format. Include https://");
+      setError("Enter a full URL starting with https://.");
       return;
     }
 
@@ -114,7 +114,7 @@ export function ComposeOpportunityCard() {
           {isExpanded && (
             <input 
               type="text"
-              placeholder="Give it a catchy title..."
+              placeholder="Opportunity title..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="w-full bg-transparent text-lg font-bold text-foreground placeholder:text-gray-400 outline-none"
@@ -123,7 +123,7 @@ export function ComposeOpportunityCard() {
           )}
 
           <textarea
-            placeholder={isExpanded ? "What are the details?" : "Post a new opportunity..."}
+            placeholder={isExpanded ? "Add details..." : "Share an opportunity..."}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             onFocus={() => setIsExpanded(true)}
@@ -209,7 +209,7 @@ export function ComposeOpportunityCard() {
                   className="bg-gray-900 text-white font-bold px-6 py-2 rounded-full hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-[transform,background-color,opacity] duration-150 flex items-center gap-2 active:scale-[0.97]"
                 >
                   <Send size={16} />
-                  Post
+                  Post opportunity
                 </button>
               </div>
 

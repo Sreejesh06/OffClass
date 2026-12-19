@@ -161,7 +161,7 @@ export const Houses: React.FC = () => {
               </h1>
 
               <p className="max-w-[58ch] font-sans text-base leading-relaxed text-[#D6CFC7] sm:text-lg [text-wrap:pretty]">
-                Every cybersecurity student joins Red, Blue, Green, or Purple House&mdash;progressing through structured specialization tracks, lab tooling, and verified proof of work on an even semester ledger.
+                Every cybersecurity student joins Red, Blue, Green, or Purple House to follow structured skill tracks, practice with real lab tools, and log verified work each semester.
               </p>
             </div>
 
@@ -312,7 +312,7 @@ export const Houses: React.FC = () => {
       </section>
 
       {/* Full Architectural 4-House Dossiers */}
-      <section aria-label="House Dossiers" className="mt-10 space-y-8">
+      <section aria-label="House Profiles" className="mt-10 space-y-8">
         {visibleHouses.map((house, idx) => {
           const standing = standingsByHouse?.[house.id];
           const topMembers = leadersByHouse[house.id] ?? [];
@@ -390,7 +390,7 @@ export const Houses: React.FC = () => {
                 <div className="relative z-10 mt-6 grid grid-cols-3 gap-3 border-t border-white/15 pt-4">
                   <div>
                     <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#D6CFC7]">
-                      Tracks
+                      Skill Tracks
                     </p>
                     <p className="mt-0.5 font-mono text-sm font-semibold text-[#F4EFEA] tabular-nums">
                       {house.skillsets.length}
@@ -398,22 +398,22 @@ export const Houses: React.FC = () => {
                   </div>
                   <div>
                     <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#D6CFC7]">
-                      {standing && maxScore > 0 ? 'Term Cup' : 'Focus'}
+                      House Cup
                     </p>
                     <p className="mt-0.5 font-mono text-sm font-semibold text-[#F4EFEA] tabular-nums">
                       {standing && maxScore > 0
                         ? `${Number(standing.points).toLocaleString()} pts`
-                        : house.shortName}
+                        : '0 pts'}
                     </p>
                   </div>
                   <div>
                     <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#D6CFC7]">
-                      {standing?.memberCount ? 'Roster' : 'Emblem'}
+                      Students
                     </p>
                     <p className="mt-0.5 font-mono text-sm font-semibold text-[#F4EFEA] tabular-nums">
                       {standing?.memberCount
-                        ? `${standing.memberCount} students`
-                        : house.mascot}
+                        ? `${standing.memberCount}`
+                        : '0'}
                     </p>
                   </div>
                 </div>
@@ -428,7 +428,7 @@ export const Houses: React.FC = () => {
                         {house.subtitle}
                       </p>
                       <h3 className="mt-0.5 font-display-condensed text-2xl font-bold text-foreground sm:text-3xl">
-                        Specialization Tracks &amp; Lab Scope
+                        Skill Tracks &amp; Lab Scope
                       </h3>
                     </div>
                     {standing && maxScore > 0 && (
@@ -469,7 +469,7 @@ export const Houses: React.FC = () => {
                   <div className="mt-6 grid grid-cols-1 gap-6 pt-2 md:grid-cols-2">
                     <div>
                       <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                        Core Tooling Stack
+                        Core tools
                       </p>
                       <div className="mt-2.5 flex flex-wrap gap-1.5">
                         {house.coreTools.map((tool) => (
@@ -509,7 +509,7 @@ export const Houses: React.FC = () => {
                   {topMembers.length > 0 && (
                     <div className="mt-6 border-t border-border pt-5">
                       <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                        Current Term Leaders &mdash; {house.name}
+                        Current Term Leaders &middot; {house.name}
                       </p>
                       <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                         {topMembers.map((member) => (
@@ -557,7 +557,7 @@ export const Houses: React.FC = () => {
                   </div>
 
                   <span className="font-mono text-[11px] text-muted-foreground">
-                    Verified on Polygon Amoy &middot; Off-chain Postgres ledger
+                    Verified on Polygon Amoy &middot; Roster-normalized House Cup
                   </span>
                 </div>
               </div>

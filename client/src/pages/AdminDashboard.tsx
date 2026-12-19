@@ -207,7 +207,7 @@ function formatApprovalPoints(item: ApprovalQueueItem): string {
     case "HOUSE_TRANSFER":
       return "0 pts";
     default:
-      return "—";
+      return "-";
   }
 }
 
@@ -566,7 +566,7 @@ export function AdminDashboard() {
       const maybeAxios = err as { response?: { data?: { error?: string } } };
       setExportErrorMsg(
         maybeAxios?.response?.data?.error ??
-          "Failed to generate student export. Please try again.",
+          "Could not export student list. Wait a moment and try again.",
       );
     } finally {
       setIsExporting(null);
@@ -584,7 +584,7 @@ export function AdminDashboard() {
       const maybeAxios = err as { response?: { data?: { error?: string } } };
       setTotpSetupStatus("error");
       setTotpSetupMsg(
-        maybeAxios?.response?.data?.error ?? "Could not start 2FA setup.",
+        maybeAxios?.response?.data?.error ?? "Could not start 2FA setup. Refresh the page and try again.",
       );
     }
   };
@@ -603,13 +603,13 @@ export function AdminDashboard() {
       setTotpSetupStatus("enabled");
       setTotpSetupData(null);
       setTotpVerifyCode("");
-      setTotpSetupMsg("Two-factor authentication is now enabled on your account.");
+      setTotpSetupMsg("Two-factor authentication is enabled.");
       void queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
     } catch (err: unknown) {
       const maybeAxios = err as { response?: { data?: { error?: string } } };
       setTotpSetupStatus("error");
       setTotpSetupMsg(
-        maybeAxios?.response?.data?.error ?? "Invalid 6-digit verification code.",
+        maybeAxios?.response?.data?.error ?? "Invalid 6-digit code. Check your authenticator app and try again.",
       );
     }
   };
@@ -624,7 +624,7 @@ export function AdminDashboard() {
       setIsResettingTerm(true);
       const res = await api.post("/admin/term/reset", { termName: trimmed });
       setResetSuccessMsg(
-        `Snapshot saved under "${res.data.termName}". Live points reset to 0 across ${res.data.affectedStudents} student accounts.`,
+        `Saved snapshot "${res.data.termName}". Term points reset to 0 for ${res.data.affectedStudents} students.`,
       );
       queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
       setTermResetName("");
@@ -632,7 +632,7 @@ export function AdminDashboard() {
       const maybeAxios = err as { response?: { data?: { error?: string } } };
       setResetErrorMsg(
         maybeAxios.response?.data?.error ??
-          "Semester term reset failed. Verify server connectivity and try again.",
+          "Term reset failed. Check server connection and try again.",
       );
     } finally {
       setIsResettingTerm(false);
@@ -650,7 +650,7 @@ export function AdminDashboard() {
                 <ShieldCheckIcon size={24} />
               </div>
               <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
-                Department Command
+                Faculty &amp; Admin
               </span>
               <h1 className="mt-2 m-0 font-display-condensed text-3xl font-bold tracking-tight text-[#F4EFEA] sm:text-4xl">
                 Access <span className="italic text-[#F4EFEA]/85">restricted</span>.
@@ -659,7 +659,7 @@ export function AdminDashboard() {
           </div>
           <div className="flex flex-col items-center gap-5 p-8">
             <p className="m-0 text-sm text-muted-foreground [text-wrap:pretty]">
-              Faculty or administrator credentials are required to open Department Command.
+              Faculty or admin access is required to open this page.
             </p>
             <Two26ActionPill to="/" variant="ink" size="sm">
               Return home
@@ -714,21 +714,21 @@ export function AdminDashboard() {
     },
     {
       id: "moderation",
-      label: "Grievances",
+      label: "Complaints",
       count: unresolvedComplaintsCount,
       urgent: unresolvedComplaintsCount > 0,
       icon: <FileCheckIcon size={15} />,
     },
     {
       id: "risk",
-      label: "At-risk",
+      label: "Inactive",
       count: riskStudents.length,
       urgent: riskStudents.length > 0,
       icon: <UserGroupIcon size={15} />,
     },
     {
       id: "rubric",
-      label: "Points rubric",
+      label: "Points Rubric",
       count: rubricItems.length,
       urgent: false,
       icon: <SlidersHorizontalIcon size={15} />,
@@ -783,28 +783,28 @@ export function AdminDashboard() {
       id: "fulfillment",
       label: "Pending redemptions",
       value: fulfillments.length,
-      hint: "Perks awaiting sign-off",
+      hint: "Waiting for delivery",
       highlight: fulfillments.length > 0,
     },
     {
       id: "approvals",
       label: "Pending point proofs",
       value: approvals.length,
-      hint: "Certs, wins & transfers",
+      hint: "Certs, results & transfers",
       highlight: approvals.length > 0,
     },
     {
       id: "moderation",
-      label: "Unresolved grievances",
+      label: "Open complaints",
       value: unresolvedComplaintsCount,
-      hint: `${complaints.length} total logged`,
+      hint: `${complaints.length} total`,
       highlight: unresolvedComplaintsCount > 0,
     },
     {
       id: "risk",
-      label: "Inactive / at-risk students",
+      label: "Inactive students",
       value: riskStudents.length,
-      hint: "21+ days since last login",
+      hint: "No login in 21+ days",
       highlight: riskStudents.length > 0,
     },
   ];
@@ -828,17 +828,17 @@ export function AdminDashboard() {
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.16em] text-[#D6CFC7] uppercase">
                 <ShieldCheckIcon size={14} className="shrink-0 text-[#FF7A38]" />
-                SECE Cybersecurity &middot; Department Command
+                SECE Cybersecurity &middot; Faculty &amp; Admin
               </span>
               <span className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.07] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#F4EFEA]">
                 {user?.role === "ADMIN" ? "Admin access" : "Faculty access"}
               </span>
             </div>
             <h1 className="m-0 font-display-condensed text-4xl font-bold leading-[1.0] tracking-[-0.024em] text-[#F4EFEA] sm:text-5xl">
-              Faculty <span className="italic text-[#F4EFEA]/85">operations</span>.
+              Faculty &amp; <span className="italic text-[#F4EFEA]/85">Admin</span>.
             </h1>
             <p className="m-0 max-w-[64ch] text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
-              Verify student proof-of-work submissions, fulfill perk redemptions, respond to zero-knowledge grievances, and check in on inactive cohorts.
+              Review point submissions, fulfill perk requests, handle anonymous complaints, and check on inactive students.
             </p>
           </div>
 
@@ -913,7 +913,7 @@ export function AdminDashboard() {
       <div className="overflow-x-auto no-scrollbar">
         <div
           role="tablist"
-          aria-label="Department command queues"
+          aria-label="Faculty and admin tabs"
           className="inline-flex min-w-full items-center gap-1 rounded-2xl border border-border bg-secondary/80 p-1 sm:min-w-0"
         >
           {tabs.map((tab, index) => {
@@ -995,10 +995,9 @@ export function AdminDashboard() {
               <div className="flex justify-center px-6 py-14">
                 <CryptidCipherLoader
                   size="sm"
-                  label="Fulfillment Queue"
+                  label="Fulfillment"
                   phrases={[
-                    "Loading fulfillment queue…",
-                    "Checking pending perk claims…",
+                    "Loading perk requests…",
                   ]}
                 />
               </div>
@@ -1008,10 +1007,10 @@ export function AdminDashboard() {
                   <Award01Icon size={20} />
                 </div>
                 <h3 className="m-0 text-sm font-semibold text-foreground">
-                  Fulfillment queue is clear
+                  No pending perk requests
                 </h3>
                 <p className="m-0 max-w-sm text-xs text-muted-foreground">
-                  Every redeemed student perk has been delivered and signed off.
+                  New student redemptions will appear here for sign-off.
                 </p>
               </div>
             ) : (
@@ -1118,7 +1117,7 @@ export function AdminDashboard() {
                           <td className="px-4 py-3.5 font-mono text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
                             {typeof f.perkItem?.cost === "number"
                               ? `${f.perkItem.cost} pts`
-                              : "—"}
+                              : "-"}
                           </td>
 
                           <td className="px-4 py-3.5 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
@@ -1143,7 +1142,7 @@ export function AdminDashboard() {
                                 <span>
                                   {isFulfillingRow
                                     ? "Fulfilling…"
-                                    : "✓ Mark fulfilled"}
+                                    : "Mark fulfilled"}
                                 </span>
                               </Button>
                               <Button
@@ -1160,7 +1159,7 @@ export function AdminDashboard() {
                                 }
                               >
                                 <span>
-                                  {isRejectingRow ? "Refunding…" : "✕ Reject"}
+                                  {isRejectingRow ? "Refunding…" : "Reject & refund"}
                                 </span>
                               </Button>
                             </div>
@@ -1181,10 +1180,10 @@ export function AdminDashboard() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/45 px-5 py-3.5">
               <div>
                 <h2 className="m-0 text-sm font-semibold text-foreground">
-                  Point proof approvals
+                  Point approvals
                 </h2>
                 <p className="m-0 text-xs text-muted-foreground">
-                  Verify uploaded certificates, competition placements, and house transfer petitions.
+                  Review uploaded certificates, achievements, and house transfer requests.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -1376,7 +1375,7 @@ export function AdminDashboard() {
                                 {isRowMutating &&
                                 approveMutation.variables?.approved
                                   ? "Approving…"
-                                  : "✓ Approve"}
+                                  : "Approve"}
                               </Button>
                               <Button
                                 type="button"
@@ -1392,7 +1391,7 @@ export function AdminDashboard() {
                                 {isRowMutating &&
                                 !approveMutation.variables?.approved
                                   ? "Rejecting…"
-                                  : "✕ Reject"}
+                                  : "Reject"}
                               </Button>
                             </div>
                           </td>
@@ -1419,10 +1418,10 @@ export function AdminDashboard() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/45 px-5 py-3.5">
               <div>
                 <h2 className="m-0 text-sm font-semibold text-foreground">
-                  Zero-knowledge grievances
+                  Anonymous complaints
                 </h2>
                 <p className="m-0 text-xs text-muted-foreground">
-                  Identity-free student reports bucketed by day. Response notes publish strictly to the anonymous tracking key.
+                  Reports grouped by day with no student identity or metadata. Notes are visible only via the tracking code.
                 </p>
               </div>
               <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
@@ -1434,10 +1433,9 @@ export function AdminDashboard() {
               <div className="flex justify-center px-6 py-14">
                 <CryptidCipherLoader
                   size="sm"
-                  label="Zero-Knowledge Vault"
+                  label="Complaints"
                   phrases={[
-                    "Loading anonymous grievances…",
-                    "Reading day-bucketed queue…",
+                    "Loading complaints…",
                   ]}
                 />
               </div>
@@ -1447,10 +1445,10 @@ export function AdminDashboard() {
                   <FileCheckIcon size={20} />
                 </div>
                 <h3 className="m-0 text-sm font-semibold text-foreground">
-                  No grievances filed
+                  No anonymous complaints
                 </h3>
                 <p className="m-0 max-w-sm text-xs text-muted-foreground">
-                  Zero anonymous complaints are currently awaiting faculty review.
+                  New reports will appear here when students submit them.
                 </p>
               </div>
             ) : (
@@ -1544,7 +1542,7 @@ export function AdminDashboard() {
                               </span>
                               <CopyButton
                                 value={c.trackingCode}
-                                label="Copy tracking key"
+                                label="Copy tracking code"
                                 size="sm"
                                 variant="default"
                               />
@@ -1582,7 +1580,7 @@ export function AdminDashboard() {
                                   >
                                     <img
                                       src={src}
-                                      alt={`Grievance ${c.trackingCode} attachment ${idx + 1}`}
+                                      alt={`Complaint ${c.trackingCode} attachment ${idx + 1}`}
                                       loading="lazy"
                                       className="size-full object-cover"
                                     />
@@ -1599,7 +1597,7 @@ export function AdminDashboard() {
                           {/* Admin response notes */}
                           <div className="space-y-2">
                             <Label htmlFor={`complaint-notes-${c.id}`}>
-                              Faculty response notes (visible via student tracking key)
+                              Faculty response notes (visible via tracking code)
                             </Label>
                             <Textarea
                               id={`complaint-notes-${c.id}`}
@@ -1646,7 +1644,7 @@ export function AdminDashboard() {
                                 handleSaveNotes(c.id, "UNDER_REVIEW")
                               }
                             >
-                              Save in progress
+                              Mark in review
                             </Button>
                             <Button
                               type="button"
@@ -1679,10 +1677,10 @@ export function AdminDashboard() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/45 px-5 py-3.5">
               <div>
                 <h2 className="m-0 text-sm font-semibold text-foreground">
-                  At-risk student check-in
+                  Inactive Students
                 </h2>
                 <p className="m-0 text-xs text-muted-foreground">
-                  Students with 21+ days since last login. Open their dossier or copy their email to check in early.
+                  Students with no login in 21+ days. Open their profile or copy their email to check in.
                 </p>
               </div>
               <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
@@ -1694,10 +1692,9 @@ export function AdminDashboard() {
               <div className="flex justify-center px-6 py-14">
                 <CryptidCipherLoader
                   size="sm"
-                  label="Cohort Telemetry"
+                  label="Inactive Students"
                   phrases={[
-                    "Checking cohort sign-in activity…",
-                    "Flagging 21+ day inactive accounts…",
+                    "Checking student activity…",
                   ]}
                 />
               </div>
@@ -1707,10 +1704,10 @@ export function AdminDashboard() {
                   <UserGroupIcon size={20} />
                 </div>
                 <h3 className="m-0 text-sm font-semibold text-foreground">
-                  No inactive students flagged
+                  No inactive students
                 </h3>
                 <p className="m-0 max-w-sm text-xs text-muted-foreground">
-                  Every student account has signed in within the past 21 days.
+                  Every student has signed in within the last 21 days.
                 </p>
               </div>
             ) : (
@@ -1790,7 +1787,7 @@ export function AdminDashboard() {
                               to={`/profile/${student.id}`}
                               className="inline-flex h-8 items-center gap-1 rounded-full border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors duration-100 hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:bg-secondary"
                             >
-                              <span>View dossier ↗</span>
+                              <span>View profile ↗</span>
                             </Link>
                           </div>
                         </td>
@@ -1837,7 +1834,7 @@ export function AdminDashboard() {
                   Department student standings report
                 </h2>
                 <p className="m-0 max-w-[60ch] text-sm text-muted-foreground [text-wrap:pretty]">
-                  Download current student point totals, house assignments, and verified GitHub, HackTheBox, and Codeforces handles for department accreditation review. Every export is recorded in the forensic audit log.
+                  Download current student point totals, house assignments, and linked GitHub, HackTheBox, and Codeforces handles for department records. Exports are recorded in the audit log.
                 </p>
               </div>
 
@@ -1888,7 +1885,7 @@ export function AdminDashboard() {
                     </h3>
                     {user?.isTotpEnabled || totpSetupStatus === "enabled" ? (
                       <span className="inline-flex rounded-full border border-house-green/30 bg-house-green/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-house-green uppercase">
-                        ✓ Active
+                        Active
                       </span>
                     ) : (
                       <span className="inline-flex rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground uppercase">
@@ -1897,7 +1894,7 @@ export function AdminDashboard() {
                     )}
                   </div>
                   <p className="m-0 max-w-[62ch] text-sm text-muted-foreground [text-wrap:pretty]">
-                    Protect point approvals, perk fulfillments, and grievance moderation with a 6-digit authenticator code at sign-in.
+                    Protect point approvals, perk fulfillments, and complaint reviews with a 6-digit authenticator code at sign-in.
                   </p>
                 </div>
 
@@ -2024,7 +2021,7 @@ export function AdminDashboard() {
                       </span>
                     </div>
                     <p className="m-0 max-w-[65ch] text-sm text-muted-foreground [text-wrap:pretty]">
-                      Archives overall and per-house standings into a permanent snapshot, resets live term points to 0 for incoming cohorts, and clears Redis leaderboard sets. Anchored certificates and verified achievements remain permanently on student dossiers.
+                      Archives overall and per-house standings into a permanent snapshot and resets live term points to 0 for the next semester. Verified certificates and achievements remain on student profiles.
                     </p>
                   </div>
                 </div>
@@ -2056,18 +2053,18 @@ export function AdminDashboard() {
                       }
                       label={
                         isResettingTerm
-                          ? "Resetting semester…"
-                          : "Hold 1.5s to reset semester"
+                          ? "Resetting term…"
+                          : "Hold to reset term"
                       }
-                      holdingLabel="Keep holding to snapshot & reset…"
-                      confirmedLabel="Semester reset complete"
+                      holdingLabel="Keep holding to reset…"
+                      confirmedLabel="Term reset complete"
                       onConfirm={() => {
                         void handleTermReset();
                       }}
                     />
                     <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                       {termResetName.trim().length === 0
-                        ? "Enter a snapshot label above to unlock"
+                        ? "Enter a snapshot label above to enable"
                         : `Ready to snapshot "${termResetName.trim()}" · 1.5s hold required`}
                     </span>
                   </div>
@@ -2115,7 +2112,7 @@ export function AdminDashboard() {
               ) : null}
             </DialogTitle>
             <DialogDescription>
-              Submitted anonymously with zero metadata correlation.
+              Submitted anonymously with no identifying metadata.
             </DialogDescription>
           </DialogHeader>
 

@@ -77,12 +77,16 @@ function ManagePerkForm({
     });
   };
 
+  const apiError =
+    (mutation.error as { response?: { data?: { error?: string } } } | null)?.response?.data?.error ||
+    'Could not save perk. Check the fields and try again.';
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {mutation.isError ? (
         <div className="flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
           <AlertCircle size={15} className="mt-0.5 shrink-0" />
-          <span>Could not save perk. Check fields and permissions.</span>
+          <span>{apiError}</span>
         </div>
       ) : null}
 
@@ -101,7 +105,7 @@ function ManagePerkForm({
         <Label htmlFor="perk-description">Fulfillment details</Label>
         <Textarea
           id="perk-description"
-          placeholder="Explain what the student receives and any faculty approval criteria…"
+          placeholder="Explain what students receive and any approval rules…"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           rows={3}
@@ -125,7 +129,7 @@ function ManagePerkForm({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="perk-quantity">Stock cap (optional)</Label>
+          <Label htmlFor="perk-quantity">Stock limit (optional)</Label>
           <Input
             id="perk-quantity"
             type="number"
@@ -160,10 +164,10 @@ export function ManagePerkModal({ isOpen, onClose, perk }: ManagePerkModalProps)
       <DialogContent className="sm:max-w-md bg-card text-card-foreground border-border">
         <DialogHeader>
           <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
-            {perk ? 'Edit Catalogue Perk' : 'Publish New Perk'}
+            {perk ? 'Edit Perk' : 'Add Perk'}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Configure point cost and optional semester inventory cap.
+            Set the point cost and optional stock limit.
           </DialogDescription>
         </DialogHeader>
         {isOpen ? (

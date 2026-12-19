@@ -19,7 +19,7 @@ gsap.registerPlugin(ScrollTrigger);
 
 const NOTARY_GUARANTEES = [
   {
-    label: 'Deterministic Digest',
+    label: 'Hash Algorithm',
     value: 'SHA-256',
   },
   {
@@ -122,7 +122,7 @@ export function ClipPortalCallout() {
                 tilt="left"
                 icon={<ShieldCheckIcon size={14} />}
               >
-                Immutable Notary Protocol
+                On-Chain Verification
               </Two26StickerPill>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 font-mono text-xs font-semibold text-[#F4EFEA]">
                 <QrCodeScanIcon size={14} className="text-[#FF5400]" />
@@ -136,7 +136,7 @@ export function ClipPortalCallout() {
               className="font-display-condensed text-3xl font-bold leading-[1.03] tracking-[-0.025em] text-white sm:text-5xl md:text-6xl"
               lines={[
                 'Verify any SECE credential',
-                'directly on Polygon Amoy —',
+                'directly on Polygon Amoy,',
                 <span key="portal-line-3">
                   <AnnotatedText variant="wavy" color="#FF5400">
                     <span className="italic text-[#FF5400]">zero trust</span>
@@ -147,7 +147,7 @@ export function ClipPortalCallout() {
             />
 
             <p className="mx-auto mt-6 max-w-[58ch] text-base leading-relaxed text-[#D5CDC6] sm:text-lg [text-wrap:pretty]">
-              Hiring teams and partner labs never have to take a resume screenshot on faith. Paste any Cryptid credential UUID to compare our campus SHA-256 digest against the anchored Polygon Amoy contract in real time.
+              Hiring teams and partner labs never have to take a resume screenshot on faith. Paste any Cryptid credential UUID to compare the stored SHA-256 hash against the Polygon Amoy contract.
             </p>
 
             <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">

@@ -38,7 +38,7 @@ export type TerminalLogCardProps = Readonly<
 
 const DEFAULT_LINES: readonly TerminalLogLine[] = [
   { type: "cmd", text: "cryptid notary verify --network polygon-amoy" },
-  { type: "out", text: "Computing deterministic SHA-256 credential digest..." },
+  { type: "out", text: "Computing SHA-256 credential hash..." },
   { type: "ok", text: "✓ Match confirmed on Polygon Amoy (0 PII on-chain)" },
 ];
 
@@ -56,7 +56,7 @@ export const TerminalLogCard = forwardRef<HTMLDivElement, TerminalLogCardProps>(
   (
     {
       className,
-      title = "cryptid-notary — zsh",
+      title = "cryptid-notary · zsh",
       prompt = "$",
       lines = DEFAULT_LINES,
       status = "READY",

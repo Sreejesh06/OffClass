@@ -114,7 +114,7 @@ export function AchievementModal({
         'response' in err &&
         typeof (err as { response?: { data?: { error?: string } } }).response?.data?.error === 'string'
           ? (err as { response: { data: { error: string } } }).response.data.error
-          : 'Failed to submit achievement';
+          : 'Could not submit achievement. Check required fields and try again.';
       setError(msg);
       setLoading(false);
     }
@@ -139,10 +139,10 @@ export function AchievementModal({
             </div>
             <div>
               <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
-                Log Verified Achievement
+                Submit Achievement
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Submit CTF wins, hackathons, or publications for faculty review &amp; on-chain anchoring.
+                Submit CTF results, hackathons, or publications for faculty review and verification.
               </DialogDescription>
             </div>
           </div>
@@ -152,7 +152,7 @@ export function AchievementModal({
           {opportunityId ? (
             <div className="flex items-center gap-2.5 rounded-xl border border-[#FF5400]/30 bg-[#FF5400]/[0.07] px-3.5 py-2.5 text-xs font-medium text-foreground">
               <TrophyIcon size={15} className="text-[#FF5400] shrink-0" />
-              <span>Linked directly to Opportunity Board dispatch for verified completion credit.</span>
+              <span>Linked to this opportunity for completion credit.</span>
             </div>
           ) : null}
 
@@ -313,7 +313,7 @@ export function AchievementModal({
                   className="flex size-20 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-border bg-secondary/25 text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400] hover-fine:hover:text-[#FF5400] cursor-pointer"
                 >
                   {isProcessingImage ? (
-                    <span className="font-mono text-[10px]">Sizing…</span>
+                    <span className="font-mono text-[10px]">Resizing…</span>
                   ) : (
                     <>
                       <Upload size={16} />
@@ -348,11 +348,11 @@ export function AchievementModal({
                 className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#FF5400] px-5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] disabled:opacity-60 cursor-pointer"
               >
                 <Check size={15} strokeWidth={2.4} />
-                <span>{loading ? 'Submitting…' : 'Submit for faculty review'}</span>
+                <span>{loading ? 'Submitting…' : 'Submit achievement'}</span>
               </button>
             </div>
             <p className="mt-2.5 text-right text-[11px] text-muted-foreground">
-              Approved achievements credit seasonal points and anchor permanently to Polygon Amoy.
+              Approved achievements add term points and are verified on Polygon Amoy.
             </p>
           </div>
         </form>

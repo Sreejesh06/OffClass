@@ -75,10 +75,10 @@ export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
             </div>
             <div>
               <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
-                Operative Avatar
+                Profile Avatar
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Upload a custom square portrait or choose a department avatar seed.
+                Upload a square photo or choose a preset avatar.
               </DialogDescription>
             </div>
           </div>
@@ -100,7 +100,7 @@ export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
               className="w-full rounded-xl border-2 border-dashed border-border bg-secondary/25 py-3 px-4 text-xs font-semibold text-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400] hover-fine:hover:text-[#FF5400] flex items-center justify-center gap-2 cursor-pointer"
             >
               <Upload size={16} />
-              <span>{isProcessing ? 'Cropping portrait…' : 'Upload custom photo'}</span>
+              <span>{isProcessing ? 'Resizing…' : 'Upload custom photo'}</span>
             </button>
 
             {isBase64 ? (
@@ -124,7 +124,7 @@ export function AvatarModal({ currentAvatar, onClose }: AvatarModalProps) {
 
           <div>
             <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-2.5">
-              Or Select Preset Seed
+              Choose a preset avatar
             </p>
             <div className="grid grid-cols-4 gap-3">
               {AVATAR_SEEDS.map((seed) => {

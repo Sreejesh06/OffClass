@@ -33,10 +33,10 @@ export function IntegrationsModal({ onClose }: IntegrationsModalProps) {
               </div>
               <div>
                 <DialogTitle className="font-display-condensed text-2xl font-bold tracking-tight text-foreground">
-                  Proof-of-Work Telemetry Integrations
+                  Linked Platforms
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground mt-0.5">
-                  Link public coding &amp; cyber range handles to verify real output on your dossier.
+                  Link coding and security accounts to show stats on your profile.
                 </DialogDescription>
               </div>
             </div>
@@ -50,7 +50,7 @@ export function IntegrationsModal({ onClose }: IntegrationsModalProps) {
         <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-              Platform Connectors
+              Platforms
             </span>
             <span className="sm:hidden font-mono text-[11px] text-muted-foreground tabular-nums">
               {syncedPlatforms.length} / 6 linked

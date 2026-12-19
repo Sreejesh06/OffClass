@@ -340,14 +340,14 @@ function ActivityHeatmap({
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="font-display-condensed text-2xl font-bold tracking-tight text-foreground">
-              365-day <span className="italic text-[#C2410C] dark:text-[#FF7A38]">proof-of-work</span> matrix
+              Activity over the last <span className="italic text-[#C2410C] dark:text-[#FF7A38]">365 days</span>
             </h3>
             <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-semibold text-foreground tabular-nums">
               {totalContributions.toLocaleString()} events · {activeDaysCount} active days
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Continuous output across linked engineering and security telemetry feeds
+            Activity from your linked coding and security platforms
           </p>
         </div>
 
@@ -539,7 +539,7 @@ export function ProfilePortfolio() {
         'response' in err &&
         typeof (err as { response?: { data?: { error?: string } } }).response?.data?.error === 'string'
           ? (err as { response: { data: { error: string } } }).response.data.error
-          : 'Failed to delete certificate.';
+          : 'Could not delete certificate. Refresh the page and try again.';
       setCertActionError(msg);
       setConfirmDeleteCertId(null);
     },
@@ -561,11 +561,9 @@ export function ProfilePortfolio() {
     return (
       <div className="mx-auto flex max-w-6xl justify-center px-4 py-20">
         <CryptidCipherLoader
-          label="Operative Dossier"
+          label="Profile"
           phrases={[
-            'Decrypting student dossier…',
-            'Verifying seasonal house ledger…',
-            'Checking cryptographic seals…',
+            'Loading profile…',
           ]}
         />
       </div>
@@ -576,7 +574,7 @@ export function ProfilePortfolio() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <div className="rounded-2xl border border-house-red/25 bg-house-red/10 p-6 font-mono text-sm text-house-red">
-          Operative dossier not found.
+          Profile not found. Check the link or return to the leaderboard.
         </div>
       </div>
     );
@@ -628,22 +626,22 @@ export function ProfilePortfolio() {
             </button>
             <ProgressRingCard
               compact
-              title="Dossier Readiness"
-              subtitle="Complete all 3 verification pillars so faculty & recruiters see your full proof of work."
+              title="Profile Setup"
+              subtitle="Finish these 3 steps so faculty and recruiters see your work."
               progress={readinessPct}
               valueText={`${completedStages}/3`}
-              progressLabel="Ready"
+              progressLabel="Complete"
               ringStartColor="#FF5400"
               ringEndColor={housePalette.color}
               stages={[
                 {
-                  label: '1. Specialization & bio summary',
+                  label: '1. Specialization & bio',
                   value: hasIdentity ? 100 : 20,
                   displayValue: hasIdentity ? 'Done' : 'Pending',
                   color: hasIdentity ? 'bg-house-green' : 'bg-[#FF5400]',
                 },
                 {
-                  label: '2. Linked telemetry handles (GitHub / HTB / CF)',
+                  label: '2. Linked platforms (GitHub / HTB / CF)',
                   value: hasLinkedAccounts ? 100 : 0,
                   displayValue: hasLinkedAccounts
                     ? `${profile.profileLinks.length} linked`
@@ -651,7 +649,7 @@ export function ProfilePortfolio() {
                   color: hasLinkedAccounts ? 'bg-house-green' : 'bg-[#FF5400]',
                 },
                 {
-                  label: '3. Anchored certificates or CTF wins',
+                  label: '3. Certificates or CTF results',
                   value: hasCredentials ? 100 : 0,
                   displayValue: hasCredentials ? 'Verified' : 'Add proof',
                   color: hasCredentials ? 'bg-house-green' : 'bg-[#FF5400]',
@@ -676,7 +674,7 @@ export function ProfilePortfolio() {
                       className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-3.5 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/80 active:scale-[0.97]"
                     >
                       <CodeIcon size={14} />
-                      <span>Link accounts</span>
+                      <span>Link platforms</span>
                     </button>
                   ) : null}
                   {!hasCredentials ? (
@@ -686,7 +684,7 @@ export function ProfilePortfolio() {
                       className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary px-3.5 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary/80 active:scale-[0.97]"
                     >
                       <FileCheckIcon size={14} />
-                      <span>Upload cert</span>
+                      <span>Upload certificate</span>
                     </button>
                   ) : null}
                 </div>
@@ -805,7 +803,7 @@ export function ProfilePortfolio() {
                     )}
                     <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[#B5AEA7]">
                       <Calendar size={13} />
-                      Operative since{' '}
+                      Joined{' '}
                       {new Date(profile.memberSince).toLocaleDateString('en-US', {
                         month: 'short',
                         year: 'numeric',
@@ -821,12 +819,12 @@ export function ProfilePortfolio() {
                 </div>
               </div>
 
-              {/* Right: Share Dossier + Owner Edit Action */}
+              {/* Right: Share Profile + Owner Edit Action */}
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <CopyButton
                   value={shareUrl}
-                  label="Share dossier"
-                  copiedLabel="URL copied"
+                  label="Share profile"
+                  copiedLabel="Copied"
                   size="sm"
                   className="border-white/25 bg-[#0B0A09]/65 text-[#F4EFEA] shadow-none backdrop-blur-sm hover-fine:hover:border-white/40 hover-fine:hover:bg-[#0B0A09]/80"
                 />
@@ -837,7 +835,7 @@ export function ProfilePortfolio() {
                     className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#F4EFEA] px-3.5 text-xs font-semibold text-[#100F0E] transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 active:scale-[0.97]"
                   >
                     <Settings01Icon size={14} />
-                    <span>Edit dossier</span>
+                    <span>Edit profile</span>
                   </button>
                 ) : null}
               </div>
@@ -849,11 +847,11 @@ export function ProfilePortfolio() {
                 <div className="flex items-center gap-2">
                   <TrophyIcon size={15} className="text-[#FF7A38]" />
                   <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F4EFEA]">
-                    Current Semester Standing
+                    Current term standing
                   </span>
                 </div>
                 <p className="text-xs text-[#B5AEA7]">
-                  Term points reset each semester; verified credentials and synced stats remain permanent.
+                  Term points reset each semester. Certificates, achievements, and synced stats stay.
                 </p>
               </div>
 
@@ -900,7 +898,7 @@ export function ProfilePortfolio() {
                     <span className="font-display-condensed text-3xl sm:text-4xl font-bold text-[#F4EFEA] tabular-nums">
                       {profile.rankInHouse !== null
                         ? `House #${profile.rankInHouse}`
-                        : 'House —'}
+                        : 'House N/A'}
                     </span>
                     <span className="font-mono text-[11px] text-[#B5AEA7]">
                       {housePalette.shortName} roster
@@ -917,11 +915,11 @@ export function ProfilePortfolio() {
           <div className="flex items-center gap-2.5">
             <Layers01Icon size={18} className="text-[#FF5400]" />
             <h2 className="font-display-condensed text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Permanent <span className="italic text-[#C2410C] dark:text-[#FF7A38]">proof</span> of work.
+              Permanent <span className="italic text-[#C2410C] dark:text-[#FF7A38]">record</span>.
             </h2>
           </div>
           <span className="font-mono text-xs text-muted-foreground">
-            Non-resetting credentials, live platform output &amp; cryptographic notary records
+            Verified certificates, achievements, and linked platform stats
           </span>
         </div>
 
@@ -938,10 +936,10 @@ export function ProfilePortfolio() {
                   </div>
                   <div>
                     <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
-                      Synced telemetry
+                      Linked platforms
                     </h3>
                     <p className="text-[11px] text-muted-foreground">
-                      Verified external platform output
+                      Stats from your linked accounts
                     </p>
                   </div>
                 </div>
@@ -961,8 +959,8 @@ export function ProfilePortfolio() {
                 <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-7 px-4 text-center">
                   <p className="text-sm text-muted-foreground">
                     {isOwner
-                      ? 'Link GitHub, HackTheBox, or Codeforces to showcase live proof-of-work stats.'
-                      : 'No public external telemetry platforms linked yet.'}
+                      ? 'No platforms linked yet. Link GitHub, HackTheBox, or Codeforces to show stats.'
+                      : 'No linked platforms yet.'}
                   </p>
                   {isOwner ? (
                     <button
@@ -971,7 +969,7 @@ export function ProfilePortfolio() {
                       className="mt-3 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#FF5400] px-4 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.97]"
                     >
                       <Plus size={13} />
-                      <span>Connect platforms</span>
+                      <span>Link platforms</span>
                     </button>
                   ) : null}
                 </div>
@@ -1009,10 +1007,10 @@ export function ProfilePortfolio() {
                                 <span
                                   title={
                                     isSyncedOk
-                                      ? 'Telemetry verified'
+                                      ? 'Synced'
                                       : isFailed
-                                        ? 'Last sync failed'
-                                        : 'Sync pending'
+                                        ? 'Sync failed'
+                                        : 'Waiting for first sync'
                                   }
                                   className={cn(
                                     'size-2 shrink-0 rounded-full',
@@ -1079,7 +1077,7 @@ export function ProfilePortfolio() {
               <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
-                    Technical arsenal
+                    Skills &amp; tools
                   </h3>
                   {isOwner ? (
                     <button
@@ -1106,7 +1104,7 @@ export function ProfilePortfolio() {
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    Add your core security tools, languages, and frameworks in Edit dossier.
+                    No skills listed yet. Add tools and languages in Edit profile.
                   </p>
                 )}
               </div>
@@ -1119,7 +1117,7 @@ export function ProfilePortfolio() {
                   <div className="flex items-center gap-2">
                     <Award01Icon size={17} className="text-accent-amber" />
                     <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
-                      Department honors &amp; badges
+                      Department badges
                     </h3>
                   </div>
                   <span className="font-mono text-xs text-muted-foreground tabular-nums">
@@ -1128,7 +1126,7 @@ export function ProfilePortfolio() {
                 </div>
                 <BadgeWallet
                   badges={profile.badges}
-                  emptyMessage="Earn merit badges through seasonal milestones and the Perks Store."
+                  emptyMessage="No badges earned yet. Earn badges from milestones or the Redeem page."
                 />
               </div>
             ) : null}
@@ -1148,7 +1146,7 @@ export function ProfilePortfolio() {
                       Verified achievements
                     </h3>
                     <p className="text-[11px] text-muted-foreground">
-                      CTFs, hackathons, publications &amp; Polygon Amoy notary proofs
+                      CTFs, hackathons, publications, and verified proofs
                     </p>
                   </div>
                 </div>
@@ -1160,7 +1158,7 @@ export function ProfilePortfolio() {
                     className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#FF5400] px-3.5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97]"
                   >
                     <Plus size={14} />
-                    <span>Log achievement</span>
+                    <span>Submit achievement</span>
                   </button>
                 ) : null}
               </div>
@@ -1210,7 +1208,7 @@ export function ProfilePortfolio() {
                                 onClick={() =>
                                   setPreviewImage({
                                     src: imgSrc,
-                                    title: `${ach.title} — Evidence ${idx + 1}`,
+                                    title: `${ach.title} · Evidence ${idx + 1}`,
                                   })
                                 }
                                 className="group relative size-14 overflow-hidden rounded-lg border border-border bg-card cursor-pointer transition-transform duration-150 ease-[var(--ease-out)] hover-fine:hover:scale-[1.04]"
@@ -1255,7 +1253,9 @@ export function ProfilePortfolio() {
                 </div>
               ) : (
                 <div className="rounded-xl border border-dashed border-border bg-secondary/25 py-8 px-4 text-center text-sm text-muted-foreground">
-                  No verified competition or research achievements logged yet.
+                  {isOwner
+                    ? 'No achievements logged yet. Submit a CTF result, hackathon, or paper.'
+                    : 'No verified achievements yet.'}
                 </div>
               )}
             </div>
@@ -1273,7 +1273,7 @@ export function ProfilePortfolio() {
                         Certifications &amp; licenses
                       </h3>
                       <p className="text-[11px] text-muted-foreground">
-                        Vault-stored credentials &amp; cryptographic hashes
+                        Uploaded certificates and verification records
                       </p>
                     </div>
                   </div>
@@ -1285,7 +1285,7 @@ export function ProfilePortfolio() {
                       className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-secondary/70 px-3.5 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:bg-secondary active:scale-[0.97]"
                     >
                       <Plus size={13} />
-                      <span>Upload cert</span>
+                      <span>Upload certificate</span>
                     </button>
                   ) : null}
                 </div>
@@ -1365,7 +1365,7 @@ export function ProfilePortfolio() {
                           {isConfirmingDelete ? (
                             <div className="flex items-center justify-between gap-2 rounded-lg border border-house-red/30 bg-house-red/10 px-2.5 py-1.5">
                               <span className="text-[11px] font-medium text-house-red">
-                                Delete credential?
+                                Delete certificate?
                               </span>
                               <div className="flex items-center gap-1.5">
                                 <button
@@ -1384,7 +1384,7 @@ export function ProfilePortfolio() {
                                   {deleteCertMutation.isPending ? (
                                     <CryptidStrobeSpinner size={11} aria-hidden />
                                   ) : null}
-                                  <span>Confirm</span>
+                                  <span>Delete</span>
                                 </button>
                               </div>
                             </div>
@@ -1415,7 +1415,7 @@ export function ProfilePortfolio() {
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    Upload PDF or image certificates to earn verified standing points.
+                    No certificates uploaded yet. Upload a PDF or image to earn points.
                   </p>
                 )}
               </div>
@@ -1430,7 +1430,7 @@ export function ProfilePortfolio() {
                       <Layers01Icon size={16} />
                     </div>
                     <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
-                      Experience &amp; security roles
+                      Experience &amp; roles
                     </h3>
                   </div>
                   {isOwner ? (
@@ -1480,7 +1480,7 @@ export function ProfilePortfolio() {
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    Log internships, research labs, or CTF team leadership roles in Edit dossier.
+                    No roles added yet. Add internships, labs, or team roles in Edit profile.
                   </p>
                 )}
               </div>
@@ -1491,10 +1491,10 @@ export function ProfilePortfolio() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="font-display-condensed text-xl font-bold tracking-tight text-foreground">
-                    Seasonal point ledger
+                    Term point history
                   </h3>
                   <p className="text-[11px] text-muted-foreground">
-                    Audited point awards &amp; perk redemptions for the active term
+                    Point awards and redemptions this term
                   </p>
                 </div>
 
@@ -1506,7 +1506,7 @@ export function ProfilePortfolio() {
                   }
                   options={[
                     { value: 'ALL', label: 'All' },
-                    { value: 'ACTIVITY', label: 'Sync & Perks' },
+                    { value: 'ACTIVITY', label: 'Sync & perks' },
                     { value: 'ACHIEVEMENTS', label: 'Awards' },
                   ]}
                 />

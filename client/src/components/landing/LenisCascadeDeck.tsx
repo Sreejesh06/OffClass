@@ -36,11 +36,11 @@ interface CascadeCardSpec {
 const CASCADE_CARDS: readonly CascadeCardSpec[] = [
   {
     index: '01',
-    tag: 'INGESTION',
+    tag: 'SYNC',
     title: '6-Platform Sync',
     summary:
-      'BullMQ + Redis 7 workers normalize commits, HTB roots, and contest ratings.',
-    metric: 'NON-BLOCKING QUEUE',
+      'Background workers sync commits, HTB roots, and contest ratings nightly and on demand.',
+    metric: 'POSTGRES 17 + REDIS',
     accentColor: '#FF5400',
     surfaceTint: 'color-mix(in srgb, #FF5400 10%, transparent)',
     borderTint: 'color-mix(in srgb, #FF5400 28%, transparent)',
@@ -53,7 +53,7 @@ const CASCADE_CARDS: readonly CascadeCardSpec[] = [
   {
     index: '02',
     tag: 'CTF PROOF',
-    title: 'Exploit Dossiers',
+    title: 'Exploit Profiles',
     summary:
       'CTF podiums, machine roots, and CVE research route through faculty sign-off.',
     metric: 'AUDITED RUBRIC',
@@ -68,10 +68,10 @@ const CASCADE_CARDS: readonly CascadeCardSpec[] = [
   },
   {
     index: '03',
-    tag: 'TERM LEDGER',
+    tag: 'SEMESTER CUP',
     title: '4-House Cup',
     summary:
-      'Red, Blue, Green, and Purple contest a fresh term slate while records endure.',
+      'Red, Blue, Green, and Purple compete on a roster-normalized slate every semester.',
     metric: 'SEMESTER RESET',
     accentColor: 'var(--house-blue)',
     surfaceTint: 'color-mix(in srgb, var(--house-blue) 11%, transparent)',
@@ -84,11 +84,11 @@ const CASCADE_CARDS: readonly CascadeCardSpec[] = [
   },
   {
     index: '04',
-    tag: 'BOUNTIES',
-    title: 'ACID OD Perks',
+    tag: 'PERKS',
+    title: 'Department Perks',
     summary:
       'Redeem earned points for On-Duty passes, CTF seats, and lab slots safely.',
-    metric: 'POSTGRESQL ACID',
+    metric: 'ATOMIC BALANCE',
     accentColor: 'var(--house-green)',
     surfaceTint: 'color-mix(in srgb, var(--house-green) 11%, transparent)',
     borderTint: 'color-mix(in srgb, var(--house-green) 28%, transparent)',
@@ -100,10 +100,10 @@ const CASCADE_CARDS: readonly CascadeCardSpec[] = [
   },
   {
     index: '05',
-    tag: 'NOTARY',
+    tag: 'ON-CHAIN',
     title: 'Polygon Anchoring',
     summary:
-      'High-value credentials anchor deterministic SHA-256 digests on-chain with zero bytes of student PII.',
+      'High-value credentials anchor SHA-256 hashes on-chain with zero bytes of student PII.',
     metric: '0 PII ON-CHAIN',
     accentColor: 'var(--house-purple)',
     surfaceTint: 'color-mix(in srgb, var(--house-purple) 11%, transparent)',

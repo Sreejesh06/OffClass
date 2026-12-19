@@ -128,7 +128,7 @@ export function Redeem() {
       const maybeAxios = err as { response?: { data?: { error?: string } } };
       setRedeemErrorMsg(
         maybeAxios?.response?.data?.error ||
-          'We could not complete this redemption. Zero points were deducted from your balance.',
+          'Redemption failed. No points were deducted. Please try again.',
       );
       setStatus('error');
     },
@@ -201,7 +201,7 @@ export function Redeem() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
               <SparklesIcon size={14} className="text-[#FF7A38]" />
-              SECE Cybersecurity &middot; Department Perks &amp; Academic Privileges
+              SECE Cybersecurity &middot; Perks &amp; Privileges
             </span>
 
             {isStaff ? (
@@ -222,16 +222,16 @@ export function Redeem() {
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div className="max-w-2xl space-y-3">
               <h1 className="font-display-condensed text-4xl font-bold leading-[1.0] tracking-[-0.024em] text-[#F4EFEA] sm:text-5xl">
-                Department <span className="italic text-[#F4EFEA]/85">perks</span> &amp; bounties.
+                Department <span className="italic text-[#F4EFEA]/85">perks</span>.
               </h1>
               <p className="max-w-[58ch] text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
-                Redeem earned term points for CTF priority slots, on-duty academic passes, digital profile badges, and placement referrals. Every redemption is logged on the department ledger.
+                Spend term points on CTF priority slots, on-duty passes, profile badges, and placement referrals. Every redemption is logged.
               </p>
             </div>
 
             <div className="shrink-0 border-t border-white/12 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8 lg:text-right">
               <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#B5AEA7]">
-                Available Balance
+                Available balance
               </span>
               <div className="mt-1 flex items-baseline gap-1.5 lg:justify-end">
                 <span
@@ -246,7 +246,7 @@ export function Redeem() {
               </div>
               {housePalette ? (
                 <span className="mt-1 block font-mono text-[11px] text-[#B5AEA7]">
-                  {housePalette.name} &middot; {unlockStats.unlockedCount}/{unlockStats.totalCount} unlocked
+                  {housePalette.name} &middot; {unlockStats.unlockedCount}/{unlockStats.totalCount} available
                 </span>
               ) : null}
             </div>
@@ -255,20 +255,20 @@ export function Redeem() {
       </header>
 
       {/* ── Endowed Progress Summary Strip ────────────────────────────────── */}
-      <section aria-label="Catalogue unlock progress">
+      <section aria-label="Available perks progress">
         <ProgressRingCard
           compact
-          title="Catalogue Unlocked"
+          title="Perks available"
           subtitle={
             unlockStats.nextTarget
-              ? `${Math.max(0, unlockStats.nextTarget.cost - userPoints).toLocaleString()} pts away from "${unlockStats.nextTarget.name}"`
+              ? `Need ${Math.max(0, unlockStats.nextTarget.cost - userPoints).toLocaleString()} more pts for "${unlockStats.nextTarget.name}"`
               : unlockStats.totalCount > 0
-                ? 'Every active department perk is unlocked!'
-                : 'Checking active perks…'
+                ? 'You have enough points for every active perk.'
+                : 'Loading active perks…'
           }
           progress={unlockStats.ratioPct}
           valueText={`${unlockStats.unlockedCount}/${unlockStats.totalCount}`}
-          progressLabel="Unlocked"
+          progressLabel="Available"
           ringStartColor="#FF5400"
           ringEndColor={housePalette?.color ?? '#FF7A33'}
           stages={
@@ -302,18 +302,17 @@ export function Redeem() {
       {isLoading ? (
         <div className="flex justify-center py-16">
           <CryptidCipherLoader
-            label="Department Perks"
+            label="Department perks"
             phrases={[
-              'Loading perks catalogue…',
-              'Checking seasonal ledger balance…',
-              'Verifying available stock…',
+              'Loading perks…',
+              'Checking balance…',
             ]}
           />
         </div>
       ) : catalogue.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card py-16 px-6 text-center">
           <p className="text-sm font-medium text-muted-foreground">
-            No perks have been published to the catalogue yet.
+            No perks are available yet. Check back after faculty publish this term&apos;s catalogue.
           </p>
         </div>
       ) : (
@@ -401,10 +400,10 @@ export function Redeem() {
                     <div className="flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
                       <span className="text-muted-foreground">
                         {!isAvailable ? (
-                          'Inventory exhausted'
+                          'Out of stock'
                         ) : canAfford ? (
                           <span className="font-semibold text-house-green">
-                            {userPoints.toLocaleString()} / {perk.cost.toLocaleString()} pts · Unlocked
+                            {userPoints.toLocaleString()} / {perk.cost.toLocaleString()} pts · Ready
                           </span>
                         ) : (
                           <span>
@@ -413,7 +412,7 @@ export function Redeem() {
                             </strong>{' '}
                             / {perk.cost.toLocaleString()} pts ·{' '}
                             <span className="font-semibold text-[#C2410C] dark:text-[#FF7A38]">
-                              {pointsNeeded.toLocaleString()} pts to unlock
+                              Need {pointsNeeded.toLocaleString()} more pts
                             </span>
                           </span>
                         )}
@@ -482,7 +481,7 @@ export function Redeem() {
                           <>
                             <Lock size={14} />
                             <span className="tabular-nums">
-                              {pointsNeeded.toLocaleString()} more pts needed
+                              Need {pointsNeeded.toLocaleString()} more pts
                             </span>
                           </>
                         )}
@@ -569,7 +568,7 @@ export function Redeem() {
               {/* 3-Step Fulfillment Timeline */}
               <div className="rounded-xl border border-border bg-secondary/25 p-4 space-y-3">
                 <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                  3-Step Fulfillment Pipeline
+                  What happens next
                 </span>
                 <ol className="space-y-2.5 text-xs">
                   <li className="flex items-start gap-2.5">
@@ -578,10 +577,10 @@ export function Redeem() {
                     </span>
                     <div>
                       <span className="font-semibold text-foreground">
-                        Points reserved on ledger
+                        Points reserved
                       </span>
                       <p className="text-muted-foreground">
-                        Atomic deduction protected by idempotency key so double-spends cannot occur.
+                        Points are deducted once and recorded on your account.
                       </p>
                     </div>
                   </li>
@@ -591,10 +590,10 @@ export function Redeem() {
                     </span>
                     <div>
                       <span className="font-semibold text-foreground">
-                        Faculty queue review
+                        Faculty review
                       </span>
                       <p className="text-muted-foreground">
-                        Department faculty sign off on academic passes, CTF slots, or inventory.
+                        Faculty approve academic passes, CTF slots, and merch claims.
                       </p>
                     </div>
                   </li>
@@ -604,10 +603,10 @@ export function Redeem() {
                     </span>
                     <div>
                       <span className="font-semibold text-foreground">
-                        Approved &amp; fulfilled
+                        Fulfilled &amp; logged
                       </span>
                       <p className="text-muted-foreground">
-                        Status updates in your notifications &amp; permanent audit log.
+                        Updates appear in your notifications and point history.
                       </p>
                     </div>
                   </li>
@@ -629,18 +628,18 @@ export function Redeem() {
             <div className="flex flex-col items-center justify-center py-8 gap-4 text-center">
               <CryptidCipherLoader
                 size="sm"
-                label="Atomic Ledger"
+                label="Redeeming perk"
                 phrases={[
-                  'Recording ledger transaction…',
-                  'Verifying idempotency lock…',
+                  'Redeeming perk…',
+                  'Updating balance…',
                 ]}
               />
               <div className="space-y-1">
                 <DialogTitle className="font-display-condensed text-2xl font-bold text-foreground">
-                  Recording ledger <span className="italic text-[#FF5400]">transaction</span>…
+                  Redeeming <span className="italic text-[#FF5400]">perk</span>…
                 </DialogTitle>
-                <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                  Idempotency ID: {idempotencyKey}
+                <div className="font-mono text-[11px] text-muted-foreground">
+                  Please wait while we record your request.
                 </div>
               </div>
             </div>
@@ -653,18 +652,18 @@ export function Redeem() {
               </div>
               <div className="space-y-1.5">
                 <DialogTitle className="font-display-condensed text-2xl font-bold text-foreground">
-                  Redemption <span className="italic text-house-green">queued</span>.
+                  Redemption <span className="italic text-house-green">requested</span>.
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
                   Your request for{' '}
                   <strong className="text-foreground">{selectedPerk.name}</strong>{' '}
-                  has been recorded on the ledger and routed to the faculty fulfillment queue.
+                  is saved and queued for faculty review.
                 </DialogDescription>
               </div>
               {claimedTicketCode ? (
                 <div className="w-full rounded-xl border border-border bg-secondary/50 p-3.5 space-y-2">
                   <span className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                    Claim Ticket Code (Present to Faculty)
+                    Claim code (show to faculty)
                   </span>
                   <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
                     <code className="truncate font-mono text-xs font-bold text-foreground tabular-nums select-all">
@@ -692,11 +691,11 @@ export function Redeem() {
               </div>
               <div className="space-y-1.5">
                 <DialogTitle className="font-display-condensed text-2xl font-bold text-foreground">
-                  Transaction <span className="italic text-house-red">aborted</span>.
+                  Redemption <span className="italic text-house-red">failed</span>.
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
                   {redeemErrorMsg ||
-                    'We could not complete this redemption. Zero points were deducted from your balance.'}
+                    'Redemption failed. No points were deducted. Please try again.'}
                 </DialogDescription>
               </div>
               <div className="flex gap-2.5 w-full mt-2">

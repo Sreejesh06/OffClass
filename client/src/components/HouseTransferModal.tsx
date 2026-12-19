@@ -58,7 +58,7 @@ export function HouseTransferModal({
         'response' in err &&
         typeof (err as { response?: { data?: { error?: string } } }).response?.data?.error === 'string'
           ? (err as { response: { data: { error: string } } }).response.data.error
-          : 'Failed to submit transfer request.';
+          : 'Could not submit transfer request. Check your reason and try again.';
       setError(msg);
     } finally {
       setLoading(false);
@@ -74,10 +74,10 @@ export function HouseTransferModal({
               <CheckCircle2 size={28} />
             </div>
             <DialogTitle className="font-display-condensed text-2xl font-bold text-foreground mb-1.5">
-              Transfer ticket <span className="italic text-house-green">logged</span>.
+              Transfer request <span className="italic text-house-green">sent</span>.
             </DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground">
-              Your house transfer request has been routed to department faculty for review.
+              Your house transfer request has been sent to faculty for review.
             </DialogDescription>
           </div>
         ) : (
@@ -92,7 +92,7 @@ export function HouseTransferModal({
                     Request house <span className="italic text-[#FF5400]">transfer</span>.
                   </DialogTitle>
                   <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                    Submit a specialization transfer ticket for faculty approval.
+                    Request to move to another house for faculty approval.
                   </DialogDescription>
                 </div>
               </div>
@@ -238,7 +238,7 @@ export function HouseTransferModal({
                   {loading ? (
                     <CryptidStrobeSpinner size={13} aria-hidden />
                   ) : null}
-                  <span>{loading ? 'Submitting…' : 'Submit ticket'}</span>
+                  <span>{loading ? 'Submitting…' : 'Request transfer'}</span>
                   {!loading ? <ArrowRight size={14} /> : null}
                 </button>
               </div>

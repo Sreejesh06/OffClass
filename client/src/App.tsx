@@ -45,7 +45,7 @@ function StudioPageFallback() {
         phrases={[
           "Opening department workspace…",
           "Syncing 4-house standings…",
-          "Preparing verified dossiers…",
+          "Preparing verified profiles…",
         ]}
       />
     </div>

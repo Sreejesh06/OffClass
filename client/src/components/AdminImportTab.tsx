@@ -172,7 +172,7 @@ export function AdminImportTab() {
     onError: (err: unknown) => {
       const msg = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
       setLiveMessage("");
-      setLiveError(msg ?? "Could not connect Google Sheet.");
+      setLiveError(msg ?? "Could not connect Google Sheet. Check sharing settings and URL.");
     },
   });
 
@@ -194,7 +194,7 @@ export function AdminImportTab() {
     onError: (err: unknown) => {
       const msg = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
       setLiveMessage("");
-      setLiveError(msg ?? "Sync failed.");
+      setLiveError(msg ?? "Could not sync sheet. Check sharing settings and try again.");
       void queryClient.invalidateQueries({ queryKey: ["admin-sheets"] });
     },
   });
@@ -221,7 +221,7 @@ export function AdminImportTab() {
       setCopiedId(sheet.id);
       setTimeout(() => setCopiedId((prev) => (prev === sheet.id ? null : prev)), 2000);
     } catch {
-      setLiveError("Clipboard permission denied; copy the script manually.");
+      setLiveError("Could not copy script. Select and copy it manually.");
     }
   };
 
@@ -264,7 +264,7 @@ export function AdminImportTab() {
     },
     onError: (err: unknown) => {
       const msg = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
-      setError(msg ?? "Something went wrong. Check the file and try again.");
+      setError(msg ?? "Could not read CSV file. Check the columns and try again.");
     },
   });
 
@@ -386,7 +386,7 @@ export function AdminImportTab() {
               type="submit"
               disabled={!sheetName.trim() || !sheetUrl.trim() || connectSheet.isPending}
             >
-              {connectSheet.isPending ? "Connecting…" : "Connect & Sync Sheet"}
+              {connectSheet.isPending ? "Connecting…" : "Connect & sync sheet"}
             </Button>
           </div>
         </form>
@@ -540,9 +540,8 @@ export function AdminImportTab() {
           </h2>
           <p className="m-0 max-w-2xl text-sm text-muted-foreground">
             Open the batch&apos;s sheet, select the <strong>Participation Details</strong> tab, then
-            File → Download → Comma-separated values (.csv). Rows are added to Point approvals as
-            pending; nobody gets points until they are approved. Phone numbers and emails in the sheet
-            stay on this computer.
+            File → Download → Comma-separated values (.csv). Rows go to Point approvals as
+            pending; students only earn points after approval. Phone and email columns stay on this computer.
           </p>
         </div>
 
@@ -576,7 +575,7 @@ export function AdminImportTab() {
                       });
                     }}
                   >
-                    <option value="">— not in sheet —</option>
+                    <option value="">Not in sheet</option>
                     {mappableColumns(headers).map(({ index: i, header: h }) => (
                       <option key={i} value={i}>
                         {h.replace(/\s+/g, " ").trim() || `Column ${i + 1}`}
@@ -646,10 +645,10 @@ export function AdminImportTab() {
                   {previewRows.map((r) => (
                     <tr key={r.sourceRow} className="border-t border-border">
                       <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{r.sourceRow}</td>
-                      <td className="px-3 py-2 font-mono text-xs">{r.rollNo || "—"}</td>
-                      <td className="px-3 py-2">{r.studentName ?? "—"}</td>
-                      <td className="px-3 py-2">{r.eventName || "—"}</td>
-                      <td className="px-3 py-2 text-xs">{r.result || "—"}</td>
+                      <td className="px-3 py-2 font-mono text-xs">{r.rollNo || "-"}</td>
+                      <td className="px-3 py-2">{r.studentName ?? "-"}</td>
+                      <td className="px-3 py-2">{r.eventName || "-"}</td>
+                      <td className="px-3 py-2 text-xs">{r.result || "-"}</td>
                       <td className={cn("px-3 py-2 text-xs", STATUS_STYLE[r.status])}>
                         {r.status === "ready" ? "Ready" : r.status === "duplicate" ? "Already imported" : r.reason}
                         {r.dateMissing ? <span className="text-amber-600 dark:text-amber-400"> · no date</span> : null}

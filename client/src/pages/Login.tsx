@@ -73,12 +73,12 @@ export function Login() {
 
     const trimmed = identifier.trim();
     if (!trimmed) {
-      setError("Roll Number or College Email is required.");
+      setError("Enter your roll number or @sece.ac.in email.");
       return;
     }
 
     if (!password) {
-      setError("Password is required.");
+      setError("Enter your password.");
       return;
     }
 
@@ -127,7 +127,9 @@ export function Login() {
       navigate(from, { replace: true });
     } catch (err: unknown) {
       const apiErr = err as ApiErrorShape;
-      const msg = apiErr?.response?.data?.error || "Invalid 2FA verification code.";
+      const msg =
+        apiErr?.response?.data?.error ||
+        "Invalid 2FA code. Check your authenticator app for a fresh 6-digit code.";
       setError(msg);
       if (msg.toLowerCase().includes("expired")) {
         setTotpTempToken(null);
@@ -142,7 +144,7 @@ export function Login() {
     const targetEmail = resendEmail.trim();
     if (!targetEmail || !targetEmail.includes("@")) {
       setResendStatus("error");
-      setResendFeedback("Enter your @sece.ac.in email address to resend.");
+      setResendFeedback("Enter your @sece.ac.in email to resend the link.");
       return;
     }
 
@@ -155,14 +157,14 @@ export function Login() {
       setResendStatus("sent");
       setResendFeedback(
         res.data?.message ||
-          "Verification link sent! Check your @sece.ac.in inbox.",
+          "Verification link sent. Check your @sece.ac.in inbox.",
       );
     } catch (err: unknown) {
       const apiErr = err as ApiErrorShape;
       setResendStatus("error");
       setResendFeedback(
         apiErr?.response?.data?.error ||
-          "Could not resend verification link. Please try again.",
+          "Could not send the verification link. Check your connection and try again.",
       );
     }
   };
@@ -212,7 +214,7 @@ export function Login() {
               <div className="relative z-10 space-y-5">
                 <div className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-[#B5AEA7]">
                   <span className="size-1.5 rounded-full bg-[#FF5400]" aria-hidden="true" />
-                  <span>Department Dossier Access</span>
+                  <span>Department Sign In</span>
                 </div>
 
                 <h2 className="font-display-condensed text-4xl lg:text-5xl font-bold tracking-tight text-[#F4EFEA]">
@@ -227,8 +229,8 @@ export function Login() {
                   <code className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-xs text-[#F4EFEA]">
                     @sece.ac.in
                   </code>{" "}
-                  address to sync platforms, log CTF wins, and track your house
-                  standing.
+                  address to sync accounts, log CTF wins, and track your house
+                  rank.
                 </p>
               </div>
 
@@ -272,8 +274,8 @@ export function Login() {
                         <span className="italic text-[#FF5400]">verification</span>.
                       </h1>
                       <p className="text-sm text-muted-foreground">
-                        Enter the 6-digit authenticator code for your faculty or
-                        administrator account.
+                        Enter the 6-digit code from your authenticator app for
+                        this faculty or admin account.
                       </p>
                     </div>
 
@@ -336,10 +338,10 @@ export function Login() {
                         {isBusy ? (
                           <>
                             <CryptidStrobeSpinner size={15} aria-hidden />
-                            <span>Verifying 2FA…</span>
+                            <span>Verifying code…</span>
                           </>
                         ) : (
-                          <span>Verify &amp; open command</span>
+                          <span>Verify code</span>
                         )}
                       </button>
 
@@ -353,7 +355,7 @@ export function Login() {
                         className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors duration-150 hover-fine:hover:text-foreground"
                       >
                         <ArrowLeft size={13} />
-                        <span>Back to credentials</span>
+                        <span>Back to sign in</span>
                       </button>
                     </form>
                   </>
@@ -369,7 +371,7 @@ export function Login() {
                       </h1>
                       <p className="text-sm text-muted-foreground">
                         Enter your roll number or college email to open your
-                        dossier.
+                        profile.
                       </p>
                     </div>
 
@@ -475,7 +477,7 @@ export function Login() {
                               type="email"
                               value={resendEmail}
                               onChange={(e) => setResendEmail(e.target.value)}
-                              placeholder="Enter your @sece.ac.in email"
+                              placeholder="student@sece.ac.in"
                               aria-label="College email for verification resend"
                               className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground outline-none focus:border-[#FF5400]"
                             />
@@ -493,7 +495,7 @@ export function Login() {
                                   <span>Sending link…</span>
                                 </>
                               ) : (
-                                <span>Resend verification email</span>
+                                <span>Resend link</span>
                               )}
                             </button>
                           </div>
@@ -520,7 +522,7 @@ export function Login() {
                         {isBusy ? (
                           <>
                             <CryptidStrobeSpinner size={15} aria-hidden />
-                            <span>Authenticating…</span>
+                            <span>Signing in…</span>
                           </>
                         ) : (
                           <span>Sign in</span>
@@ -536,7 +538,7 @@ export function Login() {
                     to="/signup"
                     className="font-semibold text-foreground underline decoration-[#FF5400] decoration-2 underline-offset-4 transition-colors duration-150 hover-fine:hover:text-[#FF5400]"
                   >
-                    Create your dossier
+                    Create an account
                   </Link>
                 </p>
               </div>

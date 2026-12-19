@@ -139,11 +139,11 @@ export function SpotlightCompose() {
           </div>
           <div className="p-8">
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Only verified teachers and department administrators can publish official spotlight entries to the Hall of Fame.
+              Only faculty and department admins can add highlights to the Hall of Fame.
             </p>
             <div className="mt-6">
               <Two26ActionPill to="/hall-of-fame" variant="ink" size="md">
-                Back to Spotlight
+                Back to Hall of Fame
               </Two26ActionPill>
             </div>
           </div>
@@ -170,7 +170,7 @@ export function SpotlightCompose() {
         className="inline-flex w-fit items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:text-foreground"
       >
         <ArrowLeft className="size-3.5" />
-        <span>Back to Department Spotlight</span>
+        <span>Back to Hall of Fame</span>
       </Link>
 
       <div className="overflow-hidden rounded-[28px] border border-border bg-card text-card-foreground shadow-[0_14px_38px_-18px_rgba(13,13,13,0.12)]">
@@ -184,13 +184,13 @@ export function SpotlightCompose() {
           <div className="relative z-10 space-y-3">
             <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
               <TrophyIcon size={14} className="text-[#FF7A38]" />
-              SECE Cybersecurity &middot; Hall of Fame Editorial
+              SECE Cybersecurity &middot; Hall of Fame
             </span>
             <h1 className="font-display-condensed text-4xl sm:text-5xl font-bold leading-[1.0] tracking-[-0.024em] text-[#F4EFEA]">
-              Publish a department <span className="italic text-[#F4EFEA]/85">victory</span>.
+              Add a Hall of Fame <span className="italic text-[#F4EFEA]/85">highlight</span>.
             </h1>
             <p className="max-w-[58ch] text-sm sm:text-base leading-relaxed text-[#D6CFC7]">
-              Record a major CTF placement, hackathon win, or research milestone on the public Hall of Fame and link participating student dossiers.
+              Share a CTF placement, hackathon win, or research project on the Hall of Fame and tag participating student profiles.
             </p>
           </div>
         </header>
@@ -203,12 +203,12 @@ export function SpotlightCompose() {
               htmlFor="spotlight-title"
               className="block font-mono text-xs font-semibold uppercase tracking-wider text-foreground"
             >
-              Victory Headline <span className="text-[#FF5400]">*</span>
+              Highlight title <span className="text-[#FF5400]">*</span>
             </label>
             <input
               id="spotlight-title"
               type="text"
-              placeholder="e.g. 1st Place at Smart India Hackathon — Hardware Security Track"
+              placeholder="e.g. 1st Place at Smart India Hackathon · Hardware Security"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className={`${INPUT_CLASS} py-3 text-base font-semibold`}
@@ -296,7 +296,7 @@ export function SpotlightCompose() {
                   <span>Students Recognized</span>
                 </span>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Link student profiles so visitors can jump straight to their dossiers.
+                  Tag students so visitors can open their student profiles.
                 </p>
               </div>
               <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[11px] font-semibold text-foreground tabular-nums">
@@ -362,7 +362,7 @@ export function SpotlightCompose() {
                         className="text-[#FF5400]"
                         aria-hidden
                       />
-                      <span>Loading student roster…</span>
+                      <span>Loading students…</span>
                     </div>
                   ) : matchingStudents.length > 0 ? (
                     matchingStudents.map((student) => {
@@ -412,7 +412,7 @@ export function SpotlightCompose() {
                     })
                   ) : (
                     <p className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                      No matching untagged students found.
+                      No matching students.
                     </p>
                   )}
                 </div>
@@ -493,14 +493,14 @@ export function SpotlightCompose() {
           {/* Cover Photograph */}
           <div className="space-y-2.5">
             <label className="block font-mono text-xs font-semibold uppercase tracking-wider text-foreground">
-              Cover Photograph (Optional • Auto-compressed JPEG)
+              Cover photo (optional)
             </label>
 
             {image ? (
               <div className="relative max-w-xl overflow-hidden rounded-2xl border border-border bg-secondary">
                 <img
                   src={image}
-                  alt="Spotlight cover preview"
+                  alt="Highlight cover preview"
                   className="max-h-80 w-full object-cover"
                 />
                 <button
@@ -519,7 +519,7 @@ export function SpotlightCompose() {
                 className="flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-dashed border-border bg-secondary/30 px-6 py-8 text-sm font-semibold text-muted-foreground transition-[border-color,color,background-color] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:bg-secondary/60 hover-fine:hover:text-foreground md:w-fit"
               >
                 <ImagePlus className="size-5 text-[#FF5400]" />
-                <span>Select cover image (resized up to 1200px)</span>
+                <span>Upload cover photo</span>
               </button>
             )}
 
@@ -537,14 +537,14 @@ export function SpotlightCompose() {
               role="alert"
               className="rounded-2xl border border-destructive/35 bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
             >
-              Failed to publish spotlight highlight. Please verify the fields and try again.
+              Could not publish highlight. Check the required fields and try again.
             </div>
           )}
 
           {/* Submit Row */}
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
             <span className="font-mono text-xs text-muted-foreground">
-              Required: Headline and Achievement Summary
+              Required: Highlight title and Achievement Summary
             </span>
 
             <Two26ActionPill
@@ -557,7 +557,7 @@ export function SpotlightCompose() {
             >
               {postMutation.isPending
                 ? 'Publishing highlight…'
-                : 'Publish to Spotlight'}
+                : 'Publish highlight'}
             </Two26ActionPill>
           </div>
         </div>

@@ -132,7 +132,7 @@ export const ContributorsSection: React.FC = () => {
           </h2>
 
           <p className="max-w-[58ch] text-base leading-relaxed text-muted-foreground [text-wrap:pretty]">
-            Cryptid is built and maintained by students for our own department. Live GitHub telemetry tracks every merged pull request, commit, and line refined.
+            Cryptid is built and maintained by students for our own department. Live GitHub stats track every merged pull request, commit, and line changed.
           </p>
         </div>
 
@@ -199,8 +199,8 @@ export const ContributorsSection: React.FC = () => {
               onClick={() => refetch()}
               disabled={isFetching}
               aria-busy={isFetching || undefined}
-              title="Refresh GitHub telemetry"
-              aria-label="Refresh GitHub telemetry"
+              title="Refresh GitHub stats"
+              aria-label="Refresh GitHub stats"
               className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-[color,border-color,transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/50 hover-fine:hover:text-foreground active:scale-[0.97] disabled:pointer-events-none disabled:opacity-75"
             >
               {isFetching ? (
@@ -383,7 +383,7 @@ export const ContributorsSection: React.FC = () => {
                   <GitPullRequest className="size-3.5 text-[#FF5400]" /> Open a verified PR to main
                 </p>
                 <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                  Once faculty or student maintainers review and merge your branch, GitHub telemetry indexes your commits automatically.
+                  Once faculty or student maintainers review and merge your branch, live GitHub stats index your commits automatically.
                 </p>
               </div>
             </div>

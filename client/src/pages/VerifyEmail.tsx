@@ -32,7 +32,7 @@ export function VerifyEmail() {
   const [message, setMessage] = useState(() =>
     token
       ? "Verifying your @sece.ac.in email…"
-      : "No verification token provided.",
+      : "This verification link is incomplete. Request a new link below.",
   );
 
   const [resendEmail, setResendEmail] = useState("");
@@ -52,7 +52,7 @@ export function VerifyEmail() {
         await api.post("/auth/verify-email", { token });
         if (!cancelled) {
           setStatus("success");
-          setMessage("Your email has been verified successfully!");
+          setMessage("Your email is verified. You can sign in now.");
         }
       } catch (err: unknown) {
         if (!cancelled) {
@@ -60,7 +60,7 @@ export function VerifyEmail() {
           setStatus("error");
           setMessage(
             apiErr.response?.data?.error ||
-              "Failed to verify email. The link may have expired.",
+              "Could not verify your email. Request a new link below.",
           );
         }
       }
@@ -75,7 +75,7 @@ export function VerifyEmail() {
     const cleaned = resendEmail.trim();
     if (!cleaned || !cleaned.includes("@")) {
       setResendState("error");
-      setResendMsg("Enter your @sece.ac.in email address.");
+      setResendMsg("Enter your @sece.ac.in email.");
       return;
     }
     setResendState("sending");
@@ -87,13 +87,14 @@ export function VerifyEmail() {
       setResendState("sent");
       setResendMsg(
         res.data?.message ||
-          "Fresh verification link dispatched to your inbox.",
+          "New verification link sent to your inbox.",
       );
     } catch (err: unknown) {
       const apiErr = err as ApiErrorShape;
       setResendState("error");
       setResendMsg(
-        apiErr.response?.data?.error || "Could not resend verification email.",
+        apiErr.response?.data?.error ||
+          "Could not send a new link. Check your connection and try again.",
       );
     }
   };
@@ -157,7 +158,7 @@ export function VerifyEmail() {
                   )}
                 </div>
                 <span className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                  Enrollment Verification
+                  Email Verification
                 </span>
               </div>
 
@@ -166,11 +167,11 @@ export function VerifyEmail() {
               </h1>
               <p className="text-sm text-muted-foreground">
                 {status === "loading" &&
-                  "Confirming your SECE Cybersecurity enrollment token…"}
+                  "Verifying your @sece.ac.in email…"}
                 {status === "success" &&
-                  "Your college identity is confirmed and ready."}
+                  "Your email is verified. You can sign in now."}
                 {status === "error" &&
-                  "We couldn't verify this email confirmation link."}
+                  "This verification link is invalid or expired."}
               </p>
             </div>
 
@@ -178,10 +179,10 @@ export function VerifyEmail() {
               <div className="flex justify-center rounded-xl border border-border bg-secondary/45 py-6">
                 <CryptidCipherLoader
                   size="sm"
-                  label="Enrollment Seal"
+                  label="Email Verification"
                   phrases={[
-                    "Verifying @sece.ac.in token…",
-                    "Activating student dossier…",
+                    "Verifying email…",
+                    "Checking your link…",
                   ]}
                 />
               </div>
@@ -222,7 +223,7 @@ export function VerifyEmail() {
             {status === "error" ? (
               <div className="space-y-2.5 rounded-xl border border-border bg-secondary/45 p-4">
                 <p className="text-xs font-semibold text-foreground">
-                  Request a fresh verification link
+                  Send a new verification link
                 </p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <input
@@ -271,7 +272,7 @@ export function VerifyEmail() {
                   size="md"
                   className="w-full justify-between"
                 >
-                  Continue to sign in
+                  Go to sign in
                 </Two26ActionPill>
               </div>
             ) : null}

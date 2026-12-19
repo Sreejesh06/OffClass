@@ -76,7 +76,7 @@ const TYPE_STYLES: Record<OpportunityType, { label: string; className: string }>
     className: 'border-border bg-secondary text-foreground',
   },
   OTHER: {
-    label: 'Dispatch',
+    label: 'Other',
     className: 'border-border bg-secondary text-muted-foreground',
   },
 };
@@ -287,7 +287,7 @@ export function OpportunityCard({
                   {deleteMutation.isPending ? (
                     <CryptidStrobeSpinner size={11} aria-hidden />
                   ) : null}
-                  <span>{deleteMutation.isPending ? 'Deleting…' : 'Confirm'}</span>
+                  <span>{deleteMutation.isPending ? 'Deleting…' : 'Delete'}</span>
                 </button>
               </div>
             </div>
@@ -382,7 +382,7 @@ export function OpportunityCard({
                   {domain}
                 </span>
                 <span className="block truncate text-xs font-semibold text-foreground">
-                  Open official brief &amp; registration
+                  View details &amp; register
                 </span>
               </div>
               <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors duration-150 hover-fine:group-hover/link:border-[#FF5400] hover-fine:group-hover/link:bg-[#FF5400] hover-fine:group-hover/link:text-white">
@@ -436,7 +436,7 @@ export function OpportunityCard({
               className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-4 text-xs font-semibold text-white dark:bg-[#F4EFEA] dark:text-[#100F0E] transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-90 active:scale-[0.97]"
             >
               <TrophyIcon size={14} className="text-[#FF5400]" />
-              <span>Completed? Log proof</span>
+              <span>Log completion</span>
             </button>
           ) : null}
         </div>

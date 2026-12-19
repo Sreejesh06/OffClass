@@ -94,7 +94,7 @@ export function AdminRubricTab() {
       const maybeAxios = err as { response?: { data?: { error?: string } } };
       setErrorMsg(
         maybeAxios.response?.data?.error ??
-          "Failed to update rubric item. Administrator privileges are required to modify weights.",
+          "Could not save rubric changes. Check your values and try again.",
       );
     },
   });
@@ -174,10 +174,9 @@ export function AdminRubricTab() {
       <div className="flex justify-center rounded-2xl border border-border bg-card px-6 py-14">
         <CryptidCipherLoader
           size="sm"
-          label="Scoring Matrix"
+          label="Points Rubric"
           phrases={[
-            "Loading points rubric…",
-            "Reading semester caps…",
+            "Loading Points Rubric…",
           ]}
         />
       </div>
@@ -194,7 +193,7 @@ export function AdminRubricTab() {
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="m-0 flex items-center gap-2 font-sans text-lg font-semibold tracking-tight text-foreground">
               <SlidersHorizontalIcon size={18} className="text-[#FF5400]" />
-              <span>Points rubric configuration</span>
+              <span>Points Rubric</span>
             </h2>
             <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-xs font-medium text-muted-foreground tabular-nums">
               {activeCount} / {items.length} active
@@ -247,10 +246,10 @@ export function AdminRubricTab() {
       {categoryEntries.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-border bg-card px-6 py-12 text-center">
           <p className="m-0 text-sm font-semibold text-foreground">
-            No matching rubric rules
+            No matching rules
           </p>
           <p className="m-0 text-xs text-muted-foreground">
-            Clear the filter to view all {items.length} department scoring rules.
+            Clear the filter to see all {items.length} rules.
           </p>
         </div>
       ) : (

@@ -8,7 +8,7 @@ const NAV_ITEMS = [
   { name: "Home", path: "/" },
   { name: "Houses", path: "/houses" },
   { name: "Leaderboard", path: "/leaderboard" },
-  { name: "Spotlight", path: "/hall-of-fame" },
+  { name: "Hall of Fame", path: "/hall-of-fame" },
   { name: "Speak Up", path: "/complaints" },
 ] as const;
 
