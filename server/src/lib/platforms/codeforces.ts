@@ -13,6 +13,49 @@ export interface CodeforcesRaw {
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const USER_AGENT = "Cryptid-Platform/1.0 (+https://cryptid.sece.ac.in)";
+const RATE_LIMIT_RETRY_DELAY_MS = 650;
+
+async function fetchCodeforcesJson<T extends { status?: string; comment?: string }>(
+  url: string,
+  headers: Record<string, string>,
+  fallbackError: string
+): Promise<{ res: Response; data: T }> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+
+    if (res.status === 429 || res.status === 503) {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, RATE_LIMIT_RETRY_DELAY_MS));
+        continue;
+      }
+      throw new Error("Codeforces API rate limit exceeded; please try again shortly");
+    }
+
+    let data: T;
+    try {
+      data = (await res.json()) as T;
+    } catch {
+      throw new Error(`${fallbackError} (HTTP ${res.status})`);
+    }
+
+    const isCallLimit =
+      data?.status === "FAILED" &&
+      typeof data.comment === "string" &&
+      /call limit exceeded/i.test(data.comment);
+
+    if (isCallLimit && attempt === 0) {
+      await new Promise((r) => setTimeout(r, RATE_LIMIT_RETRY_DELAY_MS));
+      continue;
+    }
+
+    return { res, data };
+  }
+
+  throw new Error("Codeforces API rate limit exceeded; please try again shortly");
+}
 
 export const fetchCodeforces = async (handle: string): Promise<CodeforcesRaw> => {
   const cleanHandle = handle.trim();
@@ -26,19 +69,7 @@ export const fetchCodeforces = async (handle: string): Promise<CodeforcesRaw> =>
     Accept: "application/json",
   };
 
-  const infoRes = await fetch(
-    `https://codeforces.com/api/user.info?handles=${encodedHandle}`,
-    {
-      headers,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    }
-  );
-
-  if (infoRes.status === 429 || infoRes.status === 503) {
-    throw new Error("Codeforces API rate limit exceeded; please try again shortly");
-  }
-
-  let infoData: {
+  type InfoPayload = {
     status?: string;
     comment?: string;
     result?: Array<{
@@ -49,11 +80,12 @@ export const fetchCodeforces = async (handle: string): Promise<CodeforcesRaw> =>
       maxRank?: string;
     }>;
   };
-  try {
-    infoData = (await infoRes.json()) as typeof infoData;
-  } catch {
-    throw new Error(`Codeforces API returned HTTP ${infoRes.status}`);
-  }
+
+  const { res: infoRes, data: infoData } = await fetchCodeforcesJson<InfoPayload>(
+    `https://codeforces.com/api/user.info?handles=${encodedHandle}`,
+    headers,
+    "Codeforces API returned invalid JSON"
+  );
 
   if (
     !infoRes.ok ||
@@ -64,19 +96,10 @@ export const fetchCodeforces = async (handle: string): Promise<CodeforcesRaw> =>
     throw new Error(infoData?.comment || "Codeforces user not found");
   }
 
-  const statusRes = await fetch(
-    `https://codeforces.com/api/user.status?handle=${encodedHandle}&from=1&count=10000`,
-    {
-      headers,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    }
-  );
+  const info = infoData.result[0];
+  const canonicalHandle = encodeURIComponent(info.handle ?? cleanHandle);
 
-  if (statusRes.status === 429 || statusRes.status === 503) {
-    throw new Error("Codeforces API rate limit exceeded; please try again shortly");
-  }
-
-  let statusData: {
+  type StatusPayload = {
     status?: string;
     comment?: string;
     result?: Array<{
@@ -85,17 +108,17 @@ export const fetchCodeforces = async (handle: string): Promise<CodeforcesRaw> =>
       creationTimeSeconds?: number;
     }>;
   };
-  try {
-    statusData = (await statusRes.json()) as typeof statusData;
-  } catch {
-    throw new Error(`Codeforces user.status returned HTTP ${statusRes.status}`);
-  }
+
+  const { res: statusRes, data: statusData } = await fetchCodeforcesJson<StatusPayload>(
+    `https://codeforces.com/api/user.status?handle=${canonicalHandle}&from=1&count=10000`,
+    headers,
+    "Codeforces user.status returned invalid JSON"
+  );
 
   if (!statusRes.ok || statusData?.status !== "OK") {
     throw new Error(statusData?.comment || "Codeforces user.status failed");
   }
 
-  const info = infoData.result[0];
   const rawSubs = Array.isArray(statusData.result) ? statusData.result : [];
 
   return {

@@ -230,7 +230,16 @@ export const fetchGithub = async (handle: string): Promise<GitHubRaw> => {
 
   const token = process.env.GITHUB_TOKEN?.trim();
   if (token) {
-    return fetchGithubAuthenticated(cleanHandle, token);
+    try {
+      return await fetchGithubAuthenticated(cleanHandle, token);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      // Preserve true 404 errors, but fall back to public REST + HTML if the token expired or hit rate limits
+      if (msg === "GitHub user not found") {
+        throw err;
+      }
+      return fetchGithubUnauthenticated(cleanHandle);
+    }
   }
   return fetchGithubUnauthenticated(cleanHandle);
 };

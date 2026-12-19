@@ -57,7 +57,7 @@ const PLATFORM_META: readonly PlatformMeta[] = [
     name: 'GitHub',
     label: 'GitHub username',
     placeholder: 'e.g. octocat or https://github.com/octocat',
-    helper: 'Paste your GitHub username or profile URL — we will clean it automatically.',
+    helper: 'Paste your GitHub username or profile URL; we will clean it automatically.',
   },
   {
     id: 'HTB',
@@ -119,14 +119,18 @@ export function normalizePlatformHandle(provider: string, raw: string): string {
       if (upper === 'GITHUB' && segments.length >= 1) {
         candidate = segments[0]!;
       } else if (upper === 'HTB') {
-        const idx = segments.findIndex((s) =>
-          ['profile', 'users', 'user'].includes(s.toLowerCase()),
-        );
-        if (idx !== -1 && segments[idx + 1]) {
-          candidate = segments[idx + 1]!;
+        // Modern HTB URLs include intermediate segments such as /users/overview/4935.
+        // Prefer any purely numeric segment first before falling back to keyword-adjacent segments.
+        const numericSeg = [...segments].reverse().find((s) => /^\d{1,10}$/.test(s));
+        if (numericSeg) {
+          candidate = numericSeg;
         } else {
-          const numericSeg = segments.find((s) => /^\d+$/.test(s));
-          if (numericSeg) candidate = numericSeg;
+          const idx = segments.findIndex((s) =>
+            ['profile', 'users', 'user'].includes(s.toLowerCase()),
+          );
+          if (idx !== -1 && segments[idx + 1]) {
+            candidate = segments[idx + 1]!;
+          }
         }
       } else if (upper === 'CODEFORCES') {
         const idx = segments.findIndex((s) => s.toLowerCase() === 'profile');

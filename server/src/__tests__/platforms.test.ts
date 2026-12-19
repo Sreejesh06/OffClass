@@ -149,6 +149,34 @@ describe("Platform Fetchers & Parsers (5 Verified Free Platforms)", () => {
       });
     });
 
+    it("falls back to public REST + HTML when GITHUB_TOKEN returns 401", async () => {
+      process.env.GITHUB_TOKEN = "ghp_expired_token";
+
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url === "https://api.github.com/graphql") {
+          return jsonResponse({ message: "Bad credentials" }, 401);
+        }
+        if (url === "https://api.github.com/users/Sreejesh06") {
+          return jsonResponse({
+            login: "Sreejesh06",
+            public_repos: 15,
+            followers: 8,
+            public_gists: 0,
+          });
+        }
+        if (url === "https://github.com/users/Sreejesh06/contributions") {
+          return textResponse("");
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const parsed = parseGithub(await fetchGithub("Sreejesh06"));
+      expect(parsed.publicRepos).toBe(15);
+      expect(parsed.followers).toBe(8);
+    });
+
     it("throws clean error on 404 user not found", async () => {
       vi.stubGlobal(
         "fetch",
@@ -309,6 +337,33 @@ describe("Platform Fetchers & Parsers (5 Verified Free Platforms)", () => {
       });
     });
 
+    it("retries once when Codeforces returns Call limit exceeded on user.status", async () => {
+      let statusCalls = 0;
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes("user.info")) {
+          return jsonResponse({
+            status: "OK",
+            result: [{ handle: "Benq", rating: 3676, maxRating: 3800, rank: "legendary grandmaster", maxRank: "legendary grandmaster" }],
+          });
+        }
+        statusCalls += 1;
+        if (statusCalls === 1) {
+          return jsonResponse({ status: "FAILED", comment: "Call limit exceeded" }, 400);
+        }
+        return jsonResponse({
+          status: "OK",
+          result: [{ verdict: "OK", creationTimeSeconds: 1700000000, problem: { contestId: 1900, index: "A", name: "Test" } }],
+        });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const parsed = parseCodeforces(await fetchCodeforces("benq"));
+      expect(statusCalls).toBe(2);
+      expect(parsed.solvedCount).toBe(1);
+      expect(parsed.rating).toBe(3676);
+    });
+
     it("handles unrated Codeforces users cleanly", async () => {
       vi.stubGlobal(
         "fetch",
@@ -419,6 +474,57 @@ describe("Platform Fetchers & Parsers (5 Verified Free Platforms)", () => {
       expect(parsed.contestRating).toBe(0);
       expect(parsed.contestGlobalRanking).toBeNull();
       expect(parsed.totalSolved).toBe(15);
+    });
+
+    it("succeeds even when LeetCode userCalendar is permission-gated (reads submissionCalendar directly)", async () => {
+      const todayUtcSec = Math.floor(Date.now() / 86_400_000) * 86_400;
+      const yesterdayUtcSec = todayUtcSec - 86_400;
+
+      const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { query?: string };
+        if (body.query?.includes("getUserCalendarStreak")) {
+          return jsonResponse({
+            errors: [{ message: "no permission to check the calendar.", path: ["matchedUser", "userCalendar"] }],
+            data: { matchedUser: null },
+          });
+        }
+        return jsonResponse({
+          data: {
+            matchedUser: {
+              username: "Sreejesh06",
+              submitStatsGlobal: {
+                acSubmissionNum: [
+                  { difficulty: "All", count: 484 },
+                  { difficulty: "Easy", count: 202 },
+                  { difficulty: "Medium", count: 248 },
+                  { difficulty: "Hard", count: 34 },
+                ],
+              },
+              submissionCalendar: JSON.stringify({
+                [String(yesterdayUtcSec)]: 2,
+                [String(todayUtcSec)]: 3,
+              }),
+            },
+            userContestRanking: {
+              attendedContestsCount: 47,
+              rating: 1686.733,
+              globalRanking: 135336,
+              topPercentage: 15.34,
+            },
+          },
+        });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const parsed = parseLeetCode(await fetchLeetCode("sreejesh06"));
+      expect(parsed.totalSolved).toBe(484);
+      expect(parsed.easySolved).toBe(202);
+      expect(parsed.mediumSolved).toBe(248);
+      expect(parsed.hardSolved).toBe(34);
+      expect(parsed.contestRating).toBe(1687);
+      expect(parsed.contestsAttended).toBe(47);
+      expect(parsed.streak).toBe(2);
+      expect(Object.keys(parsed.calendar)).toHaveLength(2);
     });
 
     it("throws 'LeetCode user not found' when HTTP 200 returns matchedUser: null", async () => {

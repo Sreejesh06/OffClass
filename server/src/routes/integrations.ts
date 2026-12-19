@@ -40,11 +40,11 @@ const ProviderRegex: Record<SupportedProvider, { regex: RegExp; description: str
     description: "Valid Codeforces handle (3-24 characters) required",
   },
   LEETCODE: {
-    regex: /^[a-zA-Z0-9_-]{3,30}$/,
+    regex: /^[a-zA-Z0-9_.-]{2,35}$/,
     description: "Valid LeetCode username required",
   },
   GFG: {
-    regex: /^[a-zA-Z0-9_-]{3,50}$/,
+    regex: /^[a-zA-Z0-9_.-]{2,50}$/,
     description: "Valid GeeksforGeeks username required",
   },
   HTB: {
@@ -115,6 +115,15 @@ router.post("/link", requireAuth, async (req: Request, res: Response): Promise<v
       },
       create: { userId, provider: provider as Provider, externalHandle },
     });
+
+    // When a student updates their linked handle, clear SYNCED cooldown status so the
+    // immediate follow-up sync runs cleanly while keeping parsedStats._highWaterScore intact.
+    if (handleChanged) {
+      await prisma.profileSync.updateMany({
+        where: { userId, provider: provider as Provider },
+        data: { status: "PENDING", lastError: null },
+      });
+    }
 
     res.json({ link });
   } catch {

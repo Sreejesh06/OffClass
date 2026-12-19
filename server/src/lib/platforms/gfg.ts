@@ -30,7 +30,7 @@ function countDifficultyBucket(bucket: unknown): number {
 
 export const fetchGfg = async (handle: string): Promise<GfgRaw> => {
   const cleanHandle = handle.trim();
-  if (!/^[a-zA-Z0-9_-]{3,50}$/.test(cleanHandle)) {
+  if (!/^[a-zA-Z0-9_.-]{2,50}$/.test(cleanHandle)) {
     throw new Error("Invalid GeeksforGeeks username format");
   }
   const encodedHandle = encodeURIComponent(cleanHandle);
@@ -57,6 +57,7 @@ export const fetchGfg = async (handle: string): Promise<GfgRaw> => {
   }
 
   let profileJson: {
+    message?: string;
     data?: {
       score?: number | string;
       total_problems_solved?: number | string;
@@ -72,7 +73,11 @@ export const fetchGfg = async (handle: string): Promise<GfgRaw> => {
   }
 
   const profile = profileJson?.data;
-  if (!profile || typeof profile !== "object") {
+  if (
+    !profile ||
+    typeof profile !== "object" ||
+    (typeof profileJson?.message === "string" && /not found/i.test(profileJson.message))
+  ) {
     throw new Error("GeeksforGeeks user not found");
   }
 
