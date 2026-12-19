@@ -532,63 +532,83 @@ export const Two26BubbleFaq = forwardRef<HTMLDivElement, Two26BubbleFaqProps>(
       <div
         ref={ref}
         data-slot="two26-bubble-faq"
-        className={cn("w-full space-y-4 font-sans", className)}
+        className={cn("w-full space-y-3 font-sans", className)}
         {...props}
       >
         {items.map((item, index) => {
           const isOpen = openIndices.has(index);
           const triggerId = `${baseId}-q-${index}`;
           const panelId = `${baseId}-a-${index}`;
+          const indexLabel =
+            item.badgeLabel ??
+            (items.length > 0 ? String(index + 1).padStart(2, "0") : badgeText);
 
           return (
-            <div key={item.id ?? `${index}-${item.question}`} className="space-y-2.5">
-              {/* Conversational Question Pill */}
-              <div className="flex justify-start">
-                <button
-                  id={triggerId}
-                  type="button"
-                  aria-expanded={isOpen}
-                  aria-controls={panelId}
-                  onClick={() => toggle(index)}
+            <div
+              key={item.id ?? `${index}-${item.question}`}
+              className={cn(
+                "w-full overflow-hidden rounded-2xl border transition-[border-color,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+                isOpen
+                  ? "border-[#FF5400]/75 bg-card shadow-[0_10px_30px_-14px_rgba(255,84,0,0.22)]"
+                  : "border-border bg-card/60 hover:border-foreground/20 hover:bg-card",
+              )}
+            >
+              <button
+                id={triggerId}
+                type="button"
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                onClick={() => toggle(index)}
+                className={cn(
+                  "group flex w-full cursor-pointer items-center gap-4 px-5 py-4 text-left outline-none sm:gap-5 sm:px-6 sm:py-5",
+                  "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF5400]/50",
+                )}
+              >
+                <span
+                  aria-hidden="true"
                   className={cn(
-                    "group flex max-w-2xl cursor-pointer items-center justify-between gap-4 rounded-t-[24px] rounded-br-[24px] rounded-bl-none border px-5 py-3.5 text-left outline-none",
-                    "transition-[border-color,background-color,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.99] motion-reduce:transition-none",
-                    "focus-visible:ring-2 focus-visible:ring-[#FF5400]/45",
+                    "inline-flex size-9 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-semibold tabular-nums transition-colors duration-180 motion-reduce:transition-none",
                     isOpen
-                      ? "border-[#FF5400] bg-card text-foreground shadow-[0_6px_20px_-8px_rgba(255,84,0,0.20)]"
-                      : "border-border bg-card text-foreground hover:border-[#FF5400]/50",
+                      ? "border-[#FF5400] bg-[#FF5400] text-white"
+                      : "border-border bg-secondary/70 text-muted-foreground group-hover:border-[#FF5400]/40 group-hover:text-foreground",
                   )}
                 >
-                  <span className="space-y-0.5">
-                    {item.tag ? (
-                      <span className="block font-mono text-[10px] font-semibold tracking-widest text-[#FF5400] uppercase">
-                        {item.tag}
-                      </span>
-                    ) : null}
-                    <span className="block text-sm font-semibold sm:text-base">
-                      {item.question}
+                  {indexLabel}
+                </span>
+
+                <span className="min-w-0 flex-1 space-y-1">
+                  {item.tag ? (
+                    <span
+                      className={cn(
+                        "block font-mono text-[10px] font-semibold uppercase tracking-[0.16em] transition-colors duration-180",
+                        isOpen ? "text-[#FF5400]" : "text-[#FF5400]/80",
+                      )}
+                    >
+                      {item.tag}
                     </span>
+                  ) : null}
+                  <span className="block text-base font-semibold leading-snug text-foreground sm:text-[17px]">
+                    {item.question}
                   </span>
+                </span>
 
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "inline-flex size-7 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 motion-reduce:transition-none",
-                      isOpen
-                        ? "border-[#FF5400] bg-[#FF5400] text-white"
-                        : "border-border bg-secondary text-muted-foreground group-hover:text-foreground",
-                    )}
-                  >
-                    {isOpen ? (
-                      <Minus size={14} strokeWidth={2.4} />
-                    ) : (
-                      <Plus size={14} strokeWidth={2.4} />
-                    )}
-                  </span>
-                </button>
-              </div>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "inline-flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors duration-180 motion-reduce:transition-none",
+                    isOpen
+                      ? "border-[#FF5400]/40 bg-[#FF5400]/12 text-[#FF5400]"
+                      : "border-border bg-secondary/70 text-muted-foreground group-hover:border-foreground/25 group-hover:text-foreground",
+                  )}
+                >
+                  {isOpen ? (
+                    <Minus size={15} strokeWidth={2.25} />
+                  ) : (
+                    <Plus size={15} strokeWidth={2.25} />
+                  )}
+                </span>
+              </button>
 
-              {/* Conversational Reply Answer Bubble */}
               <div
                 id={panelId}
                 role="region"
@@ -601,16 +621,10 @@ export const Two26BubbleFaq = forwardRef<HTMLDivElement, Two26BubbleFaqProps>(
                 )}
               >
                 <div className="overflow-hidden">
-                  <div className="flex items-end justify-end gap-2.5 pt-1 pl-6 sm:pl-14">
-                    <div className="max-w-2xl rounded-t-[28px] rounded-bl-[28px] rounded-br-none border border-border bg-secondary/75 px-5 py-4 text-sm leading-relaxed text-foreground">
+                  <div className="border-t border-border/60 px-5 pt-4 pb-5 sm:px-6 sm:pl-[80px] sm:pr-14 sm:pb-6">
+                    <div className="max-w-3xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
                       {item.answer}
                     </div>
-                    <span
-                      aria-hidden
-                      className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-[#FF5400] font-mono text-xs font-bold text-white shadow-sm"
-                    >
-                      {item.badgeLabel ?? badgeText}
-                    </span>
                   </div>
                 </div>
               </div>
