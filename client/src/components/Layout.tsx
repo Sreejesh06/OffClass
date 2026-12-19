@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { NotchNavbar } from "./ui/notch-navbar";
-import { Footer } from "./Footer";
 import { AestheticBackground } from "./AestheticBackground";
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -20,12 +19,10 @@ export function Layout({ children }: { children: ReactNode }) {
       <main
         id="main-content"
         tabIndex={-1}
-        className="relative z-10 flex-1 w-full pt-20 md:pt-24 pb-16 outline-none"
+        className="relative z-10 flex-1 w-full pt-20 md:pt-24 pb-20 outline-none"
       >
         {children}
       </main>
-
-      <Footer />
     </div>
   );
 }
