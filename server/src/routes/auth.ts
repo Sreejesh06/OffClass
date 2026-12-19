@@ -15,6 +15,10 @@ import {
 import { SignupPayloadSchema, LoginPayloadSchema, PasswordSchema } from "shared";
 import { requireAuth } from "../middlewares/requireAuth.js";
 import { sendEmail } from "../lib/mailer.js";
+import {
+  buildPasswordResetEmail,
+  buildVerificationEmail,
+} from "../lib/emailTemplates.js";
 import { logAction } from "../lib/audit.js";
 import { z } from "zod";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
@@ -159,12 +163,23 @@ router.post("/signup", ...authGuards, async (req: Request, res: Response): Promi
       return { user: newUser, token };
     });
 
-    const verificationUrl = `${getFrontendBaseUrl()}/verify-email?token=${result.token}`;
+    const portalUrl = getFrontendBaseUrl();
+    const verificationUrl = `${portalUrl}/verify-email?token=${result.token}`;
+    const verificationMail = buildVerificationEmail({
+      name: result.user.name,
+      email: result.user.email,
+      house: result.user.house,
+      verificationUrl,
+      portalUrl,
+      expiresIn: "24 hours",
+      isResend: false,
+    });
     try {
       await sendEmail({
         to: result.user.email,
-        subject: "Verify your Cryptid account",
-        html: `Welcome to Cryptid! Click <a href="${verificationUrl}">here</a> to verify your email.`,
+        subject: verificationMail.subject,
+        html: verificationMail.html,
+        text: verificationMail.text,
       });
     } catch (mailErr) {
       console.warn(
@@ -613,11 +628,22 @@ router.post("/resend-verification", ...authGuards, async (req: Request, res: Res
       },
     });
 
-    const verificationUrl = `${getFrontendBaseUrl()}/verify-email?token=${token}`;
+    const portalUrl = getFrontendBaseUrl();
+    const verificationUrl = `${portalUrl}/verify-email?token=${token}`;
+    const verificationMail = buildVerificationEmail({
+      name: user.name,
+      email: user.email,
+      house: user.house,
+      verificationUrl,
+      portalUrl,
+      expiresIn: "24 hours",
+      isResend: true,
+    });
     await sendEmail({
       to: user.email,
-      subject: "Verify your Cryptid account",
-      html: `Welcome to Cryptid! Click <a href="${verificationUrl}">here</a> to verify your email.`,
+      subject: verificationMail.subject,
+      html: verificationMail.html,
+      text: verificationMail.text,
     });
 
     res.json({
@@ -698,11 +724,21 @@ router.post("/forgot-password", ...authGuards, async (req: Request, res: Respons
       },
     });
 
-    const resetUrl = `${getFrontendBaseUrl()}/reset-password?token=${token}`;
+    const portalUrl = getFrontendBaseUrl();
+    const resetUrl = `${portalUrl}/reset-password?token=${token}`;
+    const resetMail = buildPasswordResetEmail({
+      name: user.name,
+      email: user.email,
+      house: user.house,
+      resetUrl,
+      portalUrl,
+      expiresIn: "1 hour",
+    });
     await sendEmail({
       to: user.email,
-      subject: "Reset your Cryptid password",
-      html: `Click <a href="${resetUrl}">here</a> to reset your password. This link expires in 1 hour.`,
+      subject: resetMail.subject,
+      html: resetMail.html,
+      text: resetMail.text,
     });
 
     res.json({

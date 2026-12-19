@@ -34,7 +34,17 @@ async function getTransporter() {
   return transporter;
 }
 
-export async function sendEmail({ to, subject, html }: { to: string; subject: string; html: string }) {
+export async function sendEmail({
+  to,
+  subject,
+  html,
+  text,
+}: {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+}) {
   if (process.env.NODE_ENV === "test") {
     return { messageId: "test-mock-id", accepted: [to], rejected: [] };
   }
@@ -45,6 +55,7 @@ export async function sendEmail({ to, subject, html }: { to: string; subject: st
       to,
       subject,
       html,
+      ...(text ? { text } : {}),
     });
     
     // For development, log the URL to preview the email
