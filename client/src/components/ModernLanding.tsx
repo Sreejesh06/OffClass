@@ -7,73 +7,52 @@ import { Footer } from './Footer';
 import { AestheticBackground } from './AestheticBackground';
 import { HeroLeaderboardMockup } from './ui/HeroLeaderboardMockup';
 import { HousesShowcase } from './HousesShowcase';
-import { SwapyFeatures } from './SwapyFeatures';
 import { ContributorsSection } from './ContributorsSection';
 import {
-  ClipPortalCallout,
   LandingLenisContext,
-  LenisCascadeDeck,
   LineMaskReveal,
-  StickySplitManifesto,
   useLandingLenis,
 } from './landing';
 import {
   Two26ActionPill,
   Two26BubbleFaq,
-  Two26RibbonMarquee,
   type Two26FaqItem,
 } from '@/components/opensourceui';
 
 gsap.registerPlugin(ScrollTrigger);
-
-const RIBBON_ITEMS = [
-  'STUDENT SKILL PROFILES',
-  'FOUR SPECIALIZATION HOUSES',
-  'ON-CHAIN VERIFICATION',
-  'ANONYMOUS SPEAK UP',
-  'SEMESTER HOUSE CUP',
-] as const;
 
 const FAQ_ITEMS: readonly Two26FaqItem[] = [
   {
     id: 'faq-term-resets',
     tag: 'HOUSE CUP',
     badgeLabel: '01',
-    question: 'Why do leaderboard points reset every semester?',
+    question: 'Why do leaderboard points reset each semester?',
     answer:
-      'If points carried over forever, first-year students could never catch seniors. Resetting the roster-normalized House Cup each term gives every batch a fair shot. Your permanent work, including anchored certificates, CTF wins, and platform history, stays on your profile.',
+      'Resetting the House Cup each term gives first-year students a fair shot alongside seniors. Your profile keeps all your past certificates, CTF wins, and linked accounts permanently.',
   },
   {
     id: 'faq-platform-syncs',
-    tag: 'LINKED PLATFORMS',
+    tag: 'EARNING POINTS',
     badgeLabel: '02',
-    question: 'How do platform syncs work across GitHub, HackTheBox, and Codeforces?',
+    question: 'How do I earn points on Cryptid?',
     answer:
-      'Link your public handles once in your profile. Background jobs run nightly and on demand to sync stats from GitHub, HackTheBox, Codeforces, TryHackMe, LeetCode, and GeeksforGeeks. Automated activity pairs with teacher-approved CTF writeups, workshops, and certifications.',
+      'Link your GitHub, HackTheBox, Codeforces, LeetCode, or GeeksforGeeks handles once in your profile to sync activity automatically. You can also submit CTF wins, workshops, and certificates for teacher approval.',
   },
   {
     id: 'faq-od-redemptions',
-    tag: 'DEPARTMENT PERKS',
+    tag: 'CAMPUS PERKS',
     badgeLabel: '03',
-    question: 'How do On-Duty (OD) pass and perk redemptions stay fair?',
+    question: 'What can I spend my points on?',
     answer:
-      'Every point earned maps to a published rubric value. Redemptions for On-Duty passes, priority CTF seats, workshop slots, and lab access run inside atomic Postgres transactions so points cannot be spent twice. Academic perks go to teachers for recorded sign-off.',
-  },
-  {
-    id: 'faq-polygon-amoy',
-    tag: 'ON-CHAIN VERIFICATION',
-    badgeLabel: '04',
-    question: 'What student data is placed on the Polygon Amoy blockchain?',
-    answer:
-      'No personal information ever touches the blockchain. Postgres stays the campus database. When a high-value credential is approved, the backend creates a SHA-256 hash and anchors only that hash on Polygon Amoy so recruiters can verify it without trusting our server.',
+      'Redeem earned points in the Perks store for On-Duty (OD) passes, priority CTF team seats, workshop slots, and profile badges. Academic perks like OD passes go to faculty for approval.',
   },
   {
     id: 'faq-anonymous-complaints',
-    tag: 'ANONYMOUS SPEAK UP',
-    badgeLabel: '05',
-    question: 'Are anonymous reports really separate from my student account?',
+    tag: 'SPEAK UP',
+    badgeLabel: '04',
+    question: 'Is Speak Up actually anonymous?',
     answer:
-      'Yes. The Speak Up pipeline strips session cookies, JWTs, IP addresses, roll numbers, and exact timestamps before saving a report. Browser-side proof-of-work blocks spam without login, and you get a random tracking code to read faculty replies.',
+      'Yes. You do not need to sign in, and Speak Up never stores your name, email, or roll number. You get a random tracking code so you can check back for a reply later.',
   },
 ];
 
@@ -81,7 +60,7 @@ export const ModernLanding: React.FC = () => {
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const heroSectionRef = useRef<HTMLElement | null>(null);
   const heroCopyDepthRef = useRef<HTMLDivElement | null>(null);
-  const previewTriggerRef = useRef<HTMLDivElement | null>(null);
+  const previewTriggerRef = useRef<HTMLElement | null>(null);
   const previewPortalRef = useRef<HTMLDivElement | null>(null);
 
   const lenisCtx = useLandingLenis({ progressBarRef });
@@ -96,7 +75,7 @@ export const ModernLanding: React.FC = () => {
     return () => window.cancelAnimationFrame(frame);
   }, [prefersReducedMotion, heroMounted]);
 
-  // GPU Hero Depth Scrub + 3-Mode Department Preview Portal Reveal
+  // GPU Hero Depth Scrub + Non-Clipping Live Preview Entrance
   useEffect(() => {
     const copyEl = heroCopyDepthRef.current;
     const portalEl = previewPortalRef.current;
@@ -106,8 +85,8 @@ export const ModernLanding: React.FC = () => {
     const resetStyles = () => {
       if (copyEl) copyEl.style.transform = '';
       if (portalEl) {
-        portalEl.style.clipPath = '';
         portalEl.style.transform = '';
+        portalEl.style.opacity = '';
       }
     };
 
@@ -142,18 +121,16 @@ export const ModernLanding: React.FC = () => {
       const applyPortalFrame = (p: number) => {
         const clamped = Math.max(0, Math.min(1, p));
         if (clamped >= 0.996) {
-          portalEl.style.clipPath = 'inset(0% 0% 0% 0% round 24px)';
-          portalEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
+          portalEl.style.transform = 'translate3d(0, 0, 0)';
+          portalEl.style.opacity = '1';
           return;
         }
         const inv = 1 - clamped;
-        const insetY = inv * 4;
-        const insetX = inv * 3;
-        const radius = 24 + inv * 4;
-        const scale = 0.96 + clamped * 0.04;
+        const offsetY = inv * 24;
+        const opacity = 0.88 + clamped * 0.12;
 
-        portalEl.style.clipPath = `inset(${insetY.toFixed(3)}% ${insetX.toFixed(3)}% ${insetY.toFixed(3)}% ${insetX.toFixed(3)}% round ${radius.toFixed(2)}px)`;
-        portalEl.style.transform = `translate3d(0, 0, 0) scale(${scale.toFixed(4)})`;
+        portalEl.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
+        portalEl.style.opacity = opacity.toFixed(3);
       };
 
       applyPortalFrame(0);
@@ -167,9 +144,9 @@ export const ModernLanding: React.FC = () => {
         },
         scrollTrigger: {
           trigger: triggerEl,
-          start: 'top 86%',
-          end: 'top 22%',
-          scrub: 0.4,
+          start: 'top 90%',
+          end: 'top 38%',
+          scrub: 0.35,
           invalidateOnRefresh: true,
         },
       });
@@ -214,20 +191,20 @@ export const ModernLanding: React.FC = () => {
         <NotchNavbar />
 
         <main id="main-content" tabIndex={-1} className="w-full flex-1 outline-none">
-          {/* 1. EDITORIAL DARK HERO STAGE + LIVE DEPARTMENT PREVIEW PORTAL */}
+          {/* 1. HERO STAGE */}
           <section
             ref={heroSectionRef}
-            className="relative overflow-hidden bg-[#0B0A09] pt-28 pb-16 text-[#F4EFEA] sm:pt-32 md:pt-36 md:pb-24"
+            className="relative flex min-h-[min(860px,calc(100svh-16px))] flex-col justify-center overflow-hidden border-b border-white/10 bg-[#0B0A09] pt-28 pb-16 text-[#F4EFEA] sm:pt-32 md:pt-36 md:pb-20"
           >
-            <AestheticBackground variant="hero" fadeToBackground />
+            <AestheticBackground variant="hero" />
 
-            <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6">
               <div className="flex flex-col items-center text-center">
                 <div
                   ref={heroCopyDepthRef}
                   className="flex flex-col items-center will-change-transform"
                 >
-                  {/* Calm Mono Department Eyebrow */}
+                  {/* Department Eyebrow */}
                   <div
                     style={
                       prefersReducedMotion
@@ -249,7 +226,7 @@ export const ModernLanding: React.FC = () => {
                     </span>
                   </div>
 
-                  {/* Crimson Pro Display Headline */}
+                  {/* Display Headline */}
                   <LineMaskReveal
                     as="h1"
                     baseDelayMs={40}
@@ -270,16 +247,16 @@ export const ModernLanding: React.FC = () => {
                         ? undefined
                         : { transitionDelay: '130ms' }
                     }
-                    className={`mx-auto mt-6 max-w-[58ch] text-base font-normal leading-relaxed text-[#EBE5DD] drop-shadow-[0_1px_14px_rgba(0,0,0,0.65)] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none sm:text-lg md:text-[1.125rem] [text-wrap:pretty] ${
+                    className={`mx-auto mt-6 max-w-[56ch] text-base font-normal leading-relaxed text-[#EBE5DD] drop-shadow-[0_1px_14px_rgba(0,0,0,0.65)] transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none sm:text-lg md:text-[1.125rem] [text-wrap:pretty] ${
                       heroEntranceVisible
                         ? '[transform:translate3d(0,0,0)] opacity-100'
                         : '[transform:translate3d(0,12px,0)] opacity-0'
                     }`}
                   >
-                    Track GitHub, HackTheBox, and Codeforces work across four cybersecurity houses. Earn points for verified achievements, redeem On-Duty passes, and share tamper-proof credentials.
+                    Your department dashboard for GitHub, HackTheBox, and Codeforces. Earn points for your house, claim On-Duty passes, and share verified certificates.
                   </p>
 
-                  {/* Primary & Secondary Actions (Scoped High-Contrast for Dark Stage) */}
+                  {/* Primary & Secondary Actions */}
                   <div
                     className={`mt-9 flex flex-wrap items-center justify-center gap-3.5 transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
                       heroEntranceVisible
@@ -306,63 +283,103 @@ export const ModernLanding: React.FC = () => {
                   </div>
                 </div>
 
-                {/* 3-Mode Live Department Preview Portal */}
-                <div
-                  ref={previewTriggerRef}
-                  className="mt-14 w-full max-w-6xl text-left text-foreground md:mt-16"
-                >
-                  <div
-                    ref={previewPortalRef}
-                    className="w-full rounded-[24px] ring-1 ring-white/12 shadow-[0_28px_80px_-20px_rgba(0,0,0,0.75)] will-change-[transform,clip-path]"
-                  >
-                    <HeroLeaderboardMockup />
+                {/* Compact Department Highlights */}
+                <div className="mt-14 w-full max-w-4xl border-t border-white/14 pt-6 sm:mt-16">
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-4 text-left sm:grid-cols-4">
+                    <div>
+                      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FF8C4B]">
+                        4 Houses
+                      </p>
+                      <p className="mt-1 text-xs font-medium text-[#E8E2DA]">
+                        Red, Blue, Green, and Purple
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FF8C4B]">
+                        Auto Sync
+                      </p>
+                      <p className="mt-1 text-xs font-medium text-[#E8E2DA]">
+                        GitHub, HackTheBox, Codeforces
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FF8C4B]">
+                        Campus Perks
+                      </p>
+                      <p className="mt-1 text-xs font-medium text-[#E8E2DA]">
+                        OD passes, seats, and badges
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FF8C4B]">
+                        Speak Up
+                      </p>
+                      <p className="mt-1 text-xs font-medium text-[#E8E2DA]">
+                        Private anonymous feedback
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </section>
 
-          {/* 2. VELOCITY-REACTIVE RIBBON MARQUEE */}
-          <div className="relative z-20 bg-background py-6 sm:py-8">
-            <Two26RibbonMarquee items={RIBBON_ITEMS} />
-          </div>
-
-          {/* 3. STICKY SPLIT MANIFESTO */}
-          <StickySplitManifesto />
-
-          {/* 4. 4-HOUSE CYBER ARCHITECTURE */}
-          <HousesShowcase />
-
-          {/* 5. 5-CARD DIAGONAL STICKY CASCADE */}
-          <LenisCascadeDeck />
-
-          {/* 6. MULTI-PLATFORM TELEMETRY BENTO */}
-          <SwapyFeatures />
-
-          {/* 7. FAQ SECTION */}
+          {/* 2. LIVE DEPARTMENT PREVIEW */}
           <section
-            id="faq"
-            className="mx-auto max-w-5xl px-4 py-20 sm:px-6 md:py-28"
+            ref={previewTriggerRef}
+            aria-label="Live department preview"
+            className="mx-auto w-full max-w-7xl px-4 pt-14 pb-16 sm:px-6 md:pt-20 md:pb-24"
           >
-            <div className="mb-12 flex flex-col items-start justify-between gap-4 border-b border-border pb-8 md:flex-row md:items-end">
+            <div className="mb-8 flex flex-col items-start justify-between gap-4 md:mb-10 md:flex-row md:items-end">
               <div>
                 <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   <span className="size-1.5 rounded-full bg-[#FF5400]" aria-hidden="true" />
-                  Frequently Asked Questions
+                  Live Dashboard
+                </span>
+                <h2 className="mt-2.5 font-display-condensed text-3xl font-bold tracking-tight text-foreground sm:text-4xl md:text-5xl">
+                  Standings, profiles, and <span className="italic text-[#FF5400]">verified certificates.</span>
+                </h2>
+              </div>
+              <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+                Switch tabs below to see current house points, a student profile example, or look up a certificate ID.
+              </p>
+            </div>
+
+            <div
+              ref={previewPortalRef}
+              className="w-full will-change-[transform,opacity]"
+            >
+              <HeroLeaderboardMockup />
+            </div>
+          </section>
+
+          {/* 3. FOUR HOUSES */}
+          <HousesShowcase />
+
+          {/* 4. QUICK FAQ */}
+          <section
+            id="faq"
+            className="mx-auto max-w-5xl px-4 py-16 sm:px-6 md:py-24"
+          >
+            <div className="mb-10 flex flex-col items-start justify-between gap-4 border-b border-border pb-7 md:flex-row md:items-end">
+              <div>
+                <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                  <span className="size-1.5 rounded-full bg-[#FF5400]" aria-hidden="true" />
+                  Quick Answers
                 </span>
                 <LineMaskReveal
                   as="h2"
-                  className="mt-3 font-display-condensed text-4xl font-bold text-foreground sm:text-5xl md:text-6xl"
+                  className="mt-2.5 font-display-condensed text-4xl font-bold text-foreground sm:text-5xl"
                   lines={[
                     <span key="faq-heading">
-                      Things you <span className="italic text-[#FF5400]">might</span> ask.
+                      Common <span className="italic text-[#FF5400]">questions.</span>
                     </span>,
                   ]}
                 />
               </div>
 
               <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-                Straight answers on how semester points, linked platforms, department perks, and anonymous reporting work on campus.
+                How semester points, linked accounts, perks, and anonymous reporting work.
               </p>
             </div>
 
@@ -373,12 +390,11 @@ export const ModernLanding: React.FC = () => {
             />
           </section>
 
-          {/* 8. NOTARY CALLOUT + DEPARTMENT BUILDERS */}
-          <ClipPortalCallout />
+          {/* 5. STUDENT BUILDERS */}
           <ContributorsSection />
         </main>
 
-        {/* 9. FOOTER */}
+        {/* 6. FOOTER */}
         <Footer />
       </div>
     </LandingLenisContext.Provider>

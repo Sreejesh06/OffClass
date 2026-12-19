@@ -63,14 +63,14 @@ const DOSSIER_SPECIMEN_DECK: readonly StackedCardItem[] = [
   {
     id: 'dossier-primary',
     badge: 'STUDENT PROFILE',
-    title: 'Proof-of-Work Student Profile',
-    subtitle: 'Linked Platforms + Faculty Review',
+    title: 'Public Student Profile',
+    subtitle: 'Linked Accounts + Faculty Review',
     description:
-      'Every student builds a public record combining linked platform stats, semester house points, and verified credentials.',
-    meta: '6 PLATFORMS',
+      'Every student builds a public profile combining linked platform stats, semester house points, and verified certificates.',
+    meta: '5 PLATFORMS',
     accentColor: '#FF5400',
-    tags: ['GitHub', 'HackTheBox', 'Codeforces', 'Polygon Amoy'],
-    avatarText: 'PW',
+    tags: ['GitHub', 'HackTheBox', 'Codeforces', 'Certificates'],
+    avatarText: 'SP',
   },
   {
     id: 'dossier-layer-2',
@@ -79,8 +79,8 @@ const DOSSIER_SPECIMEN_DECK: readonly StackedCardItem[] = [
   },
   {
     id: 'dossier-layer-3',
-    title: 'SHA-256 Anchored Certs',
-    meta: '0 PII',
+    title: 'Verified Certificates',
+    meta: 'SHAREABLE',
   },
 ];
 
@@ -265,7 +265,7 @@ export function HeroLeaderboardMockup() {
                 )}
               </div>
 
-              <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
+              <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-muted-foreground tabular-nums">
                 {houseStandings.total.toLocaleString()} total verified pts
               </span>
             </div>
@@ -546,10 +546,10 @@ export function HeroLeaderboardMockup() {
                       title: entries[0].name,
                       subtitle: 'Verified Student Profile',
                       description:
-                        'Public proof-of-work record compiling synced platform activity, semester house points, and anchored certificates.',
+                        'Public student profile combining linked platform activity, semester house points, and teacher-approved certificates.',
                       meta: `${entries[0].points.toLocaleString()} PTS`,
                       accentColor: resolveHousePalette(entries[0].house).color,
-                      tags: ['Linked Platforms', 'House Cup', 'SHA-256 Hash'],
+                      tags: ['Linked Accounts', 'House Cup', 'Verified Certs'],
                       avatarText: entries[0].name.slice(0, 2).toUpperCase(),
                     }
                   : DOSSIER_SPECIMEN_DECK[0]
@@ -578,10 +578,10 @@ export function HeroLeaderboardMockup() {
                   <IdVerifiedIcon size={16} />
                 </div>
                 <p className="font-mono text-xs font-bold text-foreground tabular-nums">
-                  6 Live Syncs
+                  Auto Account Sync
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  GitHub commits, HTB roots, Codeforces rating, TryHackMe, LeetCode, and GFG stats.
+                  GitHub commits, HackTheBox progress, Codeforces rating, LeetCode, and GFG stats.
                 </p>
               </div>
 
@@ -590,10 +590,10 @@ export function HeroLeaderboardMockup() {
                   <FileCheckIcon size={16} />
                 </div>
                 <p className="font-mono text-xs font-bold text-foreground tabular-nums">
-                  Audited Deltas
+                  Clear Point History
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Every +pts or -pts entry logs a rubric reason and teacher sign-off timestamp.
+                  Every point added or spent shows the exact reason and faculty approval date.
                 </p>
               </div>
 
@@ -602,10 +602,10 @@ export function HeroLeaderboardMockup() {
                   <ShieldCheckIcon size={16} />
                 </div>
                 <p className="font-mono text-xs font-bold text-foreground tabular-nums">
-                  0 PII Anchors
+                  Shareable Certificates
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  High-tier certifications export a SHA-256 verification link backed by Polygon Amoy.
+                  Approved certificates include a public verification link recruiters can check anytime.
                 </p>
               </div>
             </div>
@@ -632,16 +632,16 @@ export function HeroLeaderboardMockup() {
           <div className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6 lg:col-span-5">
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary px-3 py-1 font-mono text-[11px] font-semibold text-foreground">
               <QrCodeScanIcon size={14} className="text-[#FF5400]" />
-              <span>Recruiter Credential Check</span>
+              <span>Certificate Check</span>
             </div>
 
             <h3 className="font-display-condensed text-2xl sm:text-3xl font-bold text-foreground">
-              Verify an achievement UUID{' '}
-              <span className="italic text-[#FF5400]">independently</span>.
+              Verify any certificate ID{' '}
+              <span className="italic text-[#FF5400]">in seconds</span>.
             </h3>
 
             <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
-              Recruiters never need a Cryptid login. Paste any credential UUID from a student&apos;s profile or resume to compare its SHA-256 hash against the Polygon Amoy contract.
+              Recruiters do not need a login. Paste any certificate ID from a student&apos;s profile or resume to confirm it was officially approved by the department.
             </p>
 
             <form onSubmit={handleVerifySubmit} className="space-y-3 pt-1">
@@ -650,27 +650,27 @@ export function HeroLeaderboardMockup() {
                   htmlFor="hero-notary-uuid"
                   className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
                 >
-                  Credential or Achievement UUID
+                  Certificate or Achievement ID
                 </label>
                 <input
                   id="hero-notary-uuid"
                   type="text"
                   value={credentialUuid}
                   onChange={(e) => setCredentialUuid(e.target.value)}
-                  placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000"
+                  placeholder="Paste certificate ID here"
                   className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 font-mono text-xs text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:border-[#FF5400] focus-visible:ring-2 focus-visible:ring-[#FF5400]/25 tabular-nums"
                 />
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
                 <Two26ActionPill type="submit" variant="vermilion" size="md">
-                  {credentialUuid.trim() ? 'Verify UUID now' : 'Open Verifier'}
+                  {credentialUuid.trim() ? 'Check ID now' : 'Open Verifier'}
                 </Two26ActionPill>
                 <Link
                   to="/verify"
                   className="px-2 font-mono text-xs font-semibold text-muted-foreground underline-offset-4 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:text-foreground hover-fine:hover:underline"
                 >
-                  Interactive tamper simulator →
+                  Go to verification page →
                 </Link>
               </div>
             </form>

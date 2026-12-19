@@ -85,7 +85,7 @@ export const Footer: React.FC = () => {
               </h2>
 
               <p className="mt-4 max-w-xl text-base md:text-lg font-medium leading-relaxed text-[#0A0A0A]/85">
-                Real commits, CTF solves, and faculty-verified credentials across four specialization houses. Built by students, zero spreadsheets.
+                Track GitHub commits, CTF wins, and approved certificates across all four houses. Built by students, without spreadsheets.
               </p>
             </div>
 
@@ -220,13 +220,13 @@ export const Footer: React.FC = () => {
                 to="/complaints"
                 className="underline-offset-4 hover-fine:hover:underline"
               >
-                Anonymous Grievance Policy
+                Anonymous Speak Up
               </Link>
               <Link
                 to="/verify"
                 className="underline-offset-4 hover-fine:hover:underline"
               >
-                On-Chain Verification
+                Verify Certificates
               </Link>
             </div>
           </div>

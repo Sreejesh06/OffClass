@@ -5,7 +5,6 @@ import {
   AnnotatedText,
   DotGridPattern,
   Two26ActionPill,
-  Two26StickerPill,
 } from '@/components/opensourceui';
 import {
   BadgeCheckIcon,
@@ -37,12 +36,8 @@ const NOTARY_GUARANTEES = [
 ] as const;
 
 /**
- * `lenis.dev` Section 3 / FreeFrontend `clip-path` Expanding Portal Callout.
- * Scrubs smoothly on GPU compositor from:
- *   `clip-path: inset(8% 10% 8% 10% round 36px)` + `scale(0.95)`
- * to:
- *   `clip-path: inset(0% 0% 0% 0% round 28px)` + `scale(1)`
- * as the callout enters the viewport.
+ * Non-clipping scroll-revealed dark callout highlighting Cryptid's zero-PII
+ * on-chain verification pipeline.
  */
 export function ClipPortalCallout() {
   const prefersReducedMotion = usePrefersReducedMotion();
@@ -55,21 +50,19 @@ export function ClipPortalCallout() {
     if (!portalEl || !triggerEl) return;
 
     if (prefersReducedMotion) {
-      portalEl.style.clipPath = 'none';
       portalEl.style.transform = 'none';
+      portalEl.style.opacity = '1';
       return;
     }
 
     const applyFrame = (p: number) => {
       const clamped = Math.max(0, Math.min(1, p));
       const inv = 1 - clamped;
-      const insetY = inv * 8;
-      const insetX = inv * 10;
-      const radius = 28 + inv * 8;
-      const scale = 0.95 + clamped * 0.05;
+      const offsetY = inv * 20;
+      const scale = 0.98 + clamped * 0.02;
 
-      portalEl.style.clipPath = `inset(${insetY.toFixed(3)}% ${insetX.toFixed(3)}% ${insetY.toFixed(3)}% ${insetX.toFixed(3)}% round ${radius.toFixed(2)}px)`;
-      portalEl.style.transform = `translate3d(0, 0, 0) scale(${scale.toFixed(4)})`;
+      portalEl.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+      portalEl.style.opacity = (0.9 + clamped * 0.1).toFixed(3);
     };
 
     applyFrame(0);
@@ -84,8 +77,8 @@ export function ClipPortalCallout() {
       scrollTrigger: {
         trigger: triggerEl,
         start: 'top 90%',
-        end: 'top 30%',
-        scrub: 0.45,
+        end: 'top 35%',
+        scrub: 0.4,
         invalidateOnRefresh: true,
       },
     });
@@ -93,8 +86,8 @@ export function ClipPortalCallout() {
     return () => {
       tween.scrollTrigger?.kill();
       tween.kill();
-      portalEl.style.clipPath = '';
       portalEl.style.transform = '';
+      portalEl.style.opacity = '';
     };
   }, [prefersReducedMotion]);
 
@@ -106,7 +99,7 @@ export function ClipPortalCallout() {
     >
       <div
         ref={portalRef}
-        className="overflow-hidden rounded-[28px] border border-[#2A2523] bg-[#0F0E0D] text-[#F4EFEA] shadow-matte-lg will-change-[transform,clip-path] dark:border-border dark:bg-[#181615]"
+        className="overflow-hidden rounded-[28px] border border-[#2A2523] bg-[#0F0E0D] text-[#F4EFEA] shadow-matte-lg will-change-[transform,opacity] dark:border-border dark:bg-[#181615]"
       >
         <DotGridPattern
           cellSize={24}
@@ -117,15 +110,12 @@ export function ClipPortalCallout() {
         >
           <div className="mx-auto flex max-w-4xl flex-col items-center text-center">
             <div className="mb-6 flex flex-wrap items-center justify-center gap-2.5">
-              <Two26StickerPill
-                tone="vermilion"
-                tilt="left"
-                icon={<ShieldCheckIcon size={14} />}
-              >
-                On-Chain Verification
-              </Two26StickerPill>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FF5400]/35 bg-[#FF5400]/14 px-3.5 py-1.5 font-mono text-xs font-semibold text-[#FF8C4B]">
+                <ShieldCheckIcon size={14} />
+                <span>On-Chain Verification</span>
+              </span>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 font-mono text-xs font-semibold text-[#F4EFEA]">
-                <QrCodeScanIcon size={14} className="text-[#FF5400]" />
+                <QrCodeScanIcon size={14} className="text-[#FF8C4B]" />
                 <span>Recruiter-Ready Audit</span>
               </span>
             </div>

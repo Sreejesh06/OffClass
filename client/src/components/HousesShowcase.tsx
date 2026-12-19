@@ -68,14 +68,14 @@ export const HousesShowcase: React.FC<HousesShowcaseProps> = ({
         <div className="mb-10 flex flex-col items-start justify-between gap-6 lg:mb-12 lg:flex-row lg:items-end">
           <div className="max-w-2xl space-y-3">
             <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-              Department Architecture &middot; 4 Specialization Houses
+              Four Houses
             </p>
             <h2 className="font-display-condensed text-4xl font-bold tracking-[-0.025em] text-foreground sm:text-5xl md:text-6xl">
-              Four domains.{' '}
-              <span className="italic text-foreground/85">One cyber campus.</span>
+              Four houses.{' '}
+              <span className="italic text-foreground/85">One campus.</span>
             </h2>
             <p className="max-w-[58ch] font-sans text-base leading-relaxed text-muted-foreground sm:text-lg [text-wrap:pretty]">
-              Every student joins Red, Blue, Green, or Purple House to build depth in a cybersecurity track and compete in a roster-normalized semester cup.
+              Every student joins Red, Blue, Green, or Purple House to focus on a security track and compete in the semester cup.
             </p>
           </div>
 
