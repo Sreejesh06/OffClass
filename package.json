@@ -8,7 +8,7 @@
     "dev": "pnpm --parallel --filter server --filter client dev",
     "dev:infra": "docker compose -f docker-compose.dev.yml up -d",
     "build": "pnpm --filter shared --if-present build && pnpm --filter server exec prisma generate && pnpm --filter server build && pnpm --filter client build",
-    "vercel-build": "pnpm --filter server exec prisma generate && pnpm --filter server build && pnpm --filter client build",
+    "vercel-build": "if [ \"$VERCEL_ENV\" = \"production\" ]; then pnpm --filter server exec prisma migrate deploy; fi && pnpm --filter server exec prisma generate && pnpm --filter server build && pnpm --filter client build",
     "typecheck": "pnpm --filter shared typecheck && pnpm --filter server exec prisma generate && pnpm --filter server typecheck && pnpm --filter client exec tsc -b --noEmit",
     "test": "pnpm --filter server exec vitest run && pnpm --filter client run test:a11y",
     "test:e2e": "pnpm --filter e2e test",
