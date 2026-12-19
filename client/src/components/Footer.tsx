@@ -31,7 +31,7 @@ const EXTERNAL_LINKS = [
   },
   {
     label: "GitHub Repository",
-    href: "https://github.com/Sreejesh06/Cryptid",
+    href: "https://github.com/Sreejesh06/OffClass",
   },
   {
     label: "Sri Eshwar Portal",

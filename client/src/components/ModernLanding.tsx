@@ -4,6 +4,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { NotchNavbar } from './ui/notch-navbar';
 import { Footer } from './Footer';
+import { GitHubStarButton } from './GitHubStarButton';
 import { AestheticBackground } from './AestheticBackground';
 import { HeroLeaderboardMockup } from './ui/HeroLeaderboardMockup';
 import { HousesShowcase } from './HousesShowcase';
@@ -272,14 +273,7 @@ export const ModernLanding: React.FC = () => {
                     >
                       Open your profile
                     </Two26ActionPill>
-                    <Two26ActionPill
-                      to="/leaderboard"
-                      variant="surface"
-                      size="lg"
-                      className="border-white/22 bg-[#141312]/80 text-[#F4EFEA] backdrop-blur-md hover-fine:hover:border-white/40 hover-fine:hover:bg-[#1C1A19]/90 dark:border-white/22 dark:bg-[#141312]/80 dark:text-[#F4EFEA]"
-                    >
-                      View standings
-                    </Two26ActionPill>
+                    <GitHubStarButton />
                   </div>
                 </div>
 
