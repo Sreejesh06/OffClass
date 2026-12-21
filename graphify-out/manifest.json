@@ -192,9 +192,9 @@
     "semantic_hash": ""
   },
   "client/src/pages/Redeem.tsx": {
-    "mtime": 1797832503.8272707,
-    "seen": 1797832669.635573,
-    "ast_hash": "b25a6027f5b103e2440f0b5cb3037ebd",
+    "mtime": 1797872067.0289464,
+    "seen": 1797872115.151664,
+    "ast_hash": "3b5f7ad5201394289a2952bfbeebb4c2",
     "semantic_hash": ""
   },
   "e2e/global.setup.ts": {
@@ -1554,9 +1554,9 @@
     "semantic_hash": ""
   },
   "client/src/components/ManagePerkModal.tsx": {
-    "mtime": 1797829786.292247,
-    "seen": 1797830001.462479,
-    "ast_hash": "0d5f5e79a09c0606629d6e09637749ce",
+    "mtime": 1797872067.0529141,
+    "seen": 1797872115.1479192,
+    "ast_hash": "ed9fee9cf41614abec2720360d16c512",
     "semantic_hash": ""
   },
   "client/src/components/NotificationBell.tsx": {
@@ -2502,39 +2502,39 @@
     "semantic_hash": ""
   },
   "client/public/assets/perks/ctf-priority-slot.jpg": {
-    "mtime": 1797829868.7217045,
-    "seen": 1797830001.475571,
-    "ast_hash": "acba8312e55b485eed1c0ab310a8660d",
+    "mtime": 1797872066.5952523,
+    "seen": 1797872115.156946,
+    "ast_hash": "a3a24757d6ea457e99482a37723b4f57",
     "semantic_hash": ""
   },
   "client/public/assets/perks/leave-flex.jpg": {
-    "mtime": 1797829868.8031735,
-    "seen": 1797830001.4755719,
-    "ast_hash": "f3c3eb7496a522224fd07b8f1c2c699e",
+    "mtime": 1797872066.7237425,
+    "seen": 1797872115.156947,
+    "ast_hash": "fe554ff276b306a772e29cc980f0bbe6",
     "semantic_hash": ""
   },
   "client/public/assets/perks/leave-full-day.jpg": {
-    "mtime": 1797829868.9105875,
-    "seen": 1797830001.475573,
-    "ast_hash": "c06b6ee1d6b9e56d0dd77682ed2e3b98",
+    "mtime": 1797872066.8714213,
+    "seen": 1797872115.1569479,
+    "ast_hash": "429ce09e60bb1ca9d64f658dd6558f8e",
     "semantic_hash": ""
   },
   "client/public/assets/perks/od-full-day.jpg": {
-    "mtime": 1797829868.86966,
-    "seen": 1797830001.475574,
-    "ast_hash": "3e9d4c68a27ad70b61e8be97fde93864",
+    "mtime": 1797872066.8282661,
+    "seen": 1797872115.156949,
+    "ast_hash": "83cf6ade63fbd39a0515280b659cd4f0",
     "semantic_hash": ""
   },
   "client/public/assets/perks/od-half-day.jpg": {
-    "mtime": 1797829868.7362888,
-    "seen": 1797830001.475575,
-    "ast_hash": "45ad52f82071d6904612ff5a96f34475",
+    "mtime": 1797872066.6724002,
+    "seen": 1797872115.15695,
+    "ast_hash": "e0eb1c78bb55ae5bad2e1678b4847948",
     "semantic_hash": ""
   },
   "client/public/assets/perks/placement-referral.jpg": {
-    "mtime": 1797829868.9296083,
-    "seen": 1797830001.4755762,
-    "ast_hash": "d69e7d16fe4974f50fa5658a6854475a",
+    "mtime": 1797872078.3297095,
+    "seen": 1797872115.156951,
+    "ast_hash": "dfb3475ccfecc51c030864dbe004ae67",
     "semantic_hash": ""
   },
   "server/src/__tests__/achievementScoring.test.ts": {

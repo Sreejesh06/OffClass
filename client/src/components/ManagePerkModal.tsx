@@ -93,6 +93,15 @@ export interface ManagePerkModalProps {
   perk?: EditablePerk | null;
 }
 
+const PERK_ASSET_VERSION = '2';
+
+function withPerkAssetVersion(url: string): string {
+  const trimmed = url.trim();
+  return /^\/assets\/perks\/[^?]+$/i.test(trimmed)
+    ? `${trimmed}?v=${PERK_ASSET_VERSION}`
+    : trimmed;
+}
+
 function ThumbnailPreset({
   url,
   label,
@@ -123,7 +132,7 @@ function ThumbnailPreset({
       <div className={cn('relative aspect-[16/10] w-full bg-gradient-to-br', gradient)}>
         {!failed ? (
           <img
-            src={url}
+            src={withPerkAssetVersion(url)}
             alt={label}
             onError={() => setFailed(true)}
             className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04] motion-reduce:transform-none"

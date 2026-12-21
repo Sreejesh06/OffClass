@@ -219,6 +219,15 @@ function isFullDayPerk(name: string): boolean {
   return /full[- ]?day/i.test(name);
 }
 
+const PERK_ASSET_VERSION = '2';
+
+function withPerkAssetVersion(url: string): string {
+  const trimmed = url.trim();
+  return /^\/assets\/perks\/[^?]+$/i.test(trimmed)
+    ? `${trimmed}?v=${PERK_ASSET_VERSION}`
+    : trimmed;
+}
+
 function getFallbackImageForPerk(perk: Pick<Perk, 'name' | 'category'>): string {
   const fullDay = isFullDayPerk(perk.name);
   switch ((perk.category ?? 'GENERAL').toUpperCase()) {
@@ -448,7 +457,8 @@ function PerkCardImage({
   isTermLimitReached: boolean;
 }) {
   const meta = getCategoryMeta(perk.category);
-  const src = perk.imageUrl?.trim() || getFallbackImageForPerk(perk);
+  const rawSrc = perk.imageUrl?.trim() || getFallbackImageForPerk(perk);
+  const src = withPerkAssetVersion(rawSrc);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const imageFailed = failedSrc === src;
   const isLowStock =
@@ -483,7 +493,7 @@ function PerkCardImage({
       {/* Directional dark scrim for AA+ contrast over cover artwork */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/90 via-[#0B0A09]/35 to-[#0B0A09]/45"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0A09]/82 via-[#0B0A09]/14 to-[#0B0A09]/38"
       />
 
       {/* Top row: Category badge + Stock badge */}
