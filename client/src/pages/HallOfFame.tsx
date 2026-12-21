@@ -162,7 +162,7 @@ export function HallOfFame() {
           <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
             <div className="max-w-3xl space-y-4">
               <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D6CFC7]">
-                Hall of Fame &middot; Department Highlights
+                Department of CSE (Cybersecurity) &middot; SECE
               </p>
 
               <h1 className="font-display-condensed text-4xl font-bold leading-[0.98] tracking-[-0.026em] text-[#F4EFEA] sm:text-5xl md:text-6xl">
@@ -171,7 +171,7 @@ export function HallOfFame() {
               </h1>
 
               <p className="max-w-[58ch] font-sans text-base leading-relaxed text-[#D6CFC7] sm:text-lg [text-wrap:pretty]">
-                National CTF placements, hackathon wins, security research, and student highlights from the department.
+                Verified internships, CTF podiums, industry certifications, OWASP chapter milestones, and faculty highlights from Sri Eshwar College of Engineering.
               </p>
             </div>
 
@@ -185,6 +185,15 @@ export function HallOfFame() {
                   <span>Add highlight</span>
                 </RouterLink>
               )}
+              <a
+                href="https://www.linkedin.com/company/department-of-cse-cybersecurity/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-5 py-2.5 font-sans text-sm font-semibold text-[#F4EFEA] transition-colors duration-150 hover-fine:hover:border-white/35 hover-fine:hover:bg-white/12 motion-reduce:transition-none"
+              >
+                <span>Department LinkedIn</span>
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </a>
               <RouterLink
                 to="/leaderboard"
                 className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-5 py-2.5 font-sans text-sm font-semibold text-[#F4EFEA] transition-colors duration-150 hover-fine:hover:border-white/35 hover-fine:hover:bg-white/12 motion-reduce:transition-none"
@@ -343,13 +352,21 @@ export function HallOfFame() {
                 className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-out)] hover-fine:hover:-translate-y-0.5 hover-fine:hover:border-foreground/30 focus-within:ring-2 focus-within:ring-primary/50 motion-reduce:transition-none"
               >
                 {/* Media Frame */}
-                <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden border-b border-border bg-[#0B0A09]">
+                <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden border-b border-border bg-[#0B0A09]">
                   {spotlight.image ? (
-                    <img
-                      src={spotlight.image}
-                      alt={spotlight.title}
-                      className="h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-out)] hover-fine:group-hover:scale-[1.02] motion-reduce:transform-none motion-reduce:transition-none"
-                    />
+                    <>
+                      <img
+                        src={spotlight.image}
+                        alt=""
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-xl"
+                      />
+                      <img
+                        src={spotlight.image}
+                        alt={spotlight.title}
+                        className="relative z-10 h-full w-full object-contain transition-transform duration-300 ease-[var(--ease-out)] hover-fine:group-hover:scale-[1.02] motion-reduce:transform-none motion-reduce:transition-none"
+                      />
+                    </>
                   ) : (
                     <div className="relative flex h-full w-full flex-col items-center justify-center gap-2.5 overflow-hidden bg-[#0B0A09] p-6 text-center text-[#F4EFEA]">
                       <img
@@ -372,7 +389,7 @@ export function HallOfFame() {
                   )}
 
                   {spotlight.cashPrize && (
-                    <span className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0B0A09]/90 px-3 py-1 font-mono text-xs font-semibold text-[#F4EFEA] tabular-nums">
+                    <span className="absolute top-4 right-4 z-20 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0B0A09]/90 px-3 py-1 font-mono text-xs font-semibold text-[#F4EFEA] tabular-nums">
                       <Award01Icon size={14} className="text-[#FF5400]" />
                       <span>{spotlight.cashPrize}</span>
                     </span>
@@ -482,11 +499,17 @@ export function HallOfFame() {
           {selectedSpotlight && (
             <div>
               {selectedSpotlight.image && (
-                <div className="aspect-[16/9] w-full overflow-hidden border-b border-border bg-[#0B0A09]">
+                <div className="relative flex max-h-[480px] w-full items-center justify-center overflow-hidden border-b border-border bg-[#0B0A09] p-3">
+                  <img
+                    src={selectedSpotlight.image}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-xl"
+                  />
                   <img
                     src={selectedSpotlight.image}
                     alt={selectedSpotlight.title}
-                    className="h-full w-full object-cover"
+                    className="relative z-10 max-h-[456px] w-auto rounded-xl object-contain"
                   />
                 </div>
               )}

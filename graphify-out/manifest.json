@@ -168,9 +168,9 @@
     "semantic_hash": ""
   },
   "client/src/pages/HallOfFame.tsx": {
-    "mtime": 1797685183.173273,
-    "seen": 1797685877.262523,
-    "ast_hash": "f4abae3b34ebcb0359828a2bad4af9b3",
+    "mtime": 1797860648.499045,
+    "seen": 1797860711.481376,
+    "ast_hash": "f5b8b76105b4aaa3f0117b0b99ea97be",
     "semantic_hash": ""
   },
   "client/src/pages/Leaderboard.tsx": {
@@ -1620,9 +1620,9 @@
     "semantic_hash": ""
   },
   "server/src/routes/spotlights.ts": {
-    "mtime": 1797685075.6896944,
-    "seen": 1797685877.265749,
-    "ast_hash": "bdd9ddaf429b17f20fef808802b79e31",
+    "mtime": 1797860648.4817486,
+    "seen": 1797860711.4849331,
+    "ast_hash": "6c71168d16b04813ee992ca189956329",
     "semantic_hash": ""
   },
   "AUDIT_REPORT.md": {
@@ -2553,6 +2553,96 @@
     "mtime": 1797846564.4085758,
     "seen": 1797846824.580655,
     "ast_hash": "050ed7bc3714b5379b557eb182e10e27",
+    "semantic_hash": ""
+  },
+  "server/src/__tests__/spotlights.test.ts": {
+    "mtime": 1797860648.5129268,
+    "seen": 1797860711.48347,
+    "ast_hash": "51befae2efca2bff14aaab7872701e44",
+    "semantic_hash": ""
+  },
+  "server/src/lib/defaultSpotlights.ts": {
+    "mtime": 1797860666.7205288,
+    "seen": 1797860711.483818,
+    "ast_hash": "8de31edd7dd4c28bc82fca3f3ef44e6f",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/anthropic-cca-aswin.jpg": {
+    "mtime": 1797860600.7887907,
+    "seen": 1797860711.4869928,
+    "ast_hash": "4939217266c15335a9b5e30dc9061e30",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/anthropic-ccd-sreejesh.jpg": {
+    "mtime": 1797860600.6851695,
+    "seen": 1797860711.486994,
+    "ast_hash": "83dce4a3ef972012eb580cc5865065f2",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/aws-cloud-practitioner.jpg": {
+    "mtime": 1797860600.5485113,
+    "seen": 1797860711.486995,
+    "ast_hash": "30d0f5e9571c7282b3f7541091c8cbb2",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/ciphera-ctf-2027.jpg": {
+    "mtime": 1797860601.0640163,
+    "seen": 1797860711.486996,
+    "ast_hash": "61074b9276021c41220e9610072a0e64",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/clover-ctf-first-404minds.jpg": {
+    "mtime": 1797860600.2329323,
+    "seen": 1797860711.486997,
+    "ast_hash": "f7ccb052845e77afa63f1f0f89da2493",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/clover-ctf-launch.jpg": {
+    "mtime": 1797860600.995011,
+    "seen": 1797860711.486998,
+    "ast_hash": "3d362dc3f265201cb482c0425fbc9bc1",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/clover-ctf-second-sieg.jpg": {
+    "mtime": 1797860600.313413,
+    "seen": 1797860711.486999,
+    "ast_hash": "563de60af22f3914c7481d878f1e5faa",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/clover-ctf-third-ciphernexus.jpg": {
+    "mtime": 1797860600.3793855,
+    "seen": 1797860711.487,
+    "ast_hash": "8144aebaff345f27a36c57b3dc3af993",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/faculty-nptel-elite.jpg": {
+    "mtime": 1797860600.9000647,
+    "seen": 1797860711.4870012,
+    "ast_hash": "d32cdbff623bc0464b9fd7e652a33284",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/infoziant-internship.jpg": {
+    "mtime": 1797860600.6286416,
+    "seen": 1797860711.4870021,
+    "ast_hash": "429f3387fe9bfc341618cf738a83a660",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/nit-calicut-internship.jpg": {
+    "mtime": 1797860600.0463185,
+    "seen": 1797860711.4870021,
+    "ast_hash": "d8fd853c7ba975bb37bc77eefcbd9bad",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/owasp-sece-meetup.png": {
+    "mtime": 1797860601.4363372,
+    "seen": 1797860711.4870028,
+    "ast_hash": "aabc908a9e01cd4def9a049460670b93",
+    "semantic_hash": ""
+  },
+  "client/public/spotlights/tn-police-internship.jpg": {
+    "mtime": 1797860600.478123,
+    "seen": 1797860711.4870038,
+    "ast_hash": "76d5594d8549f9c86c12012a7abc6ca0",
     "semantic_hash": ""
   }
 }

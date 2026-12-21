@@ -3,6 +3,7 @@ import { prisma } from "../lib/db.js";
 import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { z } from "zod";
 import { deriveStudentBatch } from "shared";
+import { ensureDefaultSpotlightsSeeded } from "../lib/defaultSpotlights.js";
 
 const router = Router();
 
@@ -51,6 +52,7 @@ const SpotlightSchema = z.object({
 
 router.get("/", async (_req: Request, res: Response) => {
   try {
+    await ensureDefaultSpotlightsSeeded();
     const spotlights = await prisma.spotlight.findMany({
       orderBy: { createdAt: "desc" },
       include: {
