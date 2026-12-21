@@ -131,14 +131,13 @@ interface ClaimedReceiptSnapshot {
 
 const SNAPPY_SPRING = { type: 'spring' as const, stiffness: 400, damping: 30 };
 
-const CATEGORY_FILTER_OPTIONS: ReadonlyArray<{
+const BASE_CATEGORY_FILTER_OPTIONS: ReadonlyArray<{
   id: CategoryFilter;
   label: string;
 }> = [
   { id: 'all', label: 'All' },
   { id: 'ON_DUTY', label: 'On-Duty (OD)' },
-  { id: 'LEAVE', label: 'Academic Leave' },
-  { id: 'other', label: 'Labs & Career' },
+  { id: 'LEAVE', label: 'Free Leave' },
 ];
 
 const SESSION_SLOT_OPTIONS: ReadonlyArray<{
@@ -186,8 +185,8 @@ function getCategoryMeta(category?: PerkCategory | string | null): {
       };
     case 'LEAVE':
       return {
-        badge: 'ACADEMIC LEAVE',
-        cta: 'Claim leave pass',
+        badge: 'FREE LEAVE',
+        cta: 'Claim free leave',
         badgeClasses: 'border-emerald-400/40 bg-[#0D1A15]/85 text-emerald-300',
         gradient: 'from-[#131917] via-[#1D352B] to-[#10B981]/45',
       };
@@ -758,6 +757,31 @@ export function Redeem() {
     );
   };
 
+  const hasOtherPerks = useMemo(
+    () =>
+      catalogue.some(
+        (p) =>
+          p.category === 'LAB_ACCESS' ||
+          p.category === 'CAREER' ||
+          p.category === 'GENERAL',
+      ),
+    [catalogue],
+  );
+
+  const categoryFilterOptions = useMemo(
+    () =>
+      hasOtherPerks
+        ? [
+            ...BASE_CATEGORY_FILTER_OPTIONS,
+            { id: 'other' as const, label: 'Other Perks' },
+          ]
+        : BASE_CATEGORY_FILTER_OPTIONS,
+    [hasOtherPerks],
+  );
+
+  const effectiveCategoryFilter: CategoryFilter =
+    categoryFilter === 'other' && !hasOtherPerks ? 'all' : categoryFilter;
+
   const affordableCount = useMemo(
     () =>
       catalogue.filter((p) => {
@@ -766,19 +790,19 @@ export function Redeem() {
         const limitReached =
           p.claimLimit !== null && (p.claimedByMeCount ?? 0) >= p.claimLimit;
         return (
-          matchesCategory(p, categoryFilter) &&
+          matchesCategory(p, effectiveCategoryFilter) &&
           isAvailable &&
           !limitReached &&
           userPoints >= p.cost
         );
       }).length,
-    [catalogue, categoryFilter, userPoints],
+    [catalogue, effectiveCategoryFilter, userPoints],
   );
 
   const visibleCatalogue = useMemo(
     () =>
       catalogue.filter((p) => {
-        if (!matchesCategory(p, categoryFilter)) return false;
+        if (!matchesCategory(p, effectiveCategoryFilter)) return false;
         if (!affordableOnly) return true;
         const isAvailable =
           p.quantityRemaining === null || p.quantityRemaining > 0;
@@ -786,7 +810,7 @@ export function Redeem() {
           p.claimLimit !== null && (p.claimedByMeCount ?? 0) >= p.claimLimit;
         return isAvailable && !limitReached && userPoints >= p.cost;
       }),
-    [catalogue, categoryFilter, affordableOnly, userPoints],
+    [catalogue, effectiveCategoryFilter, affordableOnly, userPoints],
   );
 
   const unlockStats = useMemo(() => {
@@ -1138,7 +1162,7 @@ export function Redeem() {
                 Department <span className="italic text-[#F4EFEA]/85">perks</span>.
               </h1>
               <p className="max-w-[58ch] text-sm leading-relaxed text-[#D6CFC7] sm:text-base [text-wrap:pretty]">
-                Spend term points on on-duty passes, academic leave, CTF priority slots, and placement referrals. Every claim gets a verifiable pass code.
+                Spend term points on half-day and full-day On-Duty (OD) passes and free leave. Every claim gets a verifiable pass code.
               </p>
             </div>
 
@@ -1265,8 +1289,8 @@ export function Redeem() {
                 role="group"
                 aria-label="Filter perks by category"
               >
-                {CATEGORY_FILTER_OPTIONS.map((option) => {
-                  const isActive = categoryFilter === option.id;
+                {categoryFilterOptions.map((option) => {
+                  const isActive = effectiveCategoryFilter === option.id;
                   const count = catalogue.filter((p) =>
                     matchesCategory(p, option.id),
                   ).length;
@@ -1396,7 +1420,7 @@ export function Redeem() {
               </h2>
               <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
                 {isStaff
-                  ? "Publish this term's catalogue so students can redeem points for passes, CTF slots, badges, or referrals."
+                  ? "Publish this term's passes so students can redeem points for On-Duty (OD) or free leave."
                   : "Check back after faculty publish this term's catalogue. Meanwhile, earn points on the board or review your balance."}
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">

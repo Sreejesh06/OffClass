@@ -3,7 +3,11 @@ import request from "supertest";
 import { app } from "../index.js";
 import { prisma } from "../lib/db.js";
 import { getFairHouseStandings } from "../lib/houseStandings.js";
-import { DEFAULT_DEPARTMENT_PERKS, ensureDefaultPerksSeeded } from "../lib/defaultPerks.js";
+import {
+  DEFAULT_DEPARTMENT_PERKS,
+  RETIRED_DEFAULT_PERK_NAMES,
+  ensureDefaultPerksSeeded,
+} from "../lib/defaultPerks.js";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 
@@ -464,13 +468,170 @@ describe("Perks Catalog & Claim Details", () => {
     expect(claimInactive.status).toBe(404);
   });
 
-  it("seeds the 6 default department perks idempotently via advisory lock", async () => {
+  it("seeds the 4 default OD and Free Leave passes idempotently via advisory lock", async () => {
     await ensureDefaultPerksSeeded({ force: true });
     await ensureDefaultPerksSeeded({ force: true });
 
     const perks = await prisma.perkItem.findMany({ orderBy: { cost: "asc" } });
+    expect(perks.length).toBe(4);
     expect(perks.length).toBe(DEFAULT_DEPARTMENT_PERKS.length);
     expect(perks.map((p) => p.name)).toEqual(DEFAULT_DEPARTMENT_PERKS.map((p) => p.name));
+  });
+
+  it("retires deprecated default perks and renames legacy leave passes on already-seeded databases", async () => {
+    const student = await prisma.user.create({
+      data: {
+        email: "legacy_perk_student@sece.ac.in",
+        passwordHash: "hash",
+        name: "Legacy Student",
+        role: "STUDENT",
+        house: "BLUE",
+        points: 800,
+      },
+    });
+    const admin = await prisma.user.create({
+      data: {
+        email: "legacy_perk_admin@sece.ac.in",
+        passwordHash: "hash",
+        name: "Legacy Admin",
+        role: "IAM",
+        house: "RED",
+        points: 0,
+      },
+    });
+
+    const [unredeemedRetiredName, redeemedRetiredName] = RETIRED_DEFAULT_PERK_NAMES;
+    await prisma.perkItem.create({
+      data: {
+        name: unredeemedRetiredName,
+        description: "Old workshop seat perk",
+        category: "LAB_ACCESS",
+        cost: 100,
+        quantityRemaining: 50,
+        claimLimit: 3,
+        requiresSchedule: false,
+        imageUrl: "/assets/perks/ctf-priority-slot.jpg",
+        isActive: true,
+      },
+    });
+    const redeemedRetired = await prisma.perkItem.create({
+      data: {
+        name: redeemedRetiredName,
+        description: "Old career referral perk",
+        category: "CAREER",
+        cost: 600,
+        quantityRemaining: 14,
+        claimLimit: 1,
+        requiresSchedule: false,
+        imageUrl: "/assets/perks/placement-referral.jpg",
+        isActive: true,
+      },
+    });
+    await prisma.perkItem.create({
+      data: {
+        name: "Half-Day On-Duty (OD) Pass",
+        description: "Half-day OD pass",
+        category: "ON_DUTY",
+        cost: 150,
+        quantityRemaining: 60,
+        claimLimit: 3,
+        requiresSchedule: true,
+        imageUrl: "/assets/perks/od-half-day.jpg",
+        isActive: true,
+      },
+    });
+    const halfLeave = await prisma.perkItem.create({
+      data: {
+        name: "Half-Day Flex Leave Pass",
+        description: "Old flex leave label",
+        category: "LEAVE",
+        cost: 220,
+        quantityRemaining: 35,
+        claimLimit: 2,
+        requiresSchedule: true,
+        imageUrl: "/assets/perks/leave-flex.jpg",
+        isActive: true,
+      },
+    });
+    await prisma.perkItem.create({
+      data: {
+        name: "Full-Day On-Duty (OD) Pass",
+        description: "Full-day OD pass",
+        category: "ON_DUTY",
+        cost: 280,
+        quantityRemaining: 40,
+        claimLimit: 2,
+        requiresSchedule: true,
+        imageUrl: "/assets/perks/od-full-day.jpg",
+        isActive: true,
+      },
+    });
+    const fullLeave = await prisma.perkItem.create({
+      data: {
+        name: "Full-Day Personal Academic Leave",
+        description: "Old personal academic leave label",
+        category: "LEAVE",
+        cost: 400,
+        quantityRemaining: 25,
+        claimLimit: 1,
+        requiresSchedule: true,
+        imageUrl: "/assets/perks/leave-full-day.jpg",
+        isActive: true,
+      },
+    });
+
+    const historicalRedemption = await prisma.redemption.create({
+      data: {
+        userId: student.id,
+        perkItemId: redeemedRetired.id,
+        idempotencyKey: crypto.randomUUID(),
+        status: "FULFILLED",
+      },
+    });
+
+    await ensureDefaultPerksSeeded({ force: true });
+
+    // Unredeemed retired perk is deleted.
+    const deletedRow = await prisma.perkItem.findFirst({
+      where: { name: unredeemedRetiredName },
+    });
+    expect(deletedRow).toBeNull();
+
+    // Redeemed retired perk is deactivated in place so historical FK stays intact.
+    const deactivatedRow = await prisma.perkItem.findUnique({
+      where: { id: redeemedRetired.id },
+    });
+    expect(deactivatedRow).not.toBeNull();
+    expect(deactivatedRow!.isActive).toBe(false);
+
+    // Legacy leave rows are renamed in place preserving IDs.
+    const renamedHalf = await prisma.perkItem.findUnique({ where: { id: halfLeave.id } });
+    const renamedFull = await prisma.perkItem.findUnique({ where: { id: fullLeave.id } });
+    expect(renamedHalf?.name).toBe("Half-Day Free Leave Pass");
+    expect(renamedFull?.name).toBe("Full-Day Free Leave Pass");
+
+    // Both student and IAM staff see only the 4 OD and Free Leave passes.
+    const studentToken = generateToken(student.id, "STUDENT");
+    const adminToken = generateToken(admin.id, "IAM");
+
+    const studentRes = await request(app)
+      .get("/api/perks")
+      .set("Cookie", `access_token=${studentToken}`);
+    expect(studentRes.status).toBe(200);
+    expect(studentRes.body.items.map((p: any) => p.name)).toEqual(
+      DEFAULT_DEPARTMENT_PERKS.map((p) => p.name),
+    );
+    expect(studentRes.body.myRedemptions.map((r: any) => r.id)).toContain(
+      historicalRedemption.id,
+    );
+
+    const adminRes = await request(app)
+      .get("/api/perks")
+      .set("Cookie", `access_token=${adminToken}`);
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.body.items.map((p: any) => p.name)).toEqual(
+      DEFAULT_DEPARTMENT_PERKS.map((p) => p.name),
+    );
   });
 
   it("returns reviewerName, reviewerNote, refund ledger reason, case-insensitive ticket lookup, and admin status filters", async () => {

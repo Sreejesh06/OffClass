@@ -6,6 +6,7 @@ import { redis } from "../lib/redis.js";
 import { getSystemConfig } from "../lib/systemConfig.js";
 import { hasPermission } from "../lib/iam.js";
 import {
+  RETIRED_DEFAULT_PERK_NAMES,
   ensureDefaultPerksSeeded,
   getCurrentTermCutoffDate,
 } from "../lib/defaultPerks.js";
@@ -50,7 +51,14 @@ router.get("/", requireAuth, async (req: Request, res: Response): Promise<void> 
 
     const [items, cutoff, myRedemptions] = await Promise.all([
       prisma.perkItem.findMany({
-        where: canManagePerks ? undefined : { isActive: true },
+        where: canManagePerks
+          ? {
+              NOT: {
+                name: { in: [...RETIRED_DEFAULT_PERK_NAMES] },
+                isActive: false,
+              },
+            }
+          : { isActive: true },
         orderBy: canManagePerks
           ? [{ isActive: "desc" }, { cost: "asc" }]
           : { cost: "asc" },

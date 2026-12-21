@@ -23,7 +23,7 @@ export type PerkCategory =
   | 'CAREER'
   | 'GENERAL';
 
-const COST_PRESETS = [100, 150, 220, 280, 400, 600] as const;
+const COST_PRESETS = [150, 220, 280, 400] as const;
 
 const CATEGORY_OPTIONS: ReadonlyArray<{
   value: PerkCategory;
@@ -31,7 +31,7 @@ const CATEGORY_OPTIONS: ReadonlyArray<{
   autoSchedule: boolean;
 }> = [
   { value: 'ON_DUTY', label: 'On-Duty (OD)', autoSchedule: true },
-  { value: 'LEAVE', label: 'Academic Leave', autoSchedule: true },
+  { value: 'LEAVE', label: 'Free Leave', autoSchedule: true },
   { value: 'LAB_ACCESS', label: 'Labs & CTF', autoSchedule: false },
   { value: 'CAREER', label: 'Career', autoSchedule: false },
   { value: 'GENERAL', label: 'General', autoSchedule: false },
@@ -54,23 +54,13 @@ const IMAGE_PRESETS: ReadonlyArray<{
   },
   {
     url: '/assets/perks/leave-flex.jpg',
-    label: 'Flex Leave',
+    label: 'Free Leave Half',
     gradient: 'from-[#131917] via-[#1D352B] to-[#10B981]/40',
   },
   {
     url: '/assets/perks/leave-full-day.jpg',
-    label: 'Full-Day Leave',
+    label: 'Free Leave Full',
     gradient: 'from-[#191521] via-[#2D2144] to-[#8B5CF6]/45',
-  },
-  {
-    url: '/assets/perks/ctf-priority-slot.jpg',
-    label: 'CTF & Lab',
-    gradient: 'from-[#181313] via-[#3A1919] to-[#EF4444]/45',
-  },
-  {
-    url: '/assets/perks/placement-referral.jpg',
-    label: 'Career Referral',
-    gradient: 'from-[#141414] via-[#2A2622] to-[#F59E0B]/40',
   },
 ];
 
@@ -161,7 +151,7 @@ function ManagePerkForm({
   perk?: EditablePerk | null;
   onClose: () => void;
 }) {
-  const initialCategory: PerkCategory = perk?.category ?? 'GENERAL';
+  const initialCategory: PerkCategory = perk?.category ?? 'ON_DUTY';
   const [name, setName] = useState(perk?.name ?? '');
   const [description, setDescription] = useState(perk?.description ?? '');
   const [category, setCategory] = useState<PerkCategory>(initialCategory);

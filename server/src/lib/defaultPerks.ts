@@ -15,21 +15,35 @@ export interface DefaultPerkSeed {
   isActive: boolean;
 }
 
+// Deprecated default perks removed from the active catalogue.
+// Unredeemed rows are deleted; rows with historical redemptions are deactivated to preserve history.
+export const RETIRED_DEFAULT_PERK_NAMES = [
+  "Priority CTF & Workshop Seat",
+  "Faculty Internship & Placement Referral",
+] as const;
+
+const LEGACY_LEAVE_PERK_RENAMES: ReadonlyArray<{
+  from: string;
+  to: string;
+  description: string;
+}> = [
+  {
+    from: "Half-Day Flex Leave Pass",
+    to: "Half-Day Free Leave Pass",
+    description:
+      "Approved half-day free leave pass subject to department faculty review and scheduling.",
+  },
+  {
+    from: "Full-Day Personal Academic Leave",
+    to: "Full-Day Free Leave Pass",
+    description:
+      "One full-day department-approved free leave pass redeemable once per semester.",
+  },
+];
+
 // Calibrated to Cryptid's semester economy (1 cert = 100 pts, CTF/hackathon entries = 5 to 20 pts,
 // synced platforms = 50 to 400 pts per term, points reset each semester).
 export const DEFAULT_DEPARTMENT_PERKS: readonly DefaultPerkSeed[] = [
-  {
-    name: "Priority CTF & Workshop Seat",
-    description:
-      "Guaranteed priority seat for limited-capacity department CTFs, labs, and guest security workshops.",
-    category: "LAB_ACCESS",
-    cost: 100,
-    quantityRemaining: 50,
-    claimLimit: 3,
-    requiresSchedule: false,
-    imageUrl: "/assets/perks/ctf-priority-slot.jpg",
-    isActive: true,
-  },
   {
     name: "Half-Day On-Duty (OD) Pass",
     description:
@@ -43,9 +57,9 @@ export const DEFAULT_DEPARTMENT_PERKS: readonly DefaultPerkSeed[] = [
     isActive: true,
   },
   {
-    name: "Half-Day Flex Leave Pass",
+    name: "Half-Day Free Leave Pass",
     description:
-      "Approved half-day academic flex leave pass subject to department faculty review and scheduling.",
+      "Approved half-day free leave pass subject to department faculty review and scheduling.",
     category: "LEAVE",
     cost: 220,
     quantityRemaining: 35,
@@ -67,27 +81,15 @@ export const DEFAULT_DEPARTMENT_PERKS: readonly DefaultPerkSeed[] = [
     isActive: true,
   },
   {
-    name: "Full-Day Personal Academic Leave",
+    name: "Full-Day Free Leave Pass",
     description:
-      "One full-day department-approved personal academic leave pass redeemable once per semester.",
+      "One full-day department-approved free leave pass redeemable once per semester.",
     category: "LEAVE",
     cost: 400,
     quantityRemaining: 25,
     claimLimit: 1,
     requiresSchedule: true,
     imageUrl: "/assets/perks/leave-full-day.jpg",
-    isActive: true,
-  },
-  {
-    name: "Faculty Internship & Placement Referral",
-    description:
-      "Direct faculty endorsement and referral priority for partner cybersecurity internships and placement drives.",
-    category: "CAREER",
-    cost: 600,
-    quantityRemaining: 15,
-    claimLimit: 1,
-    requiresSchedule: false,
-    imageUrl: "/assets/perks/placement-referral.jpg",
     isActive: true,
   },
 ];
@@ -112,17 +114,55 @@ export async function getCurrentTermCutoffDate(db: DbClient = prisma): Promise<D
 }
 
 /**
- * Lazily seeds the 6 default department perks once when the catalog is completely empty.
- * Uses a Postgres transaction-scoped advisory lock to prevent duplicate seeds under concurrency.
+ * Lazily seeds the 4 default OD and Free Leave passes when the catalog is empty,
+ * and reconciles deprecated default perks / legacy leave titles on existing databases.
+ * Uses a Postgres transaction-scoped advisory lock to prevent concurrent races.
  */
 export async function ensureDefaultPerksSeeded(options?: { force?: boolean }): Promise<void> {
   if (!options?.force && process.env.NODE_ENV === "test") return;
 
-  const existingCount = await prisma.perkItem.count();
-  if (existingCount > 0) return;
+  const [existingCount, pendingMigrationCount] = await Promise.all([
+    prisma.perkItem.count(),
+    prisma.perkItem.count({
+      where: {
+        OR: [
+          { name: { in: [...RETIRED_DEFAULT_PERK_NAMES] }, isActive: true },
+          { name: { in: [...RETIRED_DEFAULT_PERK_NAMES] }, redemptions: { none: {} } },
+          { name: { in: LEGACY_LEAVE_PERK_RENAMES.map((r) => r.from) } },
+        ],
+      },
+    }),
+  ]);
+  if (existingCount > 0 && pendingMigrationCount === 0) return;
 
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('seed:default_perks'))`;
+
+    await tx.perkItem.deleteMany({
+      where: {
+        name: { in: [...RETIRED_DEFAULT_PERK_NAMES] },
+        redemptions: { none: {} },
+      },
+    });
+
+    await tx.perkItem.updateMany({
+      where: {
+        name: { in: [...RETIRED_DEFAULT_PERK_NAMES] },
+        isActive: true,
+      },
+      data: { isActive: false },
+    });
+
+    for (const rename of LEGACY_LEAVE_PERK_RENAMES) {
+      const targetCount = await tx.perkItem.count({ where: { name: rename.to } });
+      if (targetCount === 0) {
+        await tx.perkItem.updateMany({
+          where: { name: rename.from },
+          data: { name: rename.to, description: rename.description },
+        });
+      }
+    }
+
     const countInsideLock = await tx.perkItem.count();
     if (countInsideLock === 0) {
       await tx.perkItem.createMany({

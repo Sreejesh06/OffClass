@@ -192,9 +192,9 @@
     "semantic_hash": ""
   },
   "client/src/pages/Redeem.tsx": {
-    "mtime": 1797872067.0289464,
-    "seen": 1797872115.151664,
-    "ast_hash": "3b5f7ad5201394289a2952bfbeebb4c2",
+    "mtime": 1797879689.1292365,
+    "seen": 1797879761.991253,
+    "ast_hash": "74c0c7afccbec6d22817069b47c6b579",
     "semantic_hash": ""
   },
   "e2e/global.setup.ts": {
@@ -282,9 +282,9 @@
     "semantic_hash": ""
   },
   "server/src/__tests__/perks.test.ts": {
-    "mtime": 1797832522.9602036,
-    "seen": 1797832669.6372118,
-    "ast_hash": "ef91670682e4aef2d6804b274524842c",
+    "mtime": 1797879689.1447384,
+    "seen": 1797879761.993334,
+    "ast_hash": "0ea117285404855d72904efa76a52e96",
     "semantic_hash": ""
   },
   "server/src/__tests__/rbac.test.ts": {
@@ -420,9 +420,9 @@
     "semantic_hash": ""
   },
   "server/src/routes/perks.ts": {
-    "mtime": 1797832522.9538531,
-    "seen": 1797832669.638753,
-    "ast_hash": "8465fd745db8b15828986535a9c12b3c",
+    "mtime": 1797879689.1200337,
+    "seen": 1797879761.9956748,
+    "ast_hash": "61a81e0b98598188640726af02e8bb53",
     "semantic_hash": ""
   },
   "server/src/routes/users.ts": {
@@ -1554,9 +1554,9 @@
     "semantic_hash": ""
   },
   "client/src/components/ManagePerkModal.tsx": {
-    "mtime": 1797872067.0529141,
-    "seen": 1797872115.1479192,
-    "ast_hash": "ed9fee9cf41614abec2720360d16c512",
+    "mtime": 1797879689.1375906,
+    "seen": 1797879761.986498,
+    "ast_hash": "0191b27ba9dc03ad412b7bebee6d4f0a",
     "semantic_hash": ""
   },
   "client/src/components/NotificationBell.tsx": {
@@ -2496,9 +2496,9 @@
     "semantic_hash": ""
   },
   "server/src/lib/defaultPerks.ts": {
-    "mtime": 1797830132.0164256,
-    "seen": 1797830247.689848,
-    "ast_hash": "43c9769dc8b17571964269c4102383d6",
+    "mtime": 1797879689.1139636,
+    "seen": 1797879761.993991,
+    "ast_hash": "d1d021904ab4bd768dfaffe7f2c07391",
     "semantic_hash": ""
   },
   "client/public/assets/perks/ctf-priority-slot.jpg": {
