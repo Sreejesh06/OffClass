@@ -507,6 +507,7 @@ function LogPenaltyModal({ open, onOpenChange, onLogged }: LogPenaltyModalProps)
       queryClient.invalidateQueries({ queryKey: ["admin", "discipline"] });
       queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
       queryClient.invalidateQueries({ queryKey: ["leaderboard", "house-score"] });
+      queryClient.invalidateQueries({ queryKey: ["hero-hall-of-fame"] });
       onLogged(`Logged -${pts} pts penalty for ${studentName}.`);
       onOpenChange(false);
     },

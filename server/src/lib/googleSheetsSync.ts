@@ -216,6 +216,8 @@ export function resolveSheetRowPoints(
   const win = rubrics.get("COMP_WIN")?.points ?? 5;
   const natAttend = rubrics.get("COMP_NAT_ATTEND")?.points ?? attend;
   const natWin = rubrics.get("COMP_NAT_WIN")?.points ?? win;
+  const indAttend = rubrics.get("COMP_IND_ATTEND")?.points ?? natAttend;
+  const indWin = rubrics.get("COMP_IND_WIN")?.points ?? natWin;
   const intAttend = rubrics.get("COMP_INT_ATTEND")?.points ?? 10;
   const intWin = rubrics.get("COMP_INT_WIN")?.points ?? 10;
 
@@ -232,6 +234,12 @@ export function resolveSheetRowPoints(
   if (/\binternational\b/i.test(scopeText)) {
     return {
       points: row.result === "PRIZE_WON" ? intAttend + intWin : intAttend,
+      rubricId,
+    };
+  }
+  if (/\b(industry|corporate)\b/i.test(scopeText) && rubrics.has("COMP_IND_ATTEND")) {
+    return {
+      points: row.result === "PRIZE_WON" ? indAttend + indWin : indAttend,
       rubricId,
     };
   }

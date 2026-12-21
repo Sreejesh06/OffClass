@@ -39,7 +39,9 @@ interface HouseLeaderboardMember {
 }
 
 interface HouseStandingRecord {
+  house?: string;
   name: string;
+  rank?: number;
   points: number;
 }
 
@@ -65,6 +67,7 @@ export function OpportunityBoard() {
   const [proofOpportunity, setProofOpportunity] = useState<{
     id: string;
     title: string;
+    type?: string;
   } | null>(null);
 
   const handleTabChange = (nextTab: Tab) => {
@@ -218,20 +221,24 @@ export function OpportunityBoard() {
     { id: 'OTHER', label: 'Other' },
   ];
 
-  const sortedStandings = useMemo(
-    () =>
-      [...(hallOfFame || [])].sort((a, b) => (b.points || 0) - (a.points || 0)),
-    [hallOfFame],
-  );
+  const sortedStandings = useMemo(() => {
+    const raw = [...(hallOfFame || [])];
+    if (raw.every((h) => typeof h.rank === 'number')) {
+      return raw;
+    }
+    return raw.sort((a, b) => (b.points || 0) - (a.points || 0));
+  }, [hallOfFame]);
 
   const currentHouseIndex =
     dashboardHouse !== 'ALL'
       ? sortedStandings.findIndex(
-          (h) => h.name.toUpperCase() === dashboardHouse,
+          (h) => (h.house ?? h.name).toUpperCase() === dashboardHouse,
         )
       : -1;
   const currentHouseStandings =
     currentHouseIndex >= 0 ? sortedStandings[currentHouseIndex] : undefined;
+  const currentHouseRank =
+    currentHouseStandings?.rank ?? (currentHouseIndex >= 0 ? currentHouseIndex + 1 : null);
   const housePalette =
     dashboardHouse !== 'ALL' ? getHousePalette(dashboardHouse) : null;
 
@@ -364,9 +371,9 @@ export function OpportunityBoard() {
                     House Cup Standing
                   </h2>
                 </div>
-                {currentHouseIndex >= 0 ? (
+                {currentHouseRank !== null ? (
                   <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-bold text-foreground tabular-nums">
-                    Rank #{currentHouseIndex + 1}
+                    Rank #{currentHouseRank}
                   </span>
                 ) : null}
               </div>
@@ -642,7 +649,11 @@ export function OpportunityBoard() {
                   isLookingForTeammate={Boolean(bookmarkedState.get(opp.id))}
                   userRole={user!.role}
                   onSubmitProof={() =>
-                    setProofOpportunity({ id: opp.id, title: opp.title })
+                    setProofOpportunity({
+                      id: opp.id,
+                      title: opp.title,
+                      type: typeof opp.type === 'string' ? opp.type : undefined,
+                    })
                   }
                 />
               ))}
@@ -657,6 +668,7 @@ export function OpportunityBoard() {
           onSuccess={() => setProofOpportunity(null)}
           opportunityId={proofOpportunity.id}
           initialTitle={`[Opportunity] ${proofOpportunity.title}`}
+          initialCategory={proofOpportunity.type}
         />
       ) : null}
     </div>

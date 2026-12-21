@@ -106,7 +106,7 @@ export const Houses: React.FC = () => {
     raw.forEach((item, index) => {
       const key = normalizeHouseId(item?.name ?? item?.house);
       if (key) {
-        mapped[key] = { ...item, rank: index + 1 };
+        mapped[key] = { ...item, rank: item.rank ?? index + 1 };
       }
     });
     return mapped;

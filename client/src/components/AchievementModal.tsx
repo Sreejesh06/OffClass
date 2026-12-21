@@ -9,11 +9,24 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  ExternalLink,
   Plus,
+  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CVE_ID_REGEX,
+  EVENT_LEVELS,
+  EVENT_LEVEL_LABELS,
+  STANDING_PRESETS_BY_CATEGORY,
+  STUDENT_SUBMISSION_CATEGORIES,
+  resolveAchievementScoring,
+  type EventLevel,
+  type LiveRubricEntry,
+  type StudentSubmissionCategory,
+} from 'shared';
 import {
   Dialog,
   DialogContent,
@@ -29,35 +42,28 @@ export interface AchievementModalProps {
   onClose: () => void;
   onSuccess: () => void;
   initialTitle?: string;
+  initialCategory?: string;
   opportunityId?: string;
 }
 
-type AchievementCategory =
-  | 'HACKATHON'
-  | 'CTF'
-  | 'COMPETITION'
-  | 'PUBLICATION'
-  | 'OTHER';
+interface PublicRubricRow {
+  id: string;
+  activityKey: string;
+  points: number;
+  isActive: boolean;
+}
 
-const CATEGORY_OPTIONS: readonly {
-  value: AchievementCategory;
-  label: string;
-}[] = [
-  { value: 'HACKATHON', label: 'Hackathon' },
-  { value: 'CTF', label: 'CTF' },
-  { value: 'COMPETITION', label: 'Competition' },
-  { value: 'PUBLICATION', label: 'Publication' },
-  { value: 'OTHER', label: 'Other' },
-];
+const VALID_STUDENT_CATEGORY_SET = new Set<string>(
+  STUDENT_SUBMISSION_CATEGORIES.map((c) => c.value),
+);
 
-const STANDING_PRESETS = [
-  '1st Place',
-  '2nd Place',
-  '3rd Place',
-  'Top 10',
-  'Finalist',
-  'Participant',
-] as const;
+function normalizeInitialCategory(raw?: string): StudentSubmissionCategory {
+  const upper = (raw ?? '').toUpperCase();
+  if (VALID_STUDENT_CATEGORY_SET.has(upper)) {
+    return upper as StudentSubmissionCategory;
+  }
+  return 'BUG_BOUNTY';
+}
 
 function toLocalISODate(date: Date): string {
   const y = date.getFullYear();
@@ -66,16 +72,37 @@ function toLocalISODate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+function getTierBadgeClasses(tier: 1 | 2 | 3 | 4): string {
+  switch (tier) {
+    case 1:
+      return 'border-[#FF5400]/35 bg-[#FF5400]/12 text-[#C2410C] dark:text-[#FF7A38]';
+    case 2:
+      return 'border-house-blue/35 bg-house-blue/10 text-house-blue';
+    case 3:
+      return 'border-house-green/35 bg-house-green/10 text-house-green';
+    case 4:
+      return 'border-border bg-secondary text-muted-foreground';
+  }
+}
+
 interface FieldErrors {
   title?: string;
   date?: string;
   position?: string;
+  cveId?: string;
+  proofUrl?: string;
+  proof?: string;
 }
+
+const ALL_PRESET_VALUES = new Set<string>(
+  Object.values(STANDING_PRESETS_BY_CATEGORY).flat(),
+);
 
 export function AchievementModal({
   onClose,
   onSuccess,
   initialTitle,
+  initialCategory,
   opportunityId,
 }: AchievementModalProps) {
   const queryClient = useQueryClient();
@@ -105,47 +132,157 @@ export function AchievementModal({
     ];
   }, []);
 
-  const makeInitialForm = (keepInitialTitle: boolean) => ({
-    title: keepInitialTitle ? initialTitle || '' : '',
-    category: 'HACKATHON' as AchievementCategory,
-    position: '',
-    date: '',
-    semester: '',
-    prize: '',
-    description: '',
-    images: [] as string[],
+  const { data: publicRubricRows = [] } = useQuery<PublicRubricRow[]>({
+    queryKey: ['public-rubric'],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const res = await api.get('/users/rubric');
+      return Array.isArray(res.data?.rubric) ? res.data.rubric : [];
+    },
   });
+
+  const liveRubricMap = useMemo(() => {
+    const map = new Map<string, LiveRubricEntry>();
+    for (const row of publicRubricRows) {
+      map.set(row.activityKey, {
+        id: row.id,
+        points: row.points,
+        isActive: row.isActive,
+      });
+    }
+    return map;
+  }, [publicRubricRows]);
+
+  const makeInitialForm = (keepInitialContext: boolean) => {
+    const defaultCategory = normalizeInitialCategory(
+      keepInitialContext ? initialCategory : undefined,
+    );
+    return {
+      title: keepInitialContext ? initialTitle || '' : '',
+      category: defaultCategory,
+      eventLevel: 'COLLEGE' as EventLevel,
+      position: STANDING_PRESETS_BY_CATEGORY[defaultCategory][0] ?? '',
+      date: '',
+      semester: '',
+      prize: '',
+      cveId: '',
+      proofUrl: '',
+      description: '',
+      images: [] as string[],
+    };
+  };
 
   const [formData, setFormData] = useState(() => makeInitialForm(true));
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isProcessingImage, setIsProcessingImage] = useState(false);
-  const [submittedTitle, setSubmittedTitle] = useState<string | null>(null);
+  const [submittedSummary, setSubmittedSummary] = useState<{
+    title: string;
+    points: number;
+    tierLabel: string;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const validateField = (
-    field: keyof FieldErrors,
-    val: string,
-  ): string | undefined => {
-    const trimmed = val.trim();
-    if (field === 'title') {
-      if (trimmed.length < 2) {
-        return 'Enter an event or achievement title (at least 2 characters).';
-      }
-    } else if (field === 'date') {
-      if (!trimmed) {
-        return 'Select the date of the event or result.';
-      }
-      if (trimmed > todayISO) {
-        return 'Event date cannot be in the future.';
-      }
-    } else if (field === 'position') {
-      if (!trimmed) {
-        return 'Enter your standing or select a preset below.';
-      }
+  const selectedCategoryMeta = useMemo(
+    () =>
+      STUDENT_SUBMISSION_CATEGORIES.find(
+        (c) => c.value === formData.category,
+      ) ?? STUDENT_SUBMISSION_CATEGORIES[0]!,
+    [formData.category],
+  );
+
+  const standingPresets = STANDING_PRESETS_BY_CATEGORY[formData.category];
+
+  const isCveSubmission =
+    formData.category === 'BUG_BOUNTY' &&
+    /\bcve\b/i.test(formData.position.trim());
+
+  const estimatedScoring = useMemo(
+    () =>
+      resolveAchievementScoring(
+        {
+          category: formData.category,
+          eventLevel: selectedCategoryMeta.requiresLevel
+            ? formData.eventLevel
+            : null,
+          position: formData.position,
+          title: formData.title,
+          cveId: formData.cveId,
+        },
+        liveRubricMap,
+      ),
+    [
+      formData.category,
+      formData.eventLevel,
+      formData.position,
+      formData.title,
+      formData.cveId,
+      selectedCategoryMeta.requiresLevel,
+      liveRubricMap,
+    ],
+  );
+
+  const validateAll = (): FieldErrors => {
+    const errs: FieldErrors = {};
+    const titleTrimmed = formData.title.trim();
+    if (titleTrimmed.length < 2) {
+      errs.title = 'Enter an event or achievement title (at least 2 characters).';
     }
-    return undefined;
+
+    const dateTrimmed = formData.date.trim();
+    if (!dateTrimmed) {
+      errs.date = 'Select the date of the event or result.';
+    } else if (dateTrimmed > todayISO) {
+      errs.date = 'Event date cannot be in the future.';
+    }
+
+    if (!formData.position.trim()) {
+      errs.position = 'Enter your outcome or select a preset below.';
+    }
+
+    const cveTrimmed = formData.cveId.trim().toUpperCase();
+    if (isCveSubmission && !cveTrimmed) {
+      errs.cveId = 'Published CVE submissions require a CVE ID (for example, CVE-2026-1234).';
+    } else if (cveTrimmed && !CVE_ID_REGEX.test(cveTrimmed)) {
+      errs.cveId = 'Use format CVE-YYYY-NNNN (for example, CVE-2026-1234).';
+    }
+
+    const urlTrimmed = formData.proofUrl.trim();
+    if (urlTrimmed && !/^https?:\/\//i.test(urlTrimmed)) {
+      errs.proofUrl = 'Proof URL must start with http:// or https://';
+    } else if (formData.category === 'STARTUP_PRODUCT' && !urlTrimmed) {
+      errs.proofUrl =
+        'Startup products require a live product, repository, or incubation proof URL.';
+    }
+
+    if (!urlTrimmed && formData.images.length === 0) {
+      errs.proof =
+        'Attach a proof URL or at least one evidence screenshot before submitting.';
+    }
+
+    return errs;
+  };
+
+  const handleCategoryChange = (nextCategory: StudentSubmissionCategory) => {
+    const presets = STANDING_PRESETS_BY_CATEGORY[nextCategory];
+    setFormData((prev) => {
+      const keepCustomPosition =
+        prev.position.trim().length > 0 && !ALL_PRESET_VALUES.has(prev.position);
+      return {
+        ...prev,
+        category: nextCategory,
+        position: keepCustomPosition ? prev.position : (presets[0] ?? ''),
+        cveId: nextCategory === 'BUG_BOUNTY' ? prev.cveId : '',
+      };
+    });
+    setFieldErrors((prev) => ({
+      ...prev,
+      position: undefined,
+      cveId: undefined,
+      proofUrl: undefined,
+      proof: undefined,
+    }));
   };
 
   const handleImageUpload = (e: ChangeEvent<HTMLInputElement>) => {
@@ -221,6 +358,7 @@ export function AchievementModal({
               ...prev,
               images: [...prev.images, base64Str],
             }));
+            setFieldErrors((prev) => ({ ...prev, proof: undefined }));
           }
         } catch {
           setError('Could not resize the selected image. Try a different photo.');
@@ -245,11 +383,7 @@ export function AchievementModal({
     e.preventDefault();
     setError(null);
 
-    const nextErrors: FieldErrors = {
-      title: validateField('title', formData.title),
-      date: validateField('date', formData.date),
-      position: validateField('position', formData.position),
-    };
+    const nextErrors = validateAll();
     setFieldErrors(nextErrors);
 
     const firstInvalidId = nextErrors.title
@@ -258,7 +392,13 @@ export function AchievementModal({
         ? 'ach-date'
         : nextErrors.position
           ? 'ach-position'
-          : null;
+          : nextErrors.cveId
+            ? 'ach-cve-id'
+            : nextErrors.proofUrl
+              ? 'ach-proof-url'
+              : nextErrors.proof
+                ? 'ach-proof-url'
+                : null;
 
     if (firstInvalidId) {
       document.getElementById(firstInvalidId)?.focus();
@@ -268,19 +408,36 @@ export function AchievementModal({
     setLoading(true);
 
     try {
-      await api.post('/users/me/achievements', {
+      const res = await api.post('/users/me/achievements', {
         title: formData.title.trim(),
         category: formData.category,
+        eventLevel: selectedCategoryMeta.requiresLevel
+          ? formData.eventLevel
+          : null,
         position: formData.position.trim(),
         date: formData.date,
         semester: formData.semester.trim() || null,
         prize: formData.prize.trim() || null,
+        cveId: formData.cveId.trim() ? formData.cveId.trim().toUpperCase() : null,
+        proofUrl: formData.proofUrl.trim() || null,
         description: formData.description.trim() || null,
         images: formData.images,
-        opportunityId: submittedTitle ? undefined : opportunityId,
+        opportunityId: submittedSummary ? undefined : opportunityId,
       });
       await queryClient.invalidateQueries({ queryKey: ['profile'] });
-      setSubmittedTitle(formData.title.trim());
+      const savedPoints =
+        typeof res.data?.scoring?.points === 'number'
+          ? res.data.scoring.points
+          : estimatedScoring.points;
+      const savedTierLabel =
+        typeof res.data?.scoring?.tierLabel === 'string'
+          ? res.data.scoring.tierLabel
+          : estimatedScoring.tierLabel;
+      setSubmittedSummary({
+        title: formData.title.trim(),
+        points: savedPoints,
+        tierLabel: savedTierLabel,
+      });
     } catch (err: unknown) {
       const msg =
         typeof err === 'object' &&
@@ -302,8 +459,18 @@ export function AchievementModal({
   ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-    if (name === 'title' || name === 'date' || name === 'position') {
-      setFieldErrors((prev) => ({ ...prev, [name]: undefined }));
+    if (
+      name === 'title' ||
+      name === 'date' ||
+      name === 'position' ||
+      name === 'cveId' ||
+      name === 'proofUrl'
+    ) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [name]: undefined,
+        ...(name === 'proofUrl' ? { proof: undefined } : {}),
+      }));
     }
   };
 
@@ -311,11 +478,11 @@ export function AchievementModal({
     setFormData(makeInitialForm(false));
     setFieldErrors({});
     setError(null);
-    setSubmittedTitle(null);
+    setSubmittedSummary(null);
   };
 
   const handleDismiss = () => {
-    if (submittedTitle) {
+    if (submittedSummary) {
       onSuccess();
     } else {
       onClose();
@@ -332,8 +499,8 @@ export function AchievementModal({
         if (!open) handleDismiss();
       }}
     >
-      <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border">
-        {submittedTitle ? (
+      <DialogContent className="sm:max-w-xl max-h-[92vh] flex flex-col p-0 gap-0 overflow-hidden bg-card text-card-foreground border-border">
+        {submittedSummary ? (
           <div className="p-8 text-center space-y-5">
             <div className="mx-auto flex size-14 items-center justify-center rounded-full border border-house-green/30 bg-house-green/12 text-house-green">
               <CheckCircle2 size={28} />
@@ -344,10 +511,16 @@ export function AchievementModal({
               </DialogTitle>
               <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
                 <strong className="font-semibold text-foreground">
-                  {submittedTitle}
+                  {submittedSummary.title}
                 </strong>{' '}
-                is now visible under Achievements on your profile as Pending review. Points will be added once faculty approves it.
+                is now visible under Achievements on your profile as Pending review.
               </DialogDescription>
+            </div>
+            <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-[#FF5400]/30 bg-[#FF5400]/10 px-4 py-1.5 font-mono text-xs font-semibold text-[#C2410C] dark:text-[#FF7A38] tabular-nums">
+              <Sparkles size={13} />
+              <span>{submittedSummary.tierLabel}</span>
+              <span aria-hidden>·</span>
+              <span>+{submittedSummary.points} pts on approval</span>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
               <button
@@ -380,7 +553,7 @@ export function AchievementModal({
                     Submit Achievement
                   </DialogTitle>
                   <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                    Submit CTF results, hackathons, or publications for faculty review and verification.
+                    Proof-backed submissions scored across 4 priority tiers.
                   </DialogDescription>
                 </div>
               </div>
@@ -408,6 +581,127 @@ export function AchievementModal({
                 </div>
               ) : null}
 
+              {/* Tiered Category Selector */}
+              <div className="space-y-2">
+                <span
+                  id="ach-category-label"
+                  className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground"
+                >
+                  Category &amp; Priority Tier *
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="ach-category-label"
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+                >
+                  {STUDENT_SUBMISSION_CATEGORIES.map((opt) => {
+                    const isSelected = formData.category === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => handleCategoryChange(opt.value)}
+                        className={cn(
+                          'flex flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors duration-150 cursor-pointer',
+                          isSelected
+                            ? 'border-[#FF5400] bg-[#FF5400]/[0.08] ring-1 ring-[#FF5400]/30'
+                            : 'border-border bg-secondary/30 hover-fine:hover:border-foreground/25 hover-fine:hover:bg-secondary/60',
+                        )}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-foreground">
+                            {opt.label}
+                          </span>
+                          <span
+                            className={cn(
+                              'rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold whitespace-nowrap',
+                              getTierBadgeClasses(opt.tier),
+                            )}
+                          >
+                            {opt.tierBadge}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {selectedCategoryMeta.summary}
+                </p>
+              </div>
+
+              {/* Competition Level Selector (CTF & Hackathon only) */}
+              {selectedCategoryMeta.requiresLevel ? (
+                <div className="space-y-1.5">
+                  <span
+                    id="ach-level-label"
+                    className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground"
+                  >
+                    Competition Level *
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-labelledby="ach-level-label"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {EVENT_LEVELS.map((lvl) => {
+                      const active = formData.eventLevel === lvl;
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() =>
+                            setFormData((prev) => ({ ...prev, eventLevel: lvl }))
+                          }
+                          className={cn(
+                            'inline-flex min-h-[34px] items-center rounded-full border px-3.5 text-xs font-semibold transition-colors duration-150 cursor-pointer',
+                            active
+                              ? 'border-house-blue bg-house-blue text-white'
+                              : 'border-border bg-secondary/50 text-foreground hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary',
+                          )}
+                        >
+                          {EVENT_LEVEL_LABELS[lvl]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Live Estimated Points Preview */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FF5400]/30 bg-[#FF5400]/[0.06] px-4 py-3">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={cn(
+                        'inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold',
+                        getTierBadgeClasses(estimatedScoring.tier),
+                      )}
+                    >
+                      {estimatedScoring.tierLabel}
+                    </span>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {estimatedScoring.activityKey}
+                    </span>
+                  </div>
+                  <p className="text-xs text-foreground/85 leading-snug">
+                    {estimatedScoring.description}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="font-mono text-xl font-extrabold text-[#C2410C] dark:text-[#FF7A38] tabular-nums">
+                    +{estimatedScoring.points}
+                  </div>
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    est. pts
+                  </div>
+                </div>
+              </div>
+
               {/* Title */}
               <div>
                 <label
@@ -422,15 +716,15 @@ export function AchievementModal({
                   name="title"
                   value={formData.title}
                   onChange={handleChange}
-                  onBlur={() =>
-                    setFieldErrors((prev) => ({
-                      ...prev,
-                      title: validateField('title', formData.title),
-                    }))
-                  }
                   aria-invalid={Boolean(fieldErrors.title) || undefined}
                   maxLength={200}
-                  placeholder="e.g. DEFCON 34 Qualifiers / Smart India Hackathon"
+                  placeholder={
+                    formData.category === 'BUG_BOUNTY'
+                      ? 'e.g. Auth bypass in vendor SSO portal'
+                      : formData.category === 'STARTUP_PRODUCT'
+                        ? 'e.g. CampusGuard SaaS Security Scanner'
+                        : 'e.g. Smart India Hackathon / DEFCON Quals'
+                  }
                   className={cn(
                     inputClass,
                     fieldErrors.title &&
@@ -444,46 +738,97 @@ export function AchievementModal({
                 ) : null}
               </div>
 
-              {/* Category Toggle Chips */}
-              <div>
-                <span
-                  id="ach-category-label"
-                  className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5"
+              {/* Standing / Outcome + Contextual Presets */}
+              <div className="space-y-2">
+                <label
+                  htmlFor="ach-position"
+                  className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground"
                 >
-                  Category *
-                </span>
-                <div
-                  role="radiogroup"
-                  aria-labelledby="ach-category-label"
-                  className="flex flex-wrap gap-1.5"
-                >
-                  {CATEGORY_OPTIONS.map((opt) => {
-                    const isSelected = formData.category === opt.value;
+                  Standing / Outcome *
+                </label>
+                <input
+                  id="ach-position"
+                  required
+                  name="position"
+                  value={formData.position}
+                  onChange={handleChange}
+                  aria-invalid={Boolean(fieldErrors.position) || undefined}
+                  maxLength={100}
+                  placeholder="Select a preset or type your verified outcome"
+                  className={cn(
+                    inputClass,
+                    fieldErrors.position &&
+                      'border-house-red focus:border-house-red',
+                  )}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {standingPresets.map((preset) => {
+                    const active = formData.position === preset;
                     return (
                       <button
-                        key={opt.value}
+                        key={preset}
                         type="button"
-                        role="radio"
-                        aria-checked={isSelected}
-                        onClick={() =>
+                        onClick={() => {
                           setFormData((prev) => ({
                             ...prev,
-                            category: opt.value,
-                          }))
-                        }
+                            position: preset,
+                          }));
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            position: undefined,
+                            cveId: undefined,
+                          }));
+                        }}
                         className={cn(
-                          'inline-flex min-h-[34px] items-center rounded-full border px-3.5 text-xs font-semibold transition-colors duration-150 cursor-pointer',
-                          isSelected
-                            ? 'border-[#FF5400] bg-[#FF5400] text-white'
-                            : 'border-border bg-secondary/50 text-foreground hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary',
+                          'inline-flex min-h-[28px] items-center rounded-full border px-2.5 text-[11px] font-semibold transition-colors duration-150 cursor-pointer',
+                          active
+                            ? 'border-[#FF5400] bg-[#FF5400]/12 text-[#C2410C] dark:text-[#FF7A38]'
+                            : 'border-border bg-secondary/40 text-muted-foreground hover-fine:hover:border-foreground/30 hover-fine:hover:text-foreground',
                         )}
                       >
-                        {opt.label}
+                        {preset}
                       </button>
                     );
                   })}
                 </div>
+                {fieldErrors.position ? (
+                  <p className="text-xs font-medium text-house-red">
+                    {fieldErrors.position}
+                  </p>
+                ) : null}
               </div>
+
+              {/* CVE ID (Bug Bounty category) */}
+              {formData.category === 'BUG_BOUNTY' ? (
+                <div>
+                  <label
+                    htmlFor="ach-cve-id"
+                    className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5"
+                  >
+                    CVE ID {isCveSubmission ? '*' : '(Optional for non-CVE bounty)'}
+                  </label>
+                  <input
+                    id="ach-cve-id"
+                    name="cveId"
+                    value={formData.cveId}
+                    onChange={handleChange}
+                    aria-invalid={Boolean(fieldErrors.cveId) || undefined}
+                    maxLength={40}
+                    placeholder="CVE-2026-12345"
+                    className={cn(
+                      inputClass,
+                      'font-mono uppercase',
+                      fieldErrors.cveId &&
+                        'border-house-red focus:border-house-red',
+                    )}
+                  />
+                  {fieldErrors.cveId ? (
+                    <p className="mt-1 text-xs font-medium text-house-red">
+                      {fieldErrors.cveId}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
 
               {/* Date + Quick Chips */}
               <div>
@@ -525,12 +870,6 @@ export function AchievementModal({
                   max={todayISO}
                   value={formData.date}
                   onChange={handleChange}
-                  onBlur={() =>
-                    setFieldErrors((prev) => ({
-                      ...prev,
-                      date: validateField('date', formData.date),
-                    }))
-                  }
                   aria-invalid={Boolean(fieldErrors.date) || undefined}
                   className={cn(
                     inputClass,
@@ -546,67 +885,121 @@ export function AchievementModal({
                 ) : null}
               </div>
 
-              {/* Standing / Result + Quick Presets */}
-              <div className="space-y-2">
-                <label
-                  htmlFor="ach-position"
-                  className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground"
-                >
-                  Standing / Result *
-                </label>
-                <input
-                  id="ach-position"
-                  required
-                  name="position"
-                  value={formData.position}
-                  onChange={handleChange}
-                  onBlur={() =>
-                    setFieldErrors((prev) => ({
-                      ...prev,
-                      position: validateField('position', formData.position),
-                    }))
-                  }
-                  aria-invalid={Boolean(fieldErrors.position) || undefined}
-                  maxLength={100}
-                  placeholder="e.g. 1st Place, Top 25"
-                  className={cn(
-                    inputClass,
-                    fieldErrors.position &&
-                      'border-house-red focus:border-house-red',
-                  )}
-                />
-                <div className="flex flex-wrap gap-1.5">
-                  {STANDING_PRESETS.map((preset) => {
-                    const active = formData.position === preset;
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => {
-                          setFormData((prev) => ({
-                            ...prev,
-                            position: preset,
-                          }));
-                          setFieldErrors((prev) => ({
-                            ...prev,
-                            position: undefined,
-                          }));
-                        }}
-                        className={cn(
-                          'inline-flex min-h-[28px] items-center rounded-full border px-2.5 text-[11px] font-semibold transition-colors duration-150 cursor-pointer',
-                          active
-                            ? 'border-[#FF5400] bg-[#FF5400]/12 text-[#C2410C] dark:text-[#FF7A38]'
-                            : 'border-border bg-secondary/40 text-muted-foreground hover-fine:hover:border-foreground/30 hover-fine:hover:text-foreground',
-                        )}
-                      >
-                        {preset}
-                      </button>
-                    );
-                  })}
+              {/* Mandatory Verification Proof Section */}
+              <div className="space-y-3 rounded-xl border border-border bg-secondary/20 p-4">
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-foreground">
+                      Verification Proof *
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-muted-foreground">
+                      <ExternalLink size={10} />
+                      <span>URL or screenshot required</span>
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {selectedCategoryMeta.proofHint}
+                  </p>
                 </div>
-                {fieldErrors.position ? (
+
+                <div>
+                  <label
+                    htmlFor="ach-proof-url"
+                    className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1"
+                  >
+                    Proof URL {selectedCategoryMeta.requiresProofUrl ? '*' : ''}
+                  </label>
+                  <input
+                    id="ach-proof-url"
+                    name="proofUrl"
+                    type="url"
+                    value={formData.proofUrl}
+                    onChange={handleChange}
+                    aria-invalid={
+                      Boolean(fieldErrors.proofUrl || fieldErrors.proof) || undefined
+                    }
+                    maxLength={500}
+                    placeholder={selectedCategoryMeta.proofPlaceholder}
+                    className={cn(
+                      inputClass,
+                      (fieldErrors.proofUrl || fieldErrors.proof) &&
+                        'border-house-red focus:border-house-red',
+                    )}
+                  />
+                  {fieldErrors.proofUrl ? (
+                    <p className="mt-1 text-xs font-medium text-house-red">
+                      {fieldErrors.proofUrl}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label
+                      htmlFor="ach-images"
+                      className="font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground"
+                    >
+                      Evidence Screenshots
+                    </label>
+                    <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                      {formData.images.length} / 5 attached
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2.5">
+                    {formData.images.map((img, i) => (
+                      <div
+                        key={i}
+                        className="relative size-20 overflow-hidden rounded-xl border border-border bg-secondary"
+                      >
+                        <img
+                          src={img}
+                          alt={`Evidence ${i + 1}`}
+                          className="size-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeImage(i)}
+                          aria-label={`Remove evidence image ${i + 1}`}
+                          className="absolute top-1 right-1 inline-flex size-7 items-center justify-center rounded-full bg-black/75 text-white shadow-sm transition-colors duration-150 hover-fine:hover:bg-house-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    ))}
+
+                    {formData.images.length < 5 ? (
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isProcessingImage}
+                        className="flex size-20 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-border bg-card text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400] hover-fine:hover:text-[#FF5400] cursor-pointer"
+                      >
+                        {isProcessingImage ? (
+                          <span className="font-mono text-[10px]">Resizing…</span>
+                        ) : (
+                          <>
+                            <Upload size={16} />
+                            <span className="text-[11px] font-semibold">Add</span>
+                          </>
+                        )}
+                      </button>
+                    ) : null}
+                  </div>
+                  <input
+                    id="ach-images"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    aria-label="Upload evidence image"
+                    className="hidden"
+                    ref={fileInputRef}
+                    onChange={handleImageUpload}
+                  />
+                </div>
+
+                {fieldErrors.proof ? (
                   <p className="text-xs font-medium text-house-red">
-                    {fieldErrors.position}
+                    {fieldErrors.proof}
                   </p>
                 ) : null}
               </div>
@@ -618,7 +1011,7 @@ export function AchievementModal({
                     htmlFor="ach-prize"
                     className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5"
                   >
-                    Prize / Bounty (Optional)
+                    Prize / Bounty / Traction (Optional)
                   </label>
                   <input
                     id="ach-prize"
@@ -626,7 +1019,7 @@ export function AchievementModal({
                     value={formData.prize}
                     onChange={handleChange}
                     maxLength={200}
-                    placeholder="e.g. ₹25,000, CVE Credit"
+                    placeholder="e.g. $500 bounty, 400 active users"
                     className={inputClass}
                   />
                 </div>
@@ -671,13 +1064,13 @@ export function AchievementModal({
                 </div>
               </div>
 
-              {/* Description */}
+              {/* Description / Notes */}
               <div>
                 <label
                   htmlFor="ach-description"
                   className="block font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5"
                 >
-                  Verification Links &amp; Notes (Optional)
+                  Additional Notes (Optional)
                 </label>
                 <textarea
                   id="ach-description"
@@ -685,74 +1078,9 @@ export function AchievementModal({
                   value={formData.description}
                   onChange={handleChange}
                   maxLength={2000}
-                  placeholder="CTFtime scoreboard URL, repository, DOI, or write-up link…"
-                  rows={3}
+                  placeholder="Context for faculty reviewers, team members, or write-up details…"
+                  rows={2}
                   className={`${inputClass} resize-none`}
-                />
-              </div>
-
-              {/* Evidence Photos */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label
-                    htmlFor="ach-images"
-                    className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground"
-                  >
-                    Evidence Photos (Optional)
-                  </label>
-                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                    {formData.images.length} / 5 attached
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-2.5">
-                  {formData.images.map((img, i) => (
-                    <div
-                      key={i}
-                      className="relative size-20 overflow-hidden rounded-xl border border-border bg-secondary"
-                    >
-                      <img
-                        src={img}
-                        alt={`Evidence ${i + 1}`}
-                        className="size-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeImage(i)}
-                        aria-label={`Remove evidence image ${i + 1}`}
-                        className="absolute top-1 right-1 inline-flex size-7 items-center justify-center rounded-full bg-black/75 text-white shadow-sm transition-colors duration-150 hover-fine:hover:bg-house-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
-                  ))}
-
-                  {formData.images.length < 5 ? (
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={isProcessingImage}
-                      className="flex size-20 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-border bg-secondary/25 text-muted-foreground transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400] hover-fine:hover:text-[#FF5400] cursor-pointer"
-                    >
-                      {isProcessingImage ? (
-                        <span className="font-mono text-[10px]">Resizing…</span>
-                      ) : (
-                        <>
-                          <Upload size={16} />
-                          <span className="text-[11px] font-semibold">Add</span>
-                        </>
-                      )}
-                    </button>
-                  ) : null}
-                </div>
-                <input
-                  id="ach-images"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  aria-label="Upload evidence image"
-                  className="hidden"
-                  ref={fileInputRef}
-                  onChange={handleImageUpload}
                 />
               </div>
 
@@ -772,7 +1100,11 @@ export function AchievementModal({
                     className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#FF5400] px-5 text-xs font-semibold text-white transition-[transform,opacity] duration-150 ease-[var(--ease-out)] hover-fine:hover:opacity-92 active:scale-[0.97] disabled:opacity-60 cursor-pointer"
                   >
                     <Check size={15} strokeWidth={2.4} />
-                    <span>{loading ? 'Submitting…' : 'Submit achievement'}</span>
+                    <span>
+                      {loading
+                        ? 'Submitting…'
+                        : `Submit (+${estimatedScoring.points} est. pts)`}
+                    </span>
                   </button>
                 </div>
                 <p className="mt-2.5 text-right text-[11px] text-muted-foreground">

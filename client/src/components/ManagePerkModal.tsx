@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, CalendarClock, ImageIcon } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -14,8 +14,65 @@ import { Textarea } from './ui/textarea';
 import { Label } from './ui/label';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
+import { cn } from '../lib/utils';
 
-const COST_PRESETS = [100, 250, 500, 1000] as const;
+export type PerkCategory =
+  | 'ON_DUTY'
+  | 'LEAVE'
+  | 'LAB_ACCESS'
+  | 'CAREER'
+  | 'GENERAL';
+
+const COST_PRESETS = [100, 150, 220, 280, 400, 600] as const;
+
+const CATEGORY_OPTIONS: ReadonlyArray<{
+  value: PerkCategory;
+  label: string;
+  autoSchedule: boolean;
+}> = [
+  { value: 'ON_DUTY', label: 'On-Duty (OD)', autoSchedule: true },
+  { value: 'LEAVE', label: 'Academic Leave', autoSchedule: true },
+  { value: 'LAB_ACCESS', label: 'Labs & CTF', autoSchedule: false },
+  { value: 'CAREER', label: 'Career', autoSchedule: false },
+  { value: 'GENERAL', label: 'General', autoSchedule: false },
+];
+
+const IMAGE_PRESETS: ReadonlyArray<{
+  url: string;
+  label: string;
+  gradient: string;
+}> = [
+  {
+    url: '/assets/perks/od-half-day.jpg',
+    label: 'OD Half-Day',
+    gradient: 'from-[#1C1714] via-[#3A2216] to-[#FF5400]/50',
+  },
+  {
+    url: '/assets/perks/od-full-day.jpg',
+    label: 'OD Full-Day',
+    gradient: 'from-[#14171D] via-[#1E2E42] to-[#3B82F6]/45',
+  },
+  {
+    url: '/assets/perks/leave-flex.jpg',
+    label: 'Flex Leave',
+    gradient: 'from-[#131917] via-[#1D352B] to-[#10B981]/40',
+  },
+  {
+    url: '/assets/perks/leave-full-day.jpg',
+    label: 'Full-Day Leave',
+    gradient: 'from-[#191521] via-[#2D2144] to-[#8B5CF6]/45',
+  },
+  {
+    url: '/assets/perks/ctf-priority-slot.jpg',
+    label: 'CTF & Lab',
+    gradient: 'from-[#181313] via-[#3A1919] to-[#EF4444]/45',
+  },
+  {
+    url: '/assets/perks/placement-referral.jpg',
+    label: 'Career Referral',
+    gradient: 'from-[#141414] via-[#2A2622] to-[#F59E0B]/40',
+  },
+];
 
 export interface EditablePerk {
   id: string;
@@ -23,13 +80,69 @@ export interface EditablePerk {
   description: string;
   cost: number;
   quantityRemaining: number | null;
+  claimLimit?: number | null;
   isActive?: boolean;
+  category?: PerkCategory;
+  imageUrl?: string | null;
+  requiresSchedule?: boolean;
 }
 
 export interface ManagePerkModalProps {
   isOpen: boolean;
   onClose: () => void;
   perk?: EditablePerk | null;
+}
+
+function ThumbnailPreset({
+  url,
+  label,
+  gradient,
+  selected,
+  onSelect,
+}: {
+  url: string;
+  label: string;
+  gradient: string;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      className={cn(
+        'group relative overflow-hidden rounded-lg border text-left transition-[border-color,transform] duration-150 active:scale-[0.97] motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5400]/45',
+        selected
+          ? 'border-[#FF5400] ring-1 ring-[#FF5400]/40'
+          : 'border-border hover-fine:hover:border-foreground/35',
+      )}
+    >
+      <div className={cn('relative aspect-[16/10] w-full bg-gradient-to-br', gradient)}>
+        {!failed ? (
+          <img
+            src={url}
+            alt={label}
+            onError={() => setFailed(true)}
+            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04] motion-reduce:transform-none"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center text-[#F4EFEA]/70">
+            <ImageIcon size={16} aria-hidden="true" />
+          </div>
+        )}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"
+        />
+        <span className="absolute inset-x-1.5 bottom-1 truncate font-mono text-[9px] font-semibold text-[#F4EFEA]">
+          {label}
+        </span>
+      </div>
+    </button>
+  );
 }
 
 function ManagePerkForm({
@@ -39,8 +152,14 @@ function ManagePerkForm({
   perk?: EditablePerk | null;
   onClose: () => void;
 }) {
+  const initialCategory: PerkCategory = perk?.category ?? 'GENERAL';
   const [name, setName] = useState(perk?.name ?? '');
   const [description, setDescription] = useState(perk?.description ?? '');
+  const [category, setCategory] = useState<PerkCategory>(initialCategory);
+  const [requiresSchedule, setRequiresSchedule] = useState<boolean>(
+    perk?.requiresSchedule ??
+      (initialCategory === 'ON_DUTY' || initialCategory === 'LEAVE'),
+  );
   const [cost, setCost] = useState(perk ? perk.cost.toString() : '');
   const [isUnlimited, setIsUnlimited] = useState(
     perk ? perk.quantityRemaining === null : true,
@@ -50,14 +169,25 @@ function ManagePerkForm({
       ? perk.quantityRemaining.toString()
       : '',
   );
+  const [noClaimLimit, setNoClaimLimit] = useState(
+    perk ? perk.claimLimit == null : true,
+  );
+  const [claimLimit, setClaimLimit] = useState(
+    perk && typeof perk.claimLimit === 'number'
+      ? perk.claimLimit.toString()
+      : '',
+  );
+  const [imageUrl, setImageUrl] = useState(perk?.imageUrl ?? '');
   const [isActive, setIsActive] = useState(perk?.isActive ?? true);
   const [fieldErrors, setFieldErrors] = useState<{
     name?: string;
     description?: string;
     cost?: string;
     quantity?: string;
+    claimLimit?: string;
   }>({});
   const quantityInputRef = useRef<HTMLInputElement | null>(null);
+  const claimLimitInputRef = useRef<HTMLInputElement | null>(null);
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
@@ -66,7 +196,11 @@ function ManagePerkForm({
       description: string;
       cost: number;
       quantityRemaining: number | null;
+      claimLimit: number | null;
       isActive: boolean;
+      category: PerkCategory;
+      imageUrl: string | null;
+      requiresSchedule: boolean;
     }) => {
       if (perk) {
         return api.put(`/perks/${perk.id}`, payload);
@@ -79,12 +213,20 @@ function ManagePerkForm({
     },
   });
 
+  const handleCategoryChange = (nextCategory: PerkCategory) => {
+    setCategory(nextCategory);
+    if (nextCategory === 'ON_DUTY' || nextCategory === 'LEAVE') {
+      setRequiresSchedule(true);
+    }
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const errors: typeof fieldErrors = {};
 
     const trimmedName = name.trim();
     const trimmedDescription = description.trim();
+    const trimmedImageUrl = imageUrl.trim();
     const parsedCost = Number(cost);
 
     if (!trimmedName) {
@@ -117,6 +259,21 @@ function ManagePerkForm({
       }
     }
 
+    let parsedClaimLimit: number | null = null;
+    if (!noClaimLimit) {
+      const limit = Number(claimLimit);
+      if (
+        claimLimit.trim() === '' ||
+        !Number.isFinite(limit) ||
+        !Number.isInteger(limit) ||
+        limit < 1
+      ) {
+        errors.claimLimit = 'Enter a cap of 1 or more, or check No per-student cap.';
+      } else {
+        parsedClaimLimit = limit;
+      }
+    }
+
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       return;
@@ -128,7 +285,11 @@ function ManagePerkForm({
       description: trimmedDescription,
       cost: parsedCost,
       quantityRemaining: parsedQuantity,
+      claimLimit: parsedClaimLimit,
       isActive,
+      category,
+      imageUrl: trimmedImageUrl || null,
+      requiresSchedule,
     });
   };
 
@@ -154,7 +315,7 @@ function ManagePerkForm({
         </Label>
         <Input
           id="perk-name"
-          placeholder="e.g. On-Duty (OD) Academic Pass, CTF Priority Slot"
+          placeholder="e.g. Half-Day On-Duty (OD) Pass, CTF Priority Slot"
           value={name}
           onChange={(e) => {
             setName(e.target.value);
@@ -168,13 +329,72 @@ function ManagePerkForm({
         ) : null}
       </div>
 
+      <div className="space-y-2">
+        <Label htmlFor="perk-category">Category</Label>
+        <div
+          id="perk-category"
+          role="radiogroup"
+          aria-label="Perk category"
+          className="flex flex-wrap gap-1.5"
+        >
+          {CATEGORY_OPTIONS.map((opt) => {
+            const active = category === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => handleCategoryChange(opt.value)}
+                className={cn(
+                  'inline-flex min-h-8 cursor-pointer items-center rounded-full border px-3 font-mono text-[11px] font-semibold transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5400]/40',
+                  active
+                    ? 'border-[#FF5400] bg-[#FF5400]/12 text-[#C2410C] dark:text-[#FF7A38]'
+                    : 'border-border bg-secondary/50 text-muted-foreground hover-fine:hover:text-foreground',
+                )}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <label
+        htmlFor="perk-requires-schedule"
+        className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-secondary/25 px-3.5 py-2.5 select-none"
+      >
+        <div className="flex items-start gap-2.5">
+          <CalendarClock
+            size={15}
+            className="mt-0.5 shrink-0 text-[#FF5400]"
+            aria-hidden="true"
+          />
+          <div>
+            <span className="block text-xs font-semibold text-foreground">
+              Require date, session &amp; reason
+            </span>
+            <span className="block text-[11px] text-muted-foreground">
+              Auto-enabled for On-Duty and Academic Leave passes.
+            </span>
+          </div>
+        </div>
+        <input
+          id="perk-requires-schedule"
+          type="checkbox"
+          checked={requiresSchedule}
+          onChange={(e) => setRequiresSchedule(e.target.checked)}
+          className="size-4 shrink-0 accent-[#FF5400]"
+        />
+      </label>
+
       <div className="space-y-1.5">
         <Label htmlFor="perk-description">
           Fulfillment details <span className="text-[#FF5400]">*</span>
         </Label>
         <Textarea
           id="perk-description"
-          placeholder="Explain what students receive and any approval rules…"
+          placeholder="Explain what students receive and any approval rules..."
           value={description}
           onChange={(e) => {
             setDescription(e.target.value);
@@ -201,7 +421,7 @@ function ManagePerkForm({
           inputMode="numeric"
           min="0"
           step="1"
-          placeholder="500"
+          placeholder="150"
           value={cost}
           onChange={(e) => {
             setCost(e.target.value);
@@ -222,11 +442,12 @@ function ManagePerkForm({
                   setCost(String(preset));
                   if (fieldErrors.cost) setFieldErrors((prev) => ({ ...prev, cost: undefined }));
                 }}
-                className={`inline-flex min-h-8 cursor-pointer items-center rounded-full border px-2.5 font-mono text-[11px] font-semibold tabular-nums transition-colors ${
+                className={cn(
+                  'inline-flex min-h-8 cursor-pointer items-center rounded-full border px-2.5 font-mono text-[11px] font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none',
                   active
                     ? 'border-[#FF5400] bg-[#FF5400]/12 text-[#C2410C] dark:text-[#FF7A38]'
-                    : 'border-border bg-secondary/50 text-muted-foreground hover-fine:hover:text-foreground'
-                }`}
+                    : 'border-border bg-secondary/50 text-muted-foreground hover-fine:hover:text-foreground',
+                )}
               >
                 {preset.toLocaleString()} pts
               </button>
@@ -238,53 +459,131 @@ function ManagePerkForm({
         ) : null}
       </div>
 
-      <div className="space-y-2 rounded-xl border border-border bg-secondary/25 p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <Label htmlFor="perk-quantity">Stock limit</Label>
-          <label
-            htmlFor="perk-unlimited"
-            className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-xs font-medium text-foreground select-none"
-          >
-            <input
-              id="perk-unlimited"
-              type="checkbox"
-              checked={isUnlimited}
-              onChange={(e) => {
-                const next = e.target.checked;
-                setIsUnlimited(next);
-                if (next) {
-                  setFieldErrors((prev) => ({ ...prev, quantity: undefined }));
-                } else {
-                  requestAnimationFrame(() => quantityInputRef.current?.focus());
-                }
-              }}
-              className="size-4 accent-[#FF5400]"
-            />
-            <span>Unlimited stock</span>
-          </label>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-2 rounded-xl border border-border bg-secondary/25 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="perk-quantity" className="text-xs">
+              Stock limit
+            </Label>
+            <label
+              htmlFor="perk-unlimited"
+              className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-foreground select-none"
+            >
+              <input
+                id="perk-unlimited"
+                type="checkbox"
+                checked={isUnlimited}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setIsUnlimited(next);
+                  if (next) {
+                    setFieldErrors((prev) => ({ ...prev, quantity: undefined }));
+                  } else {
+                    requestAnimationFrame(() => quantityInputRef.current?.focus());
+                  }
+                }}
+                className="size-3.5 accent-[#FF5400]"
+              />
+              <span>Unlimited</span>
+            </label>
+          </div>
+          <Input
+            ref={quantityInputRef}
+            id="perk-quantity"
+            type="number"
+            inputMode="numeric"
+            min="0"
+            step="1"
+            disabled={isUnlimited}
+            placeholder={isUnlimited ? 'Open stock' : 'e.g. 25'}
+            value={isUnlimited ? '' : quantity}
+            onChange={(e) => {
+              setQuantity(e.target.value);
+              if (fieldErrors.quantity) {
+                setFieldErrors((prev) => ({ ...prev, quantity: undefined }));
+              }
+            }}
+            aria-invalid={Boolean(fieldErrors.quantity) || undefined}
+            className="font-mono tabular-nums disabled:opacity-50"
+          />
+          {fieldErrors.quantity ? (
+            <p className="text-[11px] font-medium text-destructive">{fieldErrors.quantity}</p>
+          ) : null}
         </div>
+
+        <div className="space-y-2 rounded-xl border border-border bg-secondary/25 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="perk-claim-limit" className="text-xs">
+              Term cap
+            </Label>
+            <label
+              htmlFor="perk-no-claim-limit"
+              className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-foreground select-none"
+            >
+              <input
+                id="perk-no-claim-limit"
+                type="checkbox"
+                checked={noClaimLimit}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setNoClaimLimit(next);
+                  if (next) {
+                    setFieldErrors((prev) => ({ ...prev, claimLimit: undefined }));
+                  } else {
+                    requestAnimationFrame(() => claimLimitInputRef.current?.focus());
+                  }
+                }}
+                className="size-3.5 accent-[#FF5400]"
+              />
+              <span>No cap</span>
+            </label>
+          </div>
+          <Input
+            ref={claimLimitInputRef}
+            id="perk-claim-limit"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            step="1"
+            disabled={noClaimLimit}
+            placeholder={noClaimLimit ? 'No per-student cap' : 'e.g. 2'}
+            value={noClaimLimit ? '' : claimLimit}
+            onChange={(e) => {
+              setClaimLimit(e.target.value);
+              if (fieldErrors.claimLimit) {
+                setFieldErrors((prev) => ({ ...prev, claimLimit: undefined }));
+              }
+            }}
+            aria-invalid={Boolean(fieldErrors.claimLimit) || undefined}
+            className="font-mono tabular-nums disabled:opacity-50"
+          />
+          {fieldErrors.claimLimit ? (
+            <p className="text-[11px] font-medium text-destructive">{fieldErrors.claimLimit}</p>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="perk-image-url">Cover image URL</Label>
         <Input
-          ref={quantityInputRef}
-          id="perk-quantity"
-          type="number"
-          inputMode="numeric"
-          min="0"
-          step="1"
-          disabled={isUnlimited}
-          placeholder={isUnlimited ? 'Open stock (unlimited)' : 'e.g. 25'}
-          value={isUnlimited ? '' : quantity}
-          onChange={(e) => {
-            setQuantity(e.target.value);
-            if (fieldErrors.quantity) {
-              setFieldErrors((prev) => ({ ...prev, quantity: undefined }));
-            }
-          }}
-          aria-invalid={Boolean(fieldErrors.quantity) || undefined}
-          className="font-mono tabular-nums disabled:opacity-50"
+          id="perk-image-url"
+          placeholder="/assets/perks/od-half-day.jpg"
+          value={imageUrl}
+          onChange={(e) => setImageUrl(e.target.value)}
+          className="font-mono text-xs"
         />
-        {fieldErrors.quantity ? (
-          <p className="text-xs font-medium text-destructive">{fieldErrors.quantity}</p>
-        ) : null}
+        <div className="grid grid-cols-3 gap-2">
+          {IMAGE_PRESETS.map((preset) => (
+            <ThumbnailPreset
+              key={preset.url}
+              url={preset.url}
+              label={preset.label}
+              gradient={preset.gradient}
+              selected={imageUrl.trim() === preset.url}
+              onSelect={() => setImageUrl(preset.url)}
+            />
+          ))}
+        </div>
       </div>
 
       <label
@@ -317,7 +616,7 @@ function ManagePerkForm({
           disabled={mutation.isPending}
           className="bg-[#FF5400] text-white hover-fine:hover:bg-[#E04800]"
         >
-          {mutation.isPending ? 'Saving…' : 'Save perk'}
+          {mutation.isPending ? 'Saving...' : 'Save perk'}
         </Button>
       </DialogFooter>
     </form>
@@ -327,13 +626,13 @@ function ManagePerkForm({
 export function ManagePerkModal({ isOpen, onClose, perk }: ManagePerkModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-md bg-card text-card-foreground border-border">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto bg-card text-card-foreground border-border">
         <DialogHeader>
           <DialogTitle className="font-display-condensed text-2xl font-extrabold tracking-tight text-foreground">
             {perk ? 'Edit Perk' : 'Add Perk'}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Set the point cost and optional stock limit.
+            Configure category, scheduling requirements, point cost, term cap, and artwork.
           </DialogDescription>
         </DialogHeader>
         {isOpen ? (

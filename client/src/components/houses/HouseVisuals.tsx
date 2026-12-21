@@ -11,20 +11,26 @@ import {
 export interface HouseStandingEntry {
   house?: HouseUpperKey;
   name?: string;
+  rank?: number;
+  isTied?: boolean;
   points?: number;
   rawPoints?: number;
   memberCount?: number;
   activeMemberCount?: number;
+  participationRate?: number;
   avgPointsPerMember?: number;
   multiplier?: number;
 }
 
 export interface HallOfFamePayload {
+  bestHouse?: HouseStandingEntry | null;
   houseStandings?: HouseStandingEntry[];
   houseNormalization?: {
     totalStudents?: number;
+    populatedHouses?: number;
     avgHouseSize?: number;
     method?: string;
+    bestHouse?: HouseStandingEntry | null;
   };
 }
 

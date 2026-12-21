@@ -20,15 +20,19 @@ import {
   FileSpreadsheet,
   GraduationCap,
   Image as ImageIcon,
+  MessageSquare,
   RotateCcw,
   Search,
   X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
+  CATEGORY_DISPLAY_LABELS,
+  EVENT_LEVEL_SHORT_LABELS,
   deriveStudentBatch,
   formatBatchBadge,
   YEAR_OF_STUDY_OPTIONS,
+  type EventLevel,
   type YearOfStudyFilter,
 } from "shared";
 
@@ -93,18 +97,31 @@ interface RedemptionQueueItem {
   ticketCode?: string;
   createdAt: string;
   status?: string;
+  requestedDate?: string | null;
+  sessionSlot?: "FORENOON" | "AFTERNOON" | "FULL_DAY" | string | null;
+  claimNote?: string | null;
+  reviewedBy?: string | null;
+  reviewerName?: string | null;
+  reviewerNote?: string | null;
+  fulfilledAt?: string | null;
   user: {
     id?: string;
     name: string;
     house: string;
     email?: string;
+    rollNo?: string | null;
     avatar?: string | null;
   };
   perkItem: {
+    id?: string;
     name: string;
     cost?: number;
+    category?: string | null;
+    imageUrl?: string | null;
   };
 }
+
+type FulfillmentStatusFilter = "PENDING" | "FULFILLED" | "REJECTED" | "ALL";
 
 interface ApprovalQueueItem {
   id: string;
@@ -115,6 +132,15 @@ interface ApprovalQueueItem {
   studentName: string;
   studentHouse: string;
   targetHouse?: string;
+  title?: string;
+  category?: string;
+  position?: string;
+  eventLevel?: string | null;
+  proofUrl?: string | null;
+  cveId?: string | null;
+  images?: string[];
+  notes?: string | null;
+  prize?: string | null;
   description: string;
   points?: number;
   pointsAwarded?: number;
@@ -167,6 +193,7 @@ interface AttachmentLightboxState {
   trackingCode: string;
   attachments: string[];
   index: number;
+  subtitle?: string;
 }
 
 function HousePill({
@@ -218,6 +245,90 @@ function formatShortDate(iso?: string | null): string {
     month: "short",
     year: "numeric",
   });
+}
+
+function formatPerkCategoryMeta(category?: string | null): {
+  label: string;
+  classes: string;
+} | null {
+  switch ((category ?? "").toUpperCase()) {
+    case "ON_DUTY":
+      return {
+        label: "ON DUTY",
+        classes: "border-[#FF5400]/30 bg-[#FF5400]/10 text-[#C2410C] dark:text-[#FF7A38]",
+      };
+    case "LEAVE":
+      return {
+        label: "LEAVE",
+        classes: "border-house-green/30 bg-house-green/10 text-house-green",
+      };
+    case "LAB_ACCESS":
+      return {
+        label: "LAB & CTF",
+        classes: "border-house-blue/30 bg-house-blue/10 text-house-blue",
+      };
+    case "CAREER":
+      return {
+        label: "CAREER",
+        classes: "border-accent-amber/30 bg-accent-amber/10 text-accent-amber",
+      };
+    case "GENERAL":
+      return {
+        label: "GENERAL",
+        classes: "border-border bg-secondary text-muted-foreground",
+      };
+    default:
+      return null;
+  }
+}
+
+function formatFulfillmentStatusMeta(
+  item: Pick<RedemptionQueueItem, "status" | "reviewedBy" | "reviewerNote">,
+): {
+  label: string;
+  classes: string;
+} {
+  const statusUpper = (item.status ?? "PENDING").toUpperCase();
+  if (statusUpper === "FULFILLED") {
+    return {
+      label: "Fulfilled",
+      classes:
+        "border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    };
+  }
+  if (statusUpper === "REJECTED") {
+    const isSelfCancelled =
+      !item.reviewedBy &&
+      Boolean(item.reviewerNote?.toLowerCase().startsWith("cancelled by student"));
+    if (isSelfCancelled) {
+      return {
+        label: "Cancelled by student",
+        classes: "border-border bg-secondary text-muted-foreground",
+      };
+    }
+    return {
+      label: "Rejected / Refunded",
+      classes:
+        "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+    };
+  }
+  return {
+    label: "Pending",
+    classes: "border-accent-amber/30 bg-accent-amber/10 text-accent-amber",
+  };
+}
+
+function formatPerkSessionSlot(slot?: string | null): string | null {
+  switch ((slot ?? "").toUpperCase()) {
+    case "FORENOON":
+      return "Forenoon";
+    case "AFTERNOON":
+      return "Afternoon";
+    case "FULL_DAY":
+      return "Full Day";
+    default:
+      return null;
+  }
 }
 
 function formatSubmissionType(type: string): string {
@@ -332,6 +443,28 @@ const COMPLAINT_CATEGORY_FILTERS = [
   { id: "OTHER", label: "General" },
 ] as const;
 
+const FULFILLMENT_STATUS_FILTERS: ReadonlyArray<{
+  id: FulfillmentStatusFilter;
+  label: string;
+}> = [
+  { id: "PENDING", label: "Pending" },
+  { id: "FULFILLED", label: "Fulfilled" },
+  { id: "REJECTED", label: "Rejected" },
+  { id: "ALL", label: "All" },
+];
+
+const FULFILL_REJECT_QUICK_NOTES = [
+  "Exam / test clash",
+  "Lab viva scheduled",
+  "Pick another date",
+  "Attach event proof",
+] as const;
+
+const FULFILL_APPROVE_QUICK_NOTES = [
+  "Approved for attendance",
+  "Collect pass from cabin",
+] as const;
+
 const TERM_LABEL_PRESETS = ["Odd Sem 2026", "Even Sem 2026"] as const;
 
 function extractApiError(err: unknown, fallback: string): string {
@@ -362,10 +495,13 @@ export function AdminDashboard() {
 
   // Inline 2-step confirmation state for destructive/reject actions
   const [confirmingFulfillId, setConfirmingFulfillId] = useState<string | null>(null);
+  const [approvingNoteId, setApprovingNoteId] = useState<string | null>(null);
+  const [fulfillNoteDraft, setFulfillNoteDraft] = useState("");
   const [confirmingApprovalId, setConfirmingApprovalId] = useState<string | null>(null);
   const [confirmingComplaintId, setConfirmingComplaintId] = useState<string | null>(null);
 
   // Triage queue search & filter facets
+  const [fulfillStatus, setFulfillStatus] = useState<FulfillmentStatusFilter>("PENDING");
   const [fulfillSearch, setFulfillSearch] = useState("");
   const [fulfillHouse, setFulfillHouse] = useState<string>("ALL");
   const [approvalSearch, setApprovalSearch] = useState("");
@@ -393,6 +529,8 @@ export function AdminDashboard() {
   const [expandedComplaint, setExpandedComplaint] = useState<string | null>(null);
   const [editingNotes, setEditingNotes] = useState<Record<string, string>>({});
   const [lightbox, setLightbox] = useState<AttachmentLightboxState | null>(null);
+  const [editingApprovalPointsId, setEditingApprovalPointsId] = useState<string | null>(null);
+  const [approvalPointsDraft, setApprovalPointsDraft] = useState<string>("");
   const [isExporting, setIsExporting] = useState<"csv" | "json" | null>(null);
   const [exportErrorMsg, setExportErrorMsg] = useState<string | null>(null);
   const [exportSuccessMsg, setExportSuccessMsg] = useState<string | null>(null);
@@ -431,7 +569,11 @@ export function AdminDashboard() {
   const canResetTerm = hasPermission("term:reset");
   const canManageIam = hasPermission("iam:manage");
 
-  // 1. FULFILLMENT QUEUE
+  // 1. FULFILLMENT QUEUE (keep PENDING query untouched for live sidebar/KPI badge counts)
+  const isFulfillmentTabActive =
+    activeTab === "fulfillment" ||
+    (!canReviewApprovals && canFulfill && activeTab === "approvals");
+
   const { data: fulfillments = [], isLoading: loadingFills } = useQuery<
     RedemptionQueueItem[]
   >({
@@ -443,20 +585,54 @@ export function AdminDashboard() {
     },
   });
 
+  const {
+    data: historyFulfillments = [],
+    isLoading: loadingFulfillHistory,
+  } = useQuery<RedemptionQueueItem[]>({
+    queryKey: ["admin-fulfillment-history", fulfillStatus],
+    enabled:
+      isAuthorized &&
+      canFulfill &&
+      isFulfillmentTabActive &&
+      fulfillStatus !== "PENDING",
+    queryFn: async () => {
+      const res = await api.get(`/admin/redemptions?status=${fulfillStatus}`);
+      return (res.data.redemptions ?? []) as RedemptionQueueItem[];
+    },
+  });
+
+  const activeFulfillmentRows =
+    fulfillStatus === "PENDING" ? fulfillments : historyFulfillments;
+
+  const isLoadingFulfillRows =
+    loadingFills || (fulfillStatus !== "PENDING" && loadingFulfillHistory);
+
+  const clearFulfillEditorState = () => {
+    setConfirmingFulfillId(null);
+    setApprovingNoteId(null);
+    setFulfillNoteDraft("");
+  };
+
   const fulfillMutation = useMutation({
     mutationFn: async ({
       redemptionId,
       action,
+      reviewerNote,
     }: {
       redemptionId: string;
       action: "fulfill" | "reject";
+      reviewerNote?: string;
       perkName?: string;
       studentName?: string;
     }) => {
-      await api.patch(`/admin/redemptions/${redemptionId}`, { action });
+      const trimmedNote = reviewerNote?.trim();
+      await api.patch(`/admin/redemptions/${redemptionId}`, {
+        action,
+        ...(trimmedNote ? { reviewerNote: trimmedNote } : {}),
+      });
     },
     onSuccess: (_res, vars) => {
-      setConfirmingFulfillId(null);
+      clearFulfillEditorState();
       const perkLabel = vars.perkName || "perk";
       const studentLabel = vars.studentName ? ` for ${vars.studentName}` : "";
       setQueueFeedback({
@@ -467,9 +643,10 @@ export function AdminDashboard() {
             : `Rejected ${perkLabel} and refunded points${studentLabel}.`,
       });
       queryClient.invalidateQueries({ queryKey: ["admin-fulfillment"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-fulfillment-history"] });
     },
     onError: (err) => {
-      setConfirmingFulfillId(null);
+      clearFulfillEditorState();
       setQueueFeedback({
         type: "error",
         text: extractApiError(
@@ -549,6 +726,7 @@ export function AdminDashboard() {
     },
     onSuccess: (_res, vars) => {
       setConfirmingApprovalId(null);
+      setEditingApprovalPointsId(null);
       setSelectedApprovalIds((prev) => {
         if (!prev.has(vars.id)) return prev;
         const next = new Set(prev);
@@ -571,6 +749,47 @@ export function AdminDashboard() {
         text: extractApiError(
           err,
           "Could not update point submission. Refresh and try again.",
+        ),
+      });
+    },
+  });
+
+  const customReviewMutation = useMutation({
+    mutationFn: async ({
+      id,
+      pointsAwarded,
+    }: {
+      id: string;
+      pointsAwarded: number;
+      studentName?: string;
+    }) => {
+      await api.post(`/admin/achievements/${id}/review`, {
+        action: "approve",
+        pointsAwarded,
+      });
+    },
+    onSuccess: (_res, vars) => {
+      setEditingApprovalPointsId(null);
+      setApprovalPointsDraft("");
+      setSelectedApprovalIds((prev) => {
+        if (!prev.has(vars.id)) return prev;
+        const next = new Set(prev);
+        next.delete(vars.id);
+        return next;
+      });
+      const who = vars.studentName ? ` for ${vars.studentName}` : "";
+      setQueueFeedback({
+        type: "success",
+        text: `Approved achievement${who} with +${vars.pointsAwarded} pts.`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["admin-approvals"] });
+    },
+    onError: (err) => {
+      setQueueFeedback({
+        type: "error",
+        text: extractApiError(
+          err,
+          "Could not save custom points approval. Refresh and try again.",
         ),
       });
     },
@@ -687,7 +906,7 @@ export function AdminDashboard() {
     });
   }, [riskData?.students, directoryById]);
 
-  // 5. DISCIPLINE COUNT (shared queryKey with child tab — zero duplicate requests)
+  // 5. DISCIPLINE COUNT (shared queryKey with child tab: zero duplicate requests)
   const { data: disciplineRecords = [] } = useQuery<DisciplineRecord[]>({
     queryKey: ["admin", "discipline"],
     enabled: isAuthorized && canManageDiscipline,
@@ -935,7 +1154,7 @@ export function AdminDashboard() {
   // Filtered triage queues (100% client-side over existing payloads)
   const filteredFulfillments = useMemo(() => {
     const q = fulfillSearch.trim().toLowerCase();
-    return fulfillments.filter((f) => {
+    return activeFulfillmentRows.filter((f) => {
       if (
         fulfillHouse !== "ALL" &&
         (f.user?.house ?? "").toUpperCase() !== fulfillHouse
@@ -946,11 +1165,17 @@ export function AdminDashboard() {
       return (
         (f.user?.name ?? "").toLowerCase().includes(q) ||
         (f.user?.email ?? "").toLowerCase().includes(q) ||
+        (f.user?.rollNo ?? "").toLowerCase().includes(q) ||
         (f.perkItem?.name ?? "").toLowerCase().includes(q) ||
+        (f.perkItem?.category ?? "").toLowerCase().includes(q) ||
+        (f.claimNote ?? "").toLowerCase().includes(q) ||
+        (f.reviewerName ?? "").toLowerCase().includes(q) ||
+        (f.reviewerNote ?? "").toLowerCase().includes(q) ||
+        (f.requestedDate ?? "").toLowerCase().includes(q) ||
         (f.ticketCode ?? "").toLowerCase().includes(q)
       );
     });
-  }, [fulfillments, fulfillSearch, fulfillHouse]);
+  }, [activeFulfillmentRows, fulfillSearch, fulfillHouse]);
 
   const filteredApprovals = useMemo(() => {
     const q = approvalSearch.trim().toLowerCase();
@@ -968,6 +1193,10 @@ export function AdminDashboard() {
       return (
         a.studentName.toLowerCase().includes(q) ||
         a.description.toLowerCase().includes(q) ||
+        (a.title ?? "").toLowerCase().includes(q) ||
+        (a.category ?? "").toLowerCase().includes(q) ||
+        (a.cveId ?? "").toLowerCase().includes(q) ||
+        (a.eventLevel ?? "").toLowerCase().includes(q) ||
         formatSubmissionType(a.type).toLowerCase().includes(q)
       );
     });
@@ -1652,7 +1881,7 @@ export function AdminDashboard() {
         className="overflow-hidden rounded-2xl border border-border bg-card shadow-matte-sm"
       >
         {/* 1. FULFILLMENT QUEUE */}
-        {currentTab === "fulfillment" ? (
+        {currentTab === "fulfillment" && canFulfill ? (
           <div className="flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/45 px-5 py-3.5">
               <div>
@@ -1660,19 +1889,60 @@ export function AdminDashboard() {
                   Perk fulfillment queue
                 </h2>
                 <p className="m-0 text-xs text-muted-foreground">
-                  Issue approved OD passes, CTF priority slots, or department merch and mark each claim fulfilled.
+                  Issue approved OD passes, CTF priority slots, or department merch and review past decisions.
                 </p>
               </div>
               <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
-                {hasFulfillFilters
-                  ? `Showing ${filteredFulfillments.length} of ${fulfillments.length}`
-                  : `${fulfillments.length} pending`}
+                {(() => {
+                  const statusSummaryLabel =
+                    fulfillStatus === "PENDING"
+                      ? "pending"
+                      : fulfillStatus === "FULFILLED"
+                        ? "fulfilled"
+                        : fulfillStatus === "REJECTED"
+                          ? "rejected"
+                          : "total";
+                  return hasFulfillFilters
+                    ? `Showing ${filteredFulfillments.length} of ${activeFulfillmentRows.length}`
+                    : `${activeFulfillmentRows.length} ${statusSummaryLabel}`;
+                })()}
               </span>
             </div>
 
-            {fulfillments.length > 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border bg-secondary/15 px-5 py-3">
+            <div className="flex flex-col gap-2.5 border-b border-border bg-secondary/15 px-5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2.5">
+                  <div
+                    role="group"
+                    aria-label="Filter fulfillments by status"
+                    className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-1"
+                  >
+                    {FULFILLMENT_STATUS_FILTERS.map((opt) => {
+                      const label =
+                        opt.id === "PENDING"
+                          ? `${opt.label} (${fulfillments.length})`
+                          : opt.label;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={fulfillStatus === opt.id}
+                          onClick={() => {
+                            clearFulfillEditorState();
+                            setFulfillStatus(opt.id);
+                          }}
+                          className={cn(
+                            "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100 tabular-nums",
+                            fulfillStatus === opt.id
+                              ? "bg-foreground text-background shadow-xs"
+                              : "text-muted-foreground hover-fine:hover:text-foreground",
+                          )}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
                   <div className="relative w-full sm:w-64">
                     <Search
                       size={14}
@@ -1682,32 +1952,10 @@ export function AdminDashboard() {
                     <Input
                       value={fulfillSearch}
                       onChange={(e) => setFulfillSearch(e.target.value)}
-                      placeholder="Search student, perk, or ticket…"
+                      placeholder="Search student, roll no, perk, ticket…"
                       aria-label="Search perk fulfillments"
                       className="h-9 bg-card pl-8 text-sm"
                     />
-                  </div>
-                  <div
-                    role="group"
-                    aria-label="Filter fulfillments by house"
-                    className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-1"
-                  >
-                    {HOUSE_FILTER_OPTIONS.map((h) => (
-                      <button
-                        key={h.id}
-                        type="button"
-                        aria-pressed={fulfillHouse === h.id}
-                        onClick={() => setFulfillHouse(h.id)}
-                        className={cn(
-                          "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
-                          fulfillHouse === h.id
-                            ? "bg-foreground text-background shadow-xs"
-                            : "text-muted-foreground hover-fine:hover:text-foreground",
-                        )}
-                      >
-                        {h.label}
-                      </button>
-                    ))}
                   </div>
                 </div>
                 {hasFulfillFilters ? (
@@ -1724,32 +1972,73 @@ export function AdminDashboard() {
                   </Button>
                 ) : null}
               </div>
-            ) : null}
+              <div
+                role="group"
+                aria-label="Filter fulfillments by house"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  House
+                </span>
+                <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-0.5">
+                  {HOUSE_FILTER_OPTIONS.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      aria-pressed={fulfillHouse === h.id}
+                      onClick={() => setFulfillHouse(h.id)}
+                      className={cn(
+                        "min-h-[26px] cursor-pointer rounded-lg px-2.5 py-0.5 text-xs font-medium transition-colors duration-100",
+                        fulfillHouse === h.id
+                          ? "bg-foreground text-background shadow-xs"
+                          : "text-muted-foreground hover-fine:hover:text-foreground",
+                      )}
+                    >
+                      {h.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
 
-            {loadingFills ? (
+            {isLoadingFulfillRows ? (
               <div className="flex justify-center px-6 py-14">
                 <CryptidCipherLoader
                   size="sm"
                   label="Fulfillment"
                   phrases={[
-                    "Loading perk requests…",
+                    fulfillStatus === "PENDING"
+                      ? "Loading perk requests…"
+                      : "Loading fulfillment history…",
                   ]}
                 />
               </div>
-            ) : fulfillments.length === 0 ? (
+            ) : activeFulfillmentRows.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
                 <div className="flex size-10 items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground">
                   <Award01Icon size={20} />
                 </div>
                 <div className="space-y-1">
                   <h3 className="m-0 text-sm font-semibold text-foreground">
-                    No pending perk requests
+                    {fulfillStatus === "PENDING"
+                      ? "No pending perk requests"
+                      : fulfillStatus === "FULFILLED"
+                        ? "No fulfilled perk claims yet"
+                        : fulfillStatus === "REJECTED"
+                          ? "No rejected or cancelled claims"
+                          : "No perk claims recorded yet"}
                   </h3>
                   <p className="m-0 max-w-sm text-xs text-muted-foreground">
-                    New student redemptions will appear here for sign-off.
+                    {fulfillStatus === "PENDING"
+                      ? "New student redemptions will appear here for sign-off. Switch status above to review past decisions."
+                      : fulfillStatus === "FULFILLED"
+                        ? "Approved passes and delivered perks will appear here with faculty attribution."
+                        : fulfillStatus === "REJECTED"
+                          ? "Declined requests and student-cancelled passes will appear here with their notes."
+                          : "Student redemptions and faculty decisions will appear here once submitted."}
                   </p>
                 </div>
-                {nextPendingQueue ? (
+                {fulfillStatus === "PENDING" && nextPendingQueue ? (
                   <Button
                     type="button"
                     size="sm"
@@ -1759,6 +2048,18 @@ export function AdminDashboard() {
                     <span>{nextPendingQueue.cta}</span>
                     <ArrowRight size={14} />
                   </Button>
+                ) : fulfillStatus !== "PENDING" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      clearFulfillEditorState();
+                      setFulfillStatus("PENDING");
+                    }}
+                  >
+                    Back to Pending ({fulfillments.length})
+                  </Button>
                 ) : null}
               </div>
             ) : filteredFulfillments.length === 0 ? (
@@ -1767,7 +2068,7 @@ export function AdminDashboard() {
                   No perk requests match your filters
                 </p>
                 <p className="m-0 text-xs text-muted-foreground">
-                  Clear the search or house filter to view all {fulfillments.length} pending claims.
+                  Clear the search or house filter to view all {activeFulfillmentRows.length} claims in this view.
                 </p>
                 <Button
                   type="button"
@@ -1802,13 +2103,16 @@ export function AdminDashboard() {
                         Requested
                       </th>
                       <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">
-                        Action
+                        {fulfillStatus === "PENDING" ? "Action" : "Action / Status"}
                       </th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredFulfillments.map((f) => {
                       const studentId = f.userId ?? f.user?.id;
+                      const rowStatus = (f.status ?? "PENDING").toUpperCase();
+                      const isRowActionable = rowStatus === "PENDING";
+                      const statusMeta = formatFulfillmentStatusMeta(f);
                       const isRowPending =
                         fulfillMutation.isPending &&
                         fulfillMutation.variables?.redemptionId === f.id;
@@ -1819,19 +2123,64 @@ export function AdminDashboard() {
                         isRowPending &&
                         fulfillMutation.variables?.action === "reject";
                       const isConfirmingReject = confirmingFulfillId === f.id;
+                      const isAddingApproveNote = approvingNoteId === f.id;
 
                       return (
                         <tr
                           key={f.id}
                           className="border-b border-border last:border-b-0 transition-colors duration-100 hover-fine:hover:bg-secondary/35"
                         >
-                          <td className="px-4 py-3.5">
+                          <td className="px-4 py-3.5 align-top">
                             <div className="text-sm font-semibold text-foreground">
                               {f.perkItem?.name}
                             </div>
+                            {(() => {
+                              const categoryMeta = formatPerkCategoryMeta(
+                                f.perkItem?.category,
+                              );
+                              const slotLabel = formatPerkSessionSlot(f.sessionSlot);
+                              const dateLabel = f.requestedDate
+                                ? formatShortDate(f.requestedDate)
+                                : null;
+                              const hasSchedule = Boolean(dateLabel || slotLabel);
+                              const hasNote = Boolean(f.claimNote?.trim());
+                              if (!categoryMeta && !hasSchedule && !hasNote) {
+                                return null;
+                              }
+                              return (
+                                <div className="mt-1.5 space-y-1">
+                                  {categoryMeta || hasSchedule ? (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {categoryMeta ? (
+                                        <span
+                                          className={cn(
+                                            "inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide",
+                                            categoryMeta.classes,
+                                          )}
+                                        >
+                                          {categoryMeta.label}
+                                        </span>
+                                      ) : null}
+                                      {hasSchedule ? (
+                                        <span className="inline-flex items-center rounded-full border border-border bg-secondary/60 px-2 py-0.5 font-mono text-[10px] font-medium text-foreground tabular-nums">
+                                          {[dateLabel, slotLabel]
+                                            .filter(Boolean)
+                                            .join(" · ")}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  ) : null}
+                                  {hasNote ? (
+                                    <p className="m-0 max-w-xs text-xs leading-snug text-muted-foreground">
+                                      {f.claimNote}
+                                    </p>
+                                  ) : null}
+                                </div>
+                              );
+                            })()}
                           </td>
 
-                          <td className="px-4 py-3.5">
+                          <td className="px-4 py-3.5 align-top">
                             <div className="flex items-center gap-2.5">
                               {f.user?.avatar ? (
                                 <img
@@ -1863,16 +2212,32 @@ export function AdminDashboard() {
                                 )}
                                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                                   <HousePill house={f.user?.house} showDot />
+                                  {f.user?.rollNo ? (
+                                    <span className="inline-flex items-center rounded-md border border-border bg-secondary/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground tabular-nums">
+                                      {f.user.rollNo}
+                                    </span>
+                                  ) : null}
                                 </div>
                               </div>
                             </div>
                           </td>
 
-                          <td className="px-4 py-3.5">
+                          <td className="px-4 py-3.5 align-top">
                             {f.ticketCode ? (
-                              <span className="inline-flex rounded-md border border-border bg-background px-2 py-0.5 font-mono text-xs text-foreground tabular-nums">
-                                {f.ticketCode.slice(0, 10).toUpperCase()}
-                              </span>
+                              <div className="inline-flex max-w-[260px] flex-wrap items-center gap-1">
+                                <span className="select-all break-all rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums">
+                                  {f.ticketCode}
+                                </span>
+                                <CopyButton
+                                  value={f.ticketCode}
+                                  iconOnly
+                                  size="sm"
+                                  variant="ghost"
+                                  label="Copy full ticket code"
+                                  copiedLabel="Copied ticket code"
+                                  className="size-7 shrink-0"
+                                />
+                              </div>
                             ) : (
                               <span className="inline-flex rounded-full border border-accent-amber/25 bg-accent-amber/10 px-2 py-0.5 text-xs font-medium text-accent-amber">
                                 Awaiting delivery
@@ -1880,29 +2245,86 @@ export function AdminDashboard() {
                             )}
                           </td>
 
-                          <td className="px-4 py-3.5 font-mono text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
+                          <td className="px-4 py-3.5 align-top font-mono text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
                             {typeof f.perkItem?.cost === "number"
                               ? `${f.perkItem.cost} pts`
                               : "-"}
                           </td>
 
-                          <td className="px-4 py-3.5 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                          <td className="px-4 py-3.5 align-top font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                             {formatShortDate(f.createdAt)}
                           </td>
 
-                          <td className="px-4 py-3.5 text-right">
-                            <div className="inline-flex items-center justify-end gap-2">
-                              {isConfirmingReject ? (
-                                <div className="inline-flex items-center gap-1.5 rounded-lg border border-house-red/30 bg-house-red/10 px-2.5 py-1">
-                                  <span className="text-xs font-medium text-house-red">
-                                    Reject &amp; refund?
+                          <td className="px-4 py-3.5 align-top text-right">
+                            {!isRowActionable ? (
+                              <div className="ml-auto flex max-w-[280px] flex-col items-end gap-1 text-right">
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold",
+                                    statusMeta.classes,
+                                  )}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                                {f.reviewerName ? (
+                                  <span className="font-mono text-[11px] text-muted-foreground">
+                                    by {f.reviewerName}
                                   </span>
+                                ) : null}
+                                {f.reviewerNote ? (
+                                  <p className="m-0 text-xs leading-snug text-foreground/85 [text-wrap:pretty]">
+                                    {f.reviewerNote}
+                                  </p>
+                                ) : null}
+                              </div>
+                            ) : isConfirmingReject ? (
+                              <div className="ml-auto flex w-72 max-w-full flex-col gap-2 rounded-xl border border-rose-500/30 bg-rose-500/[0.06] p-3 text-left">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                                    Reject &amp; refund points
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={isRowPending}
+                                    onClick={clearFulfillEditorState}
+                                    aria-label="Cancel rejection"
+                                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover-fine:hover:text-foreground"
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                </div>
+                                <Input
+                                  value={fulfillNoteDraft}
+                                  maxLength={280}
+                                  onChange={(e) => setFulfillNoteDraft(e.target.value)}
+                                  placeholder="Reason for student (e.g. Internal test clash, pick another date)..."
+                                  aria-label="Reason for rejecting claim"
+                                  className="h-8 bg-card text-xs"
+                                />
+                                <div className="flex flex-wrap gap-1">
+                                  {FULFILL_REJECT_QUICK_NOTES.map((chip) => (
+                                    <button
+                                      key={chip}
+                                      type="button"
+                                      onClick={() => setFulfillNoteDraft(chip)}
+                                      className={cn(
+                                        "cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors duration-100",
+                                        fulfillNoteDraft === chip
+                                          ? "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                                          : "border-border bg-card text-muted-foreground hover-fine:hover:text-foreground",
+                                      )}
+                                    >
+                                      {chip}
+                                    </button>
+                                  ))}
+                                </div>
+                                <div className="flex items-center justify-end gap-1.5 pt-0.5">
                                   <Button
                                     type="button"
                                     variant="outline"
                                     size="xs"
                                     disabled={isRowPending}
-                                    onClick={() => setConfirmingFulfillId(null)}
+                                    onClick={clearFulfillEditorState}
                                   >
                                     Cancel
                                   </Button>
@@ -1916,49 +2338,145 @@ export function AdminDashboard() {
                                       fulfillMutation.mutate({
                                         redemptionId: f.id,
                                         action: "reject",
+                                        reviewerNote: fulfillNoteDraft,
                                         perkName: f.perkItem?.name,
                                         studentName: f.user?.name,
                                       })
                                     }
                                   >
-                                    {isRejectingRow ? "Refunding…" : "Confirm"}
+                                    {isRejectingRow
+                                      ? "Refunding…"
+                                      : "Confirm reject & refund"}
                                   </Button>
                                 </div>
-                              ) : (
-                                <>
+                              </div>
+                            ) : isAddingApproveNote ? (
+                              <div className="ml-auto flex w-72 max-w-full flex-col gap-2 rounded-xl border border-emerald-600/30 bg-emerald-500/[0.06] p-3 text-left">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                                    Optional approval note
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={isRowPending}
+                                    onClick={clearFulfillEditorState}
+                                    aria-label="Close approval note"
+                                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover-fine:hover:text-foreground"
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                </div>
+                                <Input
+                                  value={fulfillNoteDraft}
+                                  maxLength={280}
+                                  onChange={(e) => setFulfillNoteDraft(e.target.value)}
+                                  placeholder="Note for student (optional)..."
+                                  aria-label="Optional approval note for student"
+                                  className="h-8 bg-card text-xs"
+                                />
+                                <div className="flex flex-wrap gap-1">
+                                  {FULFILL_APPROVE_QUICK_NOTES.map((chip) => (
+                                    <button
+                                      key={chip}
+                                      type="button"
+                                      onClick={() => setFulfillNoteDraft(chip)}
+                                      className={cn(
+                                        "cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors duration-100",
+                                        fulfillNoteDraft === chip
+                                          ? "border-emerald-600/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                          : "border-border bg-card text-muted-foreground hover-fine:hover:text-foreground",
+                                      )}
+                                    >
+                                      {chip}
+                                    </button>
+                                  ))}
+                                </div>
+                                <div className="flex items-center justify-end gap-1.5 pt-0.5">
                                   <Button
                                     type="button"
-                                    size="sm"
+                                    variant="outline"
+                                    size="xs"
+                                    disabled={isRowPending}
+                                    onClick={clearFulfillEditorState}
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="xs"
                                     loading={isFulfillingRow}
                                     disabled={isRowPending}
                                     onClick={() =>
                                       fulfillMutation.mutate({
                                         redemptionId: f.id,
                                         action: "fulfill",
+                                        reviewerNote: fulfillNoteDraft,
                                         perkName: f.perkItem?.name,
                                         studentName: f.user?.name,
                                       })
                                     }
                                     className="bg-house-green text-white hover-fine:hover:opacity-92"
                                   >
-                                    <span>
-                                      {isFulfillingRow
-                                        ? "Fulfilling…"
-                                        : "Mark fulfilled"}
-                                    </span>
+                                    {isFulfillingRow
+                                      ? "Fulfilling…"
+                                      : "Mark fulfilled"}
                                   </Button>
-                                  <Button
-                                    type="button"
-                                    variant="destructive"
-                                    size="sm"
-                                    disabled={isRowPending}
-                                    onClick={() => setConfirmingFulfillId(f.id)}
-                                  >
-                                    <span>Reject &amp; refund</span>
-                                  </Button>
-                                </>
-                              )}
-                            </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={isRowPending}
+                                  onClick={() => {
+                                    setConfirmingFulfillId(null);
+                                    setApprovingNoteId(f.id);
+                                    setFulfillNoteDraft("");
+                                  }}
+                                  aria-label="Add approval note"
+                                  className="px-2.5 text-xs"
+                                >
+                                  <MessageSquare size={13} />
+                                  <span>Add note</span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  loading={isFulfillingRow}
+                                  disabled={isRowPending}
+                                  onClick={() =>
+                                    fulfillMutation.mutate({
+                                      redemptionId: f.id,
+                                      action: "fulfill",
+                                      perkName: f.perkItem?.name,
+                                      studentName: f.user?.name,
+                                    })
+                                  }
+                                  className="bg-house-green text-white hover-fine:hover:opacity-92"
+                                >
+                                  <span>
+                                    {isFulfillingRow
+                                      ? "Fulfilling…"
+                                      : "Mark fulfilled"}
+                                  </span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="destructive"
+                                  size="sm"
+                                  disabled={isRowPending}
+                                  onClick={() => {
+                                    setApprovingNoteId(null);
+                                    setConfirmingFulfillId(f.id);
+                                    setFulfillNoteDraft("");
+                                  }}
+                                >
+                                  <span>Reject &amp; refund</span>
+                                </Button>
+                              </div>
+                            )}
                           </td>
                         </tr>
                       );
@@ -2258,9 +2776,79 @@ export function AdminDashboard() {
                           </td>
 
                           <td className="px-4 py-3.5">
-                            <p className="m-0 max-w-md text-sm text-foreground [text-wrap:pretty]">
-                              {cleanApprovalDescription(a.description)}
+                            <p className="m-0 max-w-md text-sm font-medium text-foreground [text-wrap:pretty]">
+                              {a.type.toUpperCase() === "ACHIEVEMENT" && a.title
+                                ? a.title
+                                : cleanApprovalDescription(a.description)}
                             </p>
+                            {a.type.toUpperCase() === "ACHIEVEMENT" ? (
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                {a.category ? (
+                                  <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground">
+                                    {CATEGORY_DISPLAY_LABELS[a.category] ?? a.category}
+                                  </span>
+                                ) : null}
+                                {a.eventLevel &&
+                                EVENT_LEVEL_SHORT_LABELS[a.eventLevel as EventLevel] ? (
+                                  <span className="rounded-full border border-house-blue/30 bg-house-blue/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-house-blue">
+                                    {EVENT_LEVEL_SHORT_LABELS[a.eventLevel as EventLevel]}
+                                  </span>
+                                ) : null}
+                                {a.position ? (
+                                  <span className="rounded-full border border-[#FF5400]/25 bg-[#FF5400]/10 px-2 py-0.5 text-[10px] font-semibold text-[#C2410C] dark:text-[#FF7A38]">
+                                    {a.position}
+                                  </span>
+                                ) : null}
+                                {a.cveId ? (
+                                  <span className="rounded-full border border-[#FF5400]/35 bg-[#FF5400]/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#C2410C] dark:text-[#FF7A38]">
+                                    {a.cveId}
+                                  </span>
+                                ) : null}
+                              </div>
+                            ) : null}
+                            {a.type.toUpperCase() === "ACHIEVEMENT" && a.notes ? (
+                              <p className="mt-1 max-w-md text-xs text-muted-foreground [text-wrap:pretty]">
+                                {a.notes}
+                              </p>
+                            ) : null}
+                            {a.type.toUpperCase() === "ACHIEVEMENT" &&
+                            ((a.proofUrl && /^https?:\/\//i.test(a.proofUrl)) ||
+                              (a.images && a.images.length > 0)) ? (
+                              <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                                {a.proofUrl && /^https?:\/\//i.test(a.proofUrl) ? (
+                                  <a
+                                    href={a.proofUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#C2410C] dark:text-[#FF7A38] hover-fine:hover:underline"
+                                  >
+                                    <span>Open proof link</span>
+                                    <ExternalLink size={11} />
+                                  </a>
+                                ) : null}
+                                {a.images && a.images.length > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setLightbox({
+                                        trackingCode: a.title || a.studentName,
+                                        attachments: a.images ?? [],
+                                        index: 0,
+                                        subtitle:
+                                          "Verification proof attached to this achievement submission.",
+                                      })
+                                    }
+                                    className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] font-semibold text-house-blue hover-fine:hover:underline"
+                                  >
+                                    <ImageIcon size={11} />
+                                    <span>
+                                      Inspect {a.images.length} proof{" "}
+                                      {a.images.length === 1 ? "photo" : "photos"}
+                                    </span>
+                                  </button>
+                                ) : null}
+                              </div>
+                            ) : null}
                             {a.type.toUpperCase() === "CERTIFICATE" ? (
                               <button
                                 type="button"
@@ -2285,7 +2873,66 @@ export function AdminDashboard() {
                           </td>
 
                           <td className="px-4 py-3.5 font-mono text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
-                            {formatApprovalPoints(a)}
+                            {editingApprovalPointsId === a.id ? (
+                              <div className="flex items-center gap-1.5">
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  max={1000}
+                                  aria-label={`Custom points for ${a.studentName}`}
+                                  value={approvalPointsDraft}
+                                  onChange={(e) => setApprovalPointsDraft(e.target.value)}
+                                  className="h-8 w-20 font-mono text-xs tabular-nums"
+                                />
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  disabled={customReviewMutation.isPending}
+                                  onClick={() => {
+                                    const pts = Math.max(
+                                      0,
+                                      Math.floor(Number(approvalPointsDraft) || 0),
+                                    );
+                                    customReviewMutation.mutate({
+                                      id: a.id,
+                                      pointsAwarded: pts,
+                                      studentName: a.studentName,
+                                    });
+                                  }}
+                                >
+                                  Save
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="xs"
+                                  onClick={() => {
+                                    setEditingApprovalPointsId(null);
+                                    setApprovalPointsDraft("");
+                                  }}
+                                >
+                                  <X size={12} />
+                                </Button>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-start gap-0.5">
+                                <span>{formatApprovalPoints(a)}</span>
+                                {a.type.toUpperCase() === "ACHIEVEMENT" ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingApprovalPointsId(a.id);
+                                      setApprovalPointsDraft(
+                                        String(a.points ?? a.pointsAwarded ?? 50),
+                                      );
+                                    }}
+                                    className="cursor-pointer font-sans text-[11px] font-medium text-muted-foreground underline-offset-2 hover-fine:hover:text-[#FF5400] hover-fine:hover:underline"
+                                  >
+                                    Adjust pts
+                                  </button>
+                                ) : null}
+                              </div>
+                            )}
                           </td>
 
                           <td className="px-4 py-3.5 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
@@ -3720,7 +4367,8 @@ export function AdminDashboard() {
               ) : null}
             </DialogTitle>
             <DialogDescription>
-              Submitted anonymously with no identifying metadata.
+              {lightbox?.subtitle ??
+                "Submitted anonymously with no identifying metadata."}
             </DialogDescription>
           </DialogHeader>
 

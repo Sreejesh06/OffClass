@@ -50,6 +50,7 @@ import { IntegrationsModal } from '../components/IntegrationsModal';
 import { TransactionHistory } from '../components/TransactionHistory';
 import { HouseTransferModal } from '../components/HouseTransferModal';
 import { AchievementModal } from '../components/AchievementModal';
+import { CATEGORY_DISPLAY_LABELS, EVENT_LEVEL_SHORT_LABELS, type EventLevel } from 'shared';
 import { AvatarModal } from '../components/AvatarModal';
 import {
   ProfileEditorModal,
@@ -109,6 +110,10 @@ interface ProfileData {
     title: string;
     category: string;
     position: string;
+    eventLevel?: string | null;
+    proofUrl?: string | null;
+    cveId?: string | null;
+    suggestedPoints?: number | null;
     date: string;
     prize: string | null;
     status?: string;
@@ -1510,10 +1515,21 @@ export function ProfilePortfolio() {
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                              {ach.category}
+                              {CATEGORY_DISPLAY_LABELS[ach.category] ?? ach.category}
                             </span>
+                            {ach.eventLevel &&
+                            EVENT_LEVEL_SHORT_LABELS[ach.eventLevel as EventLevel] ? (
+                              <span className="rounded-md border border-house-blue/30 bg-house-blue/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-house-blue">
+                                {EVENT_LEVEL_SHORT_LABELS[ach.eventLevel as EventLevel]}
+                              </span>
+                            ) : null}
+                            {ach.cveId ? (
+                              <span className="rounded-md border border-[#FF5400]/30 bg-[#FF5400]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#C2410C] dark:text-[#FF7A38]">
+                                {ach.cveId}
+                              </span>
+                            ) : null}
                             <span className="font-mono text-xs text-muted-foreground tabular-nums">
                               {new Date(ach.date).toLocaleDateString('en-US', {
                                 month: 'short',
@@ -1523,6 +1539,20 @@ export function ProfilePortfolio() {
                             </span>
                           </div>
                         </div>
+
+                        {ach.proofUrl && /^https?:\/\//i.test(ach.proofUrl) ? (
+                          <div className="pt-0.5">
+                            <a
+                              href={ach.proofUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#C2410C] dark:text-[#FF7A38] hover-fine:hover:underline"
+                            >
+                              <span>View verification proof</span>
+                              <ExternalLink size={11} />
+                            </a>
+                          </div>
+                        ) : null}
 
                         {/* Evidence Image Thumbnails */}
                         {ach.images && ach.images.length > 0 ? (
@@ -1554,7 +1584,10 @@ export function ProfilePortfolio() {
                           <div className="flex items-center gap-1.5 pt-2 border-t border-accent-amber/20 text-[11px] font-medium text-amber-800 dark:text-amber-300">
                             <Clock size={12} className="shrink-0" />
                             <span>
-                              Waiting for faculty review. Points will be added once approved.
+                              Waiting for faculty review.
+                              {typeof ach.suggestedPoints === 'number' && ach.suggestedPoints > 0
+                                ? ` Est. +${ach.suggestedPoints} pts once approved.`
+                                : ' Points will be added once approved.'}
                             </span>
                           </div>
                         ) : isOwner && statusMeta.kind === 'rejected' ? (

@@ -15,21 +15,29 @@ export { validateAllowedEmailDomains };
 const CACHE_TTL_MS = process.env.NODE_ENV === "test" ? 0 : 10_000;
 
 export const DEFAULT_CATEGORY_WEIGHTS: Record<AchievementCategory, number> = {
-  [AchievementCategory.COMPETITION]: 0.25,
-  [AchievementCategory.HACKATHON]: 0.25,
+  // Tier 1: Top priority
+  [AchievementCategory.BUG_BOUNTY]: 0.30,
+  [AchievementCategory.STARTUP_PRODUCT]: 0.30,
+  // Tier 2: Graded competition tracks
   [AchievementCategory.CTF]: 0.25,
+  [AchievementCategory.HACKATHON]: 0.25,
+  [AchievementCategory.COMPETITION]: 0.25,
+  // Tier 3: Equal tier (Research, Certification, Project) + lab pillars
+  [AchievementCategory.RESEARCH]: 0.15,
+  [AchievementCategory.PUBLICATION]: 0.15,
+  [AchievementCategory.CERTIFICATION]: 0.15,
+  [AchievementCategory.PROJECT]: 0.15,
   [AchievementCategory.CYBER_RANGE]: 0.15,
   [AchievementCategory.SOC_CSIRT]: 0.15,
   [AchievementCategory.SKILL_BADGES]: 0.15,
-  [AchievementCategory.RESEARCH]: 0.10,
-  [AchievementCategory.PUBLICATION]: 0.10,
-  [AchievementCategory.INNOVATION]: 0.10,
-  [AchievementCategory.INDUSTRY_ENGAGEMENT]: 0.10,
-  [AchievementCategory.LEADERSHIP_MENTORING]: 0.05,
-  [AchievementCategory.LEARNING_PARTICIPATION]: 0.05,
-  [AchievementCategory.CERTIFICATION]: 0.05,
-  [AchievementCategory.OPEN_SOURCE_COMMUNITY]: 0.05,
-  [AchievementCategory.KNOWLEDGE_SHARING]: 0.05,
+  [AchievementCategory.INNOVATION]: 0.15,
+  // Tier 4: Volunteering and community engagement
+  [AchievementCategory.VOLUNTEERING]: 0.08,
+  [AchievementCategory.INDUSTRY_ENGAGEMENT]: 0.08,
+  [AchievementCategory.OPEN_SOURCE_COMMUNITY]: 0.08,
+  [AchievementCategory.KNOWLEDGE_SHARING]: 0.08,
+  [AchievementCategory.LEADERSHIP_MENTORING]: 0.08,
+  [AchievementCategory.LEARNING_PARTICIPATION]: 0.08,
   [AchievementCategory.OTHER]: 0.05,
 };
 

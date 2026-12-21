@@ -49,13 +49,16 @@ interface LeaderboardEntry {
   batchLabel?: string | null;
 }
 
-interface HallOfFameHouseStanding {
+interface HouseStandingPayload {
   name?: string;
   house?: string;
+  rank?: number;
+  isTied?: boolean;
   points?: number;
   rawPoints?: number;
   memberCount?: number;
   activeMemberCount?: number;
+  participationRate?: number;
   avgPointsPerMember?: number;
   multiplier?: number;
 }
@@ -310,10 +313,14 @@ export function Leaderboard() {
     refetchIntervalInBackground: false,
   });
 
-  const { data: hallOfFameData } = useQuery({
-    queryKey: ["hero-hall-of-fame"],
+  const { data: housesData } = useQuery({
+    queryKey: ["leaderboard", "houses", yearFilter],
     queryFn: async () => {
-      const res = await api.get("/leaderboard/hall-of-fame");
+      const endpoint =
+        yearFilter === "all"
+          ? "/leaderboard/houses"
+          : `/leaderboard/houses?year=${yearFilter}`;
+      const res = await api.get(endpoint);
       return res.data;
     },
     retry: 1,
@@ -370,37 +377,57 @@ export function Leaderboard() {
     );
   }, [rawEntries, searchQuery]);
 
-  // Aggregate accurate 4-House Cup Standings from /leaderboard/hall-of-fame
+  // Aggregate authoritative 4-House Cup standings from /leaderboard/houses
   const houseCup = useMemo(() => {
-    const emptyMeta = (): {
+    const emptyMeta = (
+      rank: number,
+    ): {
+      rank: number;
+      isTied: boolean;
       points: number;
       rawPoints?: number;
       memberCount?: number;
+      activeMemberCount?: number;
+      participationRate?: number;
       avgPointsPerMember?: number;
       multiplier?: number;
-    } => ({ points: 0 });
+    } => ({ rank, isTied: true, points: 0 });
 
     const metaByHouse: Record<HouseId, ReturnType<typeof emptyMeta>> = {
-      red: emptyMeta(),
-      blue: emptyMeta(),
-      green: emptyMeta(),
-      purple: emptyMeta(),
+      red: emptyMeta(1),
+      blue: emptyMeta(1),
+      green: emptyMeta(1),
+      purple: emptyMeta(1),
     };
 
-    const rawStandings: HallOfFameHouseStanding[] | undefined =
-      hallOfFameData?.houseStandings;
+    const rawStandings: HouseStandingPayload[] | undefined =
+      housesData?.houseStandings;
+    const orderedKeys: HouseId[] = [];
 
     if (Array.isArray(rawStandings) && rawStandings.length > 0) {
-      for (const item of rawStandings) {
-        const key = matchHouseId(item.name ?? item.house);
+      rawStandings.forEach((item, index) => {
+        const key = matchHouseId(item.house ?? item.name);
         if (key) {
+          if (!orderedKeys.includes(key)) {
+            orderedKeys.push(key);
+          }
           metaByHouse[key] = {
+            rank: typeof item.rank === "number" ? item.rank : index + 1,
+            isTied: Boolean(item.isTied),
             points: Number(item.points) || 0,
             rawPoints:
               item.rawPoints !== undefined ? Number(item.rawPoints) : undefined,
             memberCount:
               item.memberCount !== undefined
                 ? Number(item.memberCount)
+                : undefined,
+            activeMemberCount:
+              item.activeMemberCount !== undefined
+                ? Number(item.activeMemberCount)
+                : undefined,
+            participationRate:
+              item.participationRate !== undefined
+                ? Number(item.participationRate)
                 : undefined,
             avgPointsPerMember:
               item.avgPointsPerMember !== undefined
@@ -412,32 +439,37 @@ export function Leaderboard() {
                 : undefined,
           };
         }
-      }
-    } else if (activeTab === "overall" && rawEntries.length > 0) {
-      for (const entry of rawEntries) {
-        const key = matchHouseId(entry.house);
-        if (key) {
-          metaByHouse[key].points += entry.points || 0;
-        }
+      });
+    }
+
+    for (const key of HOUSE_IDS) {
+      if (!orderedKeys.includes(key)) {
+        orderedKeys.push(key);
       }
     }
 
-    const sorted = HOUSE_IDS.map((key) => ({
+    const sorted = orderedKeys.map((key) => ({
       ...HOUSE_PALETTE[key],
       ...metaByHouse[key],
-    })).sort((a, b) => b.points - a.points);
+    }));
 
     const leaderPoints = sorted[0]?.points ?? 0;
     const totalPoints = sorted.reduce((acc, h) => acc + h.points, 0);
+    const hasPoints = totalPoints > 0;
+    const avgHouseSize = Number(housesData?.houseNormalization?.avgHouseSize ?? 0);
+    const totalStudents = Number(housesData?.houseNormalization?.totalStudents ?? 0);
 
     return {
       sorted,
-      leader: sorted[0] ?? null,
-      runnerUp: sorted[1] ?? null,
+      leader: hasPoints ? (sorted[0] ?? null) : null,
+      runnerUp: hasPoints ? (sorted[1] ?? null) : null,
       leaderPoints,
       totalPoints,
+      hasPoints,
+      avgHouseSize,
+      totalStudents,
     };
-  }, [hallOfFameData, activeTab, rawEntries]);
+  }, [housesData]);
 
   // Goal-Gradient Standing for logged-in student
   const currentUserStanding = useMemo(() => {
@@ -661,12 +693,12 @@ export function Leaderboard() {
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-[#D6CFC7] tabular-nums">
               <span>
-                Department pool:{" "}
+                Cup pool:{" "}
                 <strong className="font-semibold text-[#F4EFEA]">
                   {houseCup.totalPoints.toLocaleString()} pts
                 </strong>
               </span>
-              <span>Balanced by house size</span>
+              <span>Normalized per student</span>
             </div>
           </div>
 
@@ -724,15 +756,25 @@ export function Leaderboard() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
           <div>
             <h2 className="font-sans text-sm font-bold tracking-tight text-foreground">
-              4-House Cup Standings
+              {activeYearOption
+                ? `${activeYearOption.label} House Leaderboard`
+                : "4-House Cup Leaderboard"}
             </h2>
             <p className="text-xs text-muted-foreground">
-              Weighted by house size so smaller and larger houses compete on
-              equal footing.
+              Ranked by points per student
+              {houseCup.avgHouseSize > 0
+                ? ` (scaled to the ${houseCup.avgHouseSize}-student average house size)`
+                : ""}{" "}
+              so smaller houses like Purple compete fairly against larger houses.
+              Perk spending does not reduce a house&apos;s score.
             </p>
           </div>
           <span className="font-mono text-xs text-muted-foreground tabular-nums">
-            Select a house to filter
+            {houseCup.hasPoints && houseCup.leader
+              ? houseCup.leader.isTied
+                ? "Tied at #1"
+                : `${houseCup.leader.name} leads the Cup`
+              : "Select a house to filter"}
           </span>
         </div>
 
@@ -765,13 +807,15 @@ export function Leaderboard() {
 
         {/* Hairline 4-House Standings Cells */}
         <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-          {houseCup.sorted.map((house, idx) => {
+          {houseCup.sorted.map((house) => {
             const isSelected = activeTab === house.id;
             const deficit = houseCup.leaderPoints - house.points;
             const leadOverSecond =
-              idx === 0 && houseCup.runnerUp
+              house.rank === 1 && !house.isTied && houseCup.runnerUp
                 ? house.points - houseCup.runnerUp.points
                 : 0;
+            const isBestSolo = houseCup.hasPoints && house.rank === 1 && !house.isTied;
+            const isTopRank = houseCup.hasPoints && house.rank === 1;
 
             return (
               <button
@@ -800,10 +844,14 @@ export function Leaderboard() {
                   </span>
                   <span
                     className={`font-mono text-[11px] font-bold tabular-nums ${
-                      idx === 0 ? "text-primary" : "text-muted-foreground"
+                      isTopRank ? "text-primary" : "text-muted-foreground"
                     }`}
                   >
-                    #{idx + 1}
+                    {isBestSolo
+                      ? "#1 · Best"
+                      : houseCup.hasPoints
+                        ? `#${house.rank}`
+                        : "Even"}
                   </span>
                 </div>
 
@@ -817,30 +865,38 @@ export function Leaderboard() {
 
                   <span
                     className={`font-mono text-[11px] font-medium tabular-nums ${
-                      idx === 0
+                      isTopRank
                         ? "text-[var(--house-green)]"
                         : "text-muted-foreground"
                     }`}
                   >
-                    {idx === 0
-                      ? houseCup.totalPoints > 0 && leadOverSecond > 0
-                        ? `+${leadOverSecond.toLocaleString()} ahead`
-                        : "Cup leader"
-                      : `-${deficit.toLocaleString()} from #1`}
+                    {!houseCup.hasPoints
+                      ? "Even slate"
+                      : house.rank === 1 && house.isTied
+                        ? "Tied for #1"
+                        : house.rank === 1
+                          ? leadOverSecond > 0
+                            ? `+${leadOverSecond.toLocaleString()} ahead`
+                            : "Cup leader"
+                          : `-${deficit.toLocaleString()} from #1`}
                   </span>
                 </div>
 
                 {house.memberCount !== undefined && house.memberCount > 0 ? (
-                  <p className="mt-1.5 font-mono text-[10px] text-muted-foreground tabular-nums">
-                    {house.memberCount} members &middot;{" "}
-                    {(house.multiplier ?? 1).toFixed(2)}&times; &middot;{" "}
-                    {(house.avgPointsPerMember ?? 0).toFixed(1)} avg
-                    {house.rawPoints !== undefined
-                      ? ` · raw ${house.rawPoints.toLocaleString()}`
-                      : ""}
-                  </p>
+                  <div className="mt-2 space-y-0.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+                    <p className="font-semibold text-foreground/85">
+                      {(house.avgPointsPerMember ?? 0).toFixed(1)} pts/student
+                    </p>
+                    <p className="text-[10px]">
+                      {house.memberCount}{" "}
+                      {house.memberCount === 1 ? "member" : "members"} (
+                      {house.activeMemberCount ?? 0} active) &middot;{" "}
+                      {(house.rawPoints ?? 0).toLocaleString()} raw &times;{" "}
+                      {(house.multiplier ?? 1).toFixed(2)}
+                    </p>
+                  </div>
                 ) : (
-                  <p className="mt-1.5 font-mono text-[10px] text-muted-foreground">
+                  <p className="mt-2 font-mono text-[10px] text-muted-foreground">
                     {house.subtitle}
                   </p>
                 )}
@@ -1063,8 +1119,10 @@ export function Leaderboard() {
                 Leading house
               </p>
               <p className="truncate font-mono text-base font-bold text-foreground sm:text-lg">
-                {houseCup.totalPoints > 0 && houseCup.leader
-                  ? houseCup.leader.shortName
+                {houseCup.hasPoints && houseCup.leader
+                  ? houseCup.leader.isTied
+                    ? "Tied"
+                    : houseCup.leader.shortName
                   : activeHouseMeta
                     ? activeHouseMeta.shortName
                     : "--"}

@@ -42,8 +42,13 @@ interface LeaderboardEntry {
 }
 
 interface RawHouseStanding {
+  house?: string;
   name: string;
+  rank?: number;
+  isTied?: boolean;
   points: number;
+  avgPointsPerMember?: number;
+  memberCount?: number;
 }
 
 const PREVIEW_MODE_OPTIONS = [
@@ -138,22 +143,57 @@ export function HeroLeaderboardMockup() {
       ? hallOfFameData.houseStandings
       : [];
 
-    const normalized = HOUSE_LIST.map((house) => {
-      const match = rawList.find(
-        (item) =>
-          item.name?.toLowerCase() === house.shortName.toLowerCase() ||
-          item.name?.toLowerCase() === house.name.toLowerCase(),
-      );
-      return {
-        key: house.upperKey,
-        name: house.shortName,
-        token: house.color,
-        points: Math.max(0, Number(match?.points ?? 0)),
-      };
-    });
+    const byKey = new Map(
+      HOUSE_LIST.map((house) => {
+        const match = rawList.find(
+          (item) =>
+            item.house?.toUpperCase() === house.upperKey ||
+            item.name?.toLowerCase() === house.shortName.toLowerCase() ||
+            item.name?.toLowerCase() === house.name.toLowerCase(),
+        );
+        return [
+          house.upperKey,
+          {
+            key: house.upperKey,
+            name: house.shortName,
+            token: house.color,
+            rank: typeof match?.rank === 'number' ? match.rank : 1,
+            isTied: Boolean(match?.isTied),
+            points: Math.max(0, Number(match?.points ?? 0)),
+            avgPointsPerMember:
+              match?.avgPointsPerMember !== undefined
+                ? Number(match.avgPointsPerMember)
+                : undefined,
+            memberCount:
+              match?.memberCount !== undefined
+                ? Number(match.memberCount)
+                : undefined,
+          },
+        ] as const;
+      }),
+    );
 
-    const total = normalized.reduce((sum, item) => sum + item.points, 0);
-    const sorted = [...normalized].sort((a, b) => b.points - a.points);
+    const orderedKeys: HouseUpperKey[] = [];
+    for (const item of rawList) {
+      const matched = HOUSE_LIST.find(
+        (h) =>
+          item.house?.toUpperCase() === h.upperKey ||
+          item.name?.toLowerCase() === h.shortName.toLowerCase() ||
+          item.name?.toLowerCase() === h.name.toLowerCase(),
+      );
+      if (matched && !orderedKeys.includes(matched.upperKey)) {
+        orderedKeys.push(matched.upperKey);
+      }
+    }
+    for (const h of HOUSE_LIST) {
+      if (!orderedKeys.includes(h.upperKey)) {
+        orderedKeys.push(h.upperKey);
+      }
+    }
+
+    const normalized = HOUSE_LIST.map((h) => byKey.get(h.upperKey)!);
+    const sorted = orderedKeys.map((key) => byKey.get(key)!);
+    const total = sorted.reduce((sum, item) => sum + item.points, 0);
     const hasPoints = total > 0;
 
     return {
@@ -257,7 +297,9 @@ export function HeroLeaderboardMockup() {
                       style={{ backgroundColor: houseStandings.leader.token }}
                       aria-hidden="true"
                     />
-                    {houseStandings.leader.name} House leads ({houseStandings.leader.points.toLocaleString()} pts)
+                    {houseStandings.leader.isTied
+                      ? `Tied at #1 (${houseStandings.leader.points.toLocaleString()} pts)`
+                      : `${houseStandings.leader.name} House leads (${houseStandings.leader.points.toLocaleString()} pts)`}
                   </span>
                 ) : (
                   <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
@@ -267,7 +309,7 @@ export function HeroLeaderboardMockup() {
               </div>
 
               <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-muted-foreground tabular-nums">
-                {houseStandings.total.toLocaleString()} total verified pts
+                {houseStandings.total.toLocaleString()} roster-balanced cup pts
               </span>
             </div>
 
@@ -292,9 +334,9 @@ export function HeroLeaderboardMockup() {
               })}
             </div>
 
-            {/* 4-House Legend */}
+            {/* Ranked 4-House Legend */}
             <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {houseStandings.list.map((house) => (
+              {houseStandings.sorted.map((house) => (
                 <button
                   key={house.key}
                   type="button"
@@ -302,6 +344,11 @@ export function HeroLeaderboardMockup() {
                   className="flex cursor-pointer items-center justify-between rounded-xl border border-border bg-secondary/45 px-3 py-1.5 text-left font-mono text-xs transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-foreground/25 hover-fine:hover:bg-secondary"
                 >
                   <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                    {houseStandings.hasPoints ? (
+                      <span className="text-[10px] font-bold text-muted-foreground tabular-nums">
+                        #{house.rank}
+                      </span>
+                    ) : null}
                     <span
                       className="size-2 rounded-full"
                       style={{ backgroundColor: house.token }}

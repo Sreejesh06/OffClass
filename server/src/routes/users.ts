@@ -7,7 +7,18 @@ import crypto from "crypto";
 import { notifyAdminsAndTeachers } from "../lib/notifications.js";
 import { getSystemConfig } from "../lib/systemConfig.js";
 import { AchievementCategory, type House } from "@prisma/client";
-import { SUPPORTED_PROVIDERS, deriveStudentBatch, parseYearFilter } from "shared";
+import {
+  CVE_ID_REGEX,
+  EVENT_LEVELS,
+  SUPPORTED_PROVIDERS,
+  deriveStudentBatch,
+  parseYearFilter,
+  resolveAchievementScoring,
+} from "shared";
+import {
+  ensureDefaultRubricSeeded,
+  getActiveRubricMap,
+} from "../lib/defaultRubric.js";
 
 const router = Router();
 
@@ -605,6 +616,38 @@ const EvidenceImageSchema = z
     "Evidence image must be a valid base64 image or HTTPS URL"
   );
 
+router.get("/rubric", optionalAuth, async (_req: Request, res: Response): Promise<void> => {
+  try {
+    await ensureDefaultRubricSeeded();
+    const rubric = await prisma.pointsRubric.findMany({
+      where: { isActive: true },
+      orderBy: [{ points: "desc" }, { activityKey: "asc" }],
+      select: {
+        id: true,
+        category: true,
+        activityKey: true,
+        description: true,
+        points: true,
+        isBonus: true,
+        capPerTerm: true,
+        isActive: true,
+      },
+    });
+    res.json({ rubric });
+  } catch (error) {
+    console.error("Failed to fetch public rubric:", error);
+    res.status(500).json({ error: "Failed to fetch scoring rubric" });
+  }
+});
+
+const emptyToNull = (val: unknown) => {
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    return trimmed.length === 0 ? null : trimmed;
+  }
+  return val === undefined ? null : val;
+};
+
 const AchievementSubmitSchema = z.object({
   title: z.string().trim().min(2).max(200),
   category: z.nativeEnum(AchievementCategory),
@@ -617,6 +660,40 @@ const AchievementSubmitSchema = z.object({
   description: z.string().max(2000).optional().nullable(),
   opportunityId: z.string().uuid().optional().nullable(),
   images: z.array(EvidenceImageSchema).max(5).optional().default([]),
+  eventLevel: z.preprocess(
+    (val) => {
+      const normalized = emptyToNull(val);
+      return typeof normalized === "string" ? normalized.toUpperCase() : normalized;
+    },
+    z.enum(EVENT_LEVELS).nullable().optional()
+  ),
+  proofUrl: z.preprocess(
+    emptyToNull,
+    z
+      .string()
+      .max(500, "Proof URL exceeds 500 characters")
+      .refine(
+        (val) => /^https?:\/\//i.test(val),
+        "Proof URL must start with http:// or https://"
+      )
+      .nullable()
+      .optional()
+  ),
+  cveId: z.preprocess(
+    (val) => {
+      const normalized = emptyToNull(val);
+      return typeof normalized === "string" ? normalized.toUpperCase() : normalized;
+    },
+    z
+      .string()
+      .max(40)
+      .refine(
+        (val) => CVE_ID_REGEX.test(val),
+        "CVE ID must match format CVE-YYYY-NNNN (for example, CVE-2026-1234)"
+      )
+      .nullable()
+      .optional()
+  ),
 });
 
 router.post("/me/achievements", requireAuth, async (req: Request, res: Response): Promise<void> => {
@@ -639,7 +716,46 @@ router.post("/me/achievements", requireAuth, async (req: Request, res: Response)
       description,
       opportunityId,
       images,
+      eventLevel,
+      proofUrl,
+      cveId,
     } = parsed.data;
+
+    if (!proofUrl && (!images || images.length === 0)) {
+      res.status(400).json({
+        error:
+          "Verification proof is required. Attach a proof URL or at least one evidence screenshot.",
+      });
+      return;
+    }
+
+    if (category === "BUG_BOUNTY" && /\bcve\b/i.test(position) && !cveId) {
+      res.status(400).json({
+        error:
+          "Published CVE submissions require a valid CVE ID (for example, CVE-2026-1234).",
+      });
+      return;
+    }
+
+    if (category === "STARTUP_PRODUCT" && !proofUrl) {
+      res.status(400).json({
+        error:
+          "Startup product submissions require a live product, repository, or incubation proof URL.",
+      });
+      return;
+    }
+
+    await ensureDefaultRubricSeeded();
+    const rubricMap = await getActiveRubricMap();
+    const resolved = resolveAchievementScoring(
+      { category, eventLevel, position, title, cveId },
+      rubricMap
+    );
+
+    const storedEventLevel =
+      category === "CTF" || category === "HACKATHON"
+        ? resolved.normalizedLevel
+        : (eventLevel ?? null);
 
     const achievement = await prisma.achievement.create({
       data: {
@@ -653,6 +769,11 @@ router.post("/me/achievements", requireAuth, async (req: Request, res: Response)
         description: description || null,
         opportunityId: opportunityId || null,
         images: images || [],
+        eventLevel: storedEventLevel,
+        proofUrl: proofUrl ?? null,
+        cveId: cveId ?? null,
+        rubricId: resolved.rubricId,
+        suggestedPoints: resolved.points,
       },
     });
 
@@ -668,6 +789,7 @@ router.post("/me/achievements", requireAuth, async (req: Request, res: Response)
     res.status(201).json({
       message: "Achievement submitted for review",
       achievement,
+      scoring: resolved,
     });
   } catch (error) {
     console.error("Failed to submit achievement:", error);

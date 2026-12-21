@@ -273,6 +273,9 @@ model PerkItem {
   id                String       @id @default(uuid())
   name              String
   description       String?
+  category          String       @default("GENERAL")
+  imageUrl          String?
+  requiresSchedule  Boolean      @default(false)
   cost              Int
   quantityRemaining Int?
   claimLimit        Int?         // Max times a single user can claim this item (null = unlimited)
@@ -288,6 +291,11 @@ model Redemption {
   perkItem       PerkItem         @relation(fields: [perkItemId], references: [id])
   idempotencyKey String
   ticketCode     String           @unique @default(cuid()) // Unique scannable proof-of-claim code
+  requestedDate  String?
+  sessionSlot    String?
+  claimNote      String?
+  reviewedBy     String?
+  reviewerNote   String?
   createdAt      DateTime         @default(now())
   status         RedemptionStatus @default(PENDING)
   fulfilledAt    DateTime?
@@ -335,6 +343,10 @@ enum AchievementCategory {
   KNOWLEDGE_SHARING
   LEADERSHIP_MENTORING
   LEARNING_PARTICIPATION
+  BUG_BOUNTY
+  STARTUP_PRODUCT
+  PROJECT
+  VOLUNTEERING
 }
 
 enum AchievementStatus {
@@ -364,6 +376,10 @@ model Achievement {
   rubricId         String?
   rubric           PointsRubric?       @relation(fields: [rubricId], references: [id])
   importKey        String?             @unique
+  eventLevel       String?
+  proofUrl         String?
+  cveId            String?
+  suggestedPoints  Int?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 }

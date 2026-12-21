@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Pencil, Search, X } from "lucide-react";
 
 import { SlidersHorizontalIcon } from "@/components/icons/huge";
+import { CATEGORY_DISPLAY_LABELS, CATEGORY_TIER_META } from "shared";
 import { CryptidCipherLoader } from "@/components/opensourceui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,23 +29,31 @@ interface RubricEditDraft {
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
+  ...CATEGORY_DISPLAY_LABELS,
   HACKATHON: "Hackathons",
   CTF: "CTF competitions",
   COMPETITION: "Technical competitions",
   PUBLICATION: "Research & publications",
-  SKILL_BADGES: "Skill badges",
   CERTIFICATION: "Certifications",
-  CYBER_RANGE: "Cyber range labs",
-  SOC_CSIRT: "SOC & CSIRT operations",
   RESEARCH: "Security research",
-  INNOVATION: "Tooling & innovation",
-  INDUSTRY_ENGAGEMENT: "Industry engagement",
-  OPEN_SOURCE_COMMUNITY: "Open source & community",
-  KNOWLEDGE_SHARING: "Workshops & knowledge sharing",
-  LEADERSHIP_MENTORING: "Leadership & mentoring",
-  LEARNING_PARTICIPATION: "Learning participation",
-  OTHER: "General activities",
+  PROJECT: "Technical projects",
+  VOLUNTEERING: "Event volunteering",
+  BUG_BOUNTY: "CVE & bug bounty",
+  STARTUP_PRODUCT: "Startup products",
 };
+
+function getTierPillClasses(tier: number): string {
+  switch (tier) {
+    case 1:
+      return "border-[#FF5400]/35 bg-[#FF5400]/12 text-[#C2410C] dark:text-[#FF7A38]";
+    case 2:
+      return "border-house-blue/35 bg-house-blue/10 text-house-blue";
+    case 3:
+      return "border-house-green/35 bg-house-green/10 text-house-green";
+    default:
+      return "border-border bg-card text-muted-foreground";
+  }
+}
 
 function formatCategoryTitle(category: string): string {
   const mapped = CATEGORY_LABELS[category];
@@ -200,7 +209,12 @@ export function AdminRubricTab() {
     );
   }
 
-  const categoryEntries = Object.entries(grouped);
+  const categoryEntries = Object.entries(grouped).sort(([catA], [catB]) => {
+    const orderA = CATEGORY_TIER_META[catA]?.sortOrder ?? 99;
+    const orderB = CATEGORY_TIER_META[catB]?.sortOrder ?? 99;
+    if (orderA !== orderB) return orderA - orderB;
+    return catA.localeCompare(catB);
+  });
 
   return (
     <div className="flex flex-col gap-5">
@@ -343,9 +357,21 @@ export function AdminRubricTab() {
               className="overflow-hidden rounded-2xl border border-border bg-card"
             >
               <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary/65 px-4 py-2.5">
-                <h3 className="m-0 font-sans text-xs font-semibold tracking-tight text-foreground">
-                  {formatCategoryTitle(category)}
-                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="m-0 font-sans text-xs font-semibold tracking-tight text-foreground">
+                    {formatCategoryTitle(category)}
+                  </h3>
+                  {CATEGORY_TIER_META[category] ? (
+                    <span
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold",
+                        getTierPillClasses(CATEGORY_TIER_META[category]!.tier),
+                      )}
+                    >
+                      {CATEGORY_TIER_META[category]!.label}
+                    </span>
+                  ) : null}
+                </div>
                 <span className="font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
                   {categoryItems.length} {categoryItems.length === 1 ? "rule" : "rules"}
                 </span>

@@ -20,6 +20,7 @@ import {
 } from "../lib/leaderboard.js";
 import { redis } from "../lib/redis.js";
 import { recalculateHouseScores } from "../lib/scoring.js";
+import { ensureDefaultRubricSeeded } from "../lib/defaultRubric.js";
 
 const router: IRouter = Router();
 
@@ -69,7 +70,8 @@ router.get(
   requirePermission("approvals:review"),
   async (_req: Request, res: Response): Promise<void> => {
     try {
-      const [certs, houseTransfers, achievements] = await Promise.all([
+      await ensureDefaultRubricSeeded();
+      const [certs, houseTransfers, achievements, certRubric] = await Promise.all([
         prisma.certificate.findMany({
           where: { status: "UPLOADED" },
           include: { user: { select: { name: true, house: true } } },
@@ -82,23 +84,32 @@ router.get(
           where: { status: "PENDING_VERIFICATION" },
           include: {
             user: { select: { name: true, house: true } },
-            rubric: { select: { points: true } },
+            rubric: { select: { points: true, isActive: true, activityKey: true } },
           },
         }),
+        prisma.pointsRubric.findUnique({
+          where: { activityKey: "TIER3_CERTIFICATION" },
+          select: { points: true, isActive: true },
+        }),
       ]);
+
+      const certPoints = certRubric?.isActive ? certRubric.points : 100;
 
       const approvals = [
         ...certs.map((c) => ({
           id: c.id,
+          userId: c.userId,
           type: "CERTIFICATE",
           studentName: c.user.name,
           studentHouse: c.user.house,
           targetHouse: undefined,
           description: `Certificate uploaded: ${c.name}`,
           date: c.createdAt.toISOString(),
+          points: certPoints,
         })),
         ...houseTransfers.map((ht) => ({
           id: ht.id,
+          userId: ht.userId,
           type: "HOUSE_TRANSFER",
           studentName: ht.user.name,
           studentHouse: ht.currentHouse,
@@ -109,12 +120,26 @@ router.get(
         })),
         ...achievements.map((a) => ({
           id: a.id,
+          userId: a.userId,
           type: "ACHIEVEMENT",
           studentName: a.user.name,
           studentHouse: a.user.house,
+          title: a.title,
+          category: a.category,
+          position: a.position,
+          eventLevel: a.eventLevel,
+          proofUrl: a.proofUrl,
+          cveId: a.cveId,
+          images: a.images,
+          notes: a.description,
+          prize: a.prize,
           description: `Achievement: ${a.title} (${a.category}) ${a.opportunityId ? "[From Board]" : ""}`,
           date: a.createdAt.toISOString(),
-          points: a.pointsAwarded ?? a.rubric?.points ?? undefined,
+          points:
+            a.pointsAwarded ??
+            (a.rubric?.isActive !== false ? a.rubric?.points : undefined) ??
+            a.suggestedPoints ??
+            undefined,
         })),
       ];
 
@@ -139,6 +164,13 @@ router.post(
 
       const reviewerId = req.user!.userId;
       const notificationsToCreate: Prisma.NotificationCreateManyInput[] = [];
+
+      await ensureDefaultRubricSeeded();
+      const certRubric = await prisma.pointsRubric.findUnique({
+        where: { activityKey: "TIER3_CERTIFICATION" },
+        select: { points: true, isActive: true },
+      });
+      const certPoints = certRubric?.isActive ? certRubric.points : 100;
 
       // 1. Process only unreviewed Certificate items (prevents duplicate point awards on replay)
       const certs = await prisma.certificate.findMany({
@@ -190,7 +222,7 @@ router.post(
           await awardPoints(
             cert.userId,
             certUser.house,
-            100,
+            certPoints,
             `Certificate Approved: ${cert.name}`,
             "CERTIFICATE",
             cert.id,
@@ -198,13 +230,13 @@ router.post(
           );
 
           await logAction(reviewerId, "CERTIFICATE_APPROVED", "CERTIFICATE", cert.id, {
-            points: 100,
+            points: certPoints,
           });
 
           notificationsToCreate.push({
             userId: cert.userId,
             title: "Certificate Approved",
-            message: `Your certificate "${cert.name}" was approved! You earned 100 points.`,
+            message: `Your certificate "${cert.name}" was approved! You earned ${certPoints} points.`,
           });
         } else {
           await logAction(reviewerId, "CERTIFICATE_REJECTED", "CERTIFICATE", cert.id);
@@ -270,8 +302,9 @@ router.post(
       }
 
       for (const a of achievements) {
-        // Explicit points win; otherwise the suggested rubric item; otherwise the legacy default.
-        const pointsToAward = a.pointsAwarded ?? a.rubric?.points ?? 50;
+        // Explicit points win; then linked rubric item; then computed tier suggestion; finally legacy 50.
+        const pointsToAward =
+          a.pointsAwarded ?? a.rubric?.points ?? a.suggestedPoints ?? 50;
         const claimed = await prisma.achievement.updateMany({
           where: { id: a.id, status: "PENDING_VERIFICATION" },
           data: {
@@ -516,7 +549,10 @@ router.post(
         return;
       }
 
-      const achievement = await prisma.achievement.findUnique({ where: { id } });
+      const achievement = await prisma.achievement.findUnique({
+        where: { id },
+        include: { rubric: { select: { points: true } } },
+      });
       if (!achievement) {
         res.status(404).json({ error: "Achievement not found" });
         return;
@@ -528,9 +564,18 @@ router.post(
       }
 
       const newStatus = action === "approve" ? "APPROVED" : "REJECTED";
+      const hasCustomPoints =
+        pointsAwarded !== undefined &&
+        pointsAwarded !== null &&
+        pointsAwarded !== "";
       const points =
         action === "approve"
-          ? Math.max(0, Math.floor(Number(pointsAwarded) || 0))
+          ? hasCustomPoints
+            ? Math.max(0, Math.floor(Number(pointsAwarded) || 0))
+            : (achievement.pointsAwarded ??
+              achievement.rubric?.points ??
+              achievement.suggestedPoints ??
+              50)
           : null;
 
       const claimed = await prisma.achievement.updateMany({
@@ -607,22 +652,103 @@ router.get(
   "/redemptions",
   requireAuth,
   requirePermission("redemptions:fulfill"),
-  async (_req, res) => {
+  async (req, res) => {
     try {
+      if (req.query.status !== undefined && typeof req.query.status !== "string") {
+        res.status(400).json({
+          error: "Invalid status filter. Use PENDING, FULFILLED, REJECTED, or ALL.",
+        });
+        return;
+      }
+
+      const rawStatus =
+        typeof req.query.status === "string" ? req.query.status.trim().toUpperCase() : "PENDING";
+      const statusFilter = rawStatus || "PENDING";
+
+      let where: Prisma.RedemptionWhereInput | undefined;
+      let orderBy: Prisma.RedemptionOrderByWithRelationInput;
+      let take: number | undefined;
+
+      if (statusFilter === "PENDING") {
+        where = { status: "PENDING" };
+        orderBy = { createdAt: "asc" };
+      } else if (statusFilter === "FULFILLED") {
+        where = { status: "FULFILLED" };
+        orderBy = { fulfilledAt: "desc" };
+        take = 100;
+      } else if (statusFilter === "REJECTED") {
+        where = { status: "REJECTED" };
+        orderBy = { createdAt: "desc" };
+        take = 100;
+      } else if (statusFilter === "ALL") {
+        where = undefined;
+        orderBy = { createdAt: "desc" };
+        take = 100;
+      } else {
+        res.status(400).json({
+          error: "Invalid status filter. Use PENDING, FULFILLED, REJECTED, or ALL.",
+        });
+        return;
+      }
+
       const redemptions = await prisma.redemption.findMany({
-        where: { status: "PENDING" },
+        where,
         include: {
-          user: { select: { name: true, house: true, email: true } },
-          perkItem: { select: { name: true, cost: true } },
+          user: {
+            select: {
+              id: true,
+              name: true,
+              house: true,
+              email: true,
+              rollNo: true,
+              avatar: true,
+            },
+          },
+          perkItem: {
+            select: {
+              id: true,
+              name: true,
+              cost: true,
+              category: true,
+              imageUrl: true,
+            },
+          },
         },
-        orderBy: { createdAt: "asc" },
+        orderBy,
+        ...(take !== undefined ? { take } : {}),
       });
-      res.json({ redemptions });
+
+      const reviewerIds = [
+        ...new Set(
+          redemptions
+            .map((r) => r.reviewedBy)
+            .filter((id): id is string => Boolean(id))
+        ),
+      ];
+      const reviewers = reviewerIds.length
+        ? await prisma.user.findMany({
+            where: { id: { in: reviewerIds } },
+            select: { id: true, name: true },
+          })
+        : [];
+      const reviewerMap = new Map(reviewers.map((u) => [u.id, u.name]));
+
+      const enrichedRedemptions = redemptions.map((r) => ({
+        ...r,
+        reviewerName: r.reviewedBy ? reviewerMap.get(r.reviewedBy) ?? null : null,
+      }));
+
+      res.json({ redemptions: enrichedRedemptions });
     } catch {
       res.status(500).json({ error: "Failed to fetch redemptions" });
     }
   }
 );
+
+const RedemptionReviewSchema = z.object({
+  action: z.enum(["fulfill", "reject"]),
+  reviewerNote: z.string().trim().max(280).nullable().optional(),
+});
 
 /**
  * PATCH /api/admin/redemptions/:id
@@ -634,11 +760,14 @@ router.patch(
   requirePermission("redemptions:fulfill"),
   async (req, res) => {
     try {
-      const { action } = req.body;
-      if (action !== "fulfill" && action !== "reject") {
-        res.status(400).json({ error: "Invalid action" });
+      const parsed = RedemptionReviewSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: "Invalid action or reviewerNote" });
         return;
       }
+      const { action } = parsed.data;
+      const reviewerNote = parsed.data.reviewerNote ? parsed.data.reviewerNote.trim() : null;
+      const reviewerId = req.user!.userId;
 
       const redemption = await prisma.redemption.findUnique({
         where: { id: req.params.id as string },
@@ -652,27 +781,35 @@ router.patch(
         return;
       }
 
+      const noteSuffix = reviewerNote ? ` Note: ${reviewerNote}` : "";
+
       if (action === "fulfill") {
         const updated = await prisma.redemption.updateMany({
           where: { id: redemption.id, status: "PENDING" },
-          data: { status: "FULFILLED", fulfilledAt: new Date() },
+          data: {
+            status: "FULFILLED",
+            fulfilledAt: new Date(),
+            reviewedBy: reviewerId,
+            reviewerNote,
+          },
         });
         if (updated.count === 0) {
           res.status(409).json({ error: "Redemption already processed" });
           return;
         }
         await logAction(
-          req.user!.userId,
+          reviewerId,
           "REDEMPTION_FULFILLED",
           "REDEMPTION",
-          redemption.id
+          redemption.id,
+          reviewerNote ? { reviewerNote } : undefined
         );
         prisma.notification
           .create({
             data: {
               userId: redemption.userId,
               title: "Redemption Fulfilled",
-              message: `Your redemption for "${redemption.perkItem.name}" has been fulfilled!`,
+              message: `Your redemption for "${redemption.perkItem.name}" has been fulfilled!${noteSuffix}`,
             },
           })
           .catch(() => {});
@@ -681,7 +818,11 @@ router.patch(
         const rejected = await prisma.$transaction(async (tx) => {
           const updated = await tx.redemption.updateMany({
             where: { id: redemption.id, status: "PENDING" },
-            data: { status: "REJECTED" },
+            data: {
+              status: "REJECTED",
+              reviewedBy: reviewerId,
+              reviewerNote,
+            },
           });
           if (updated.count === 0) return false;
 
@@ -699,27 +840,32 @@ router.patch(
           return;
         }
 
+        const refundReason = reviewerNote
+          ? `Refund: ${redemption.perkItem.name} rejected (${reviewerNote})`
+          : `Refund: ${redemption.perkItem.name} rejected`;
+
         await awardPoints(
           redemption.userId,
           redemption.user.house,
           redemption.perkItem.cost,
-          `Refund: ${redemption.perkItem.name} rejected`,
+          refundReason,
           "REDEMPTION",
           redemption.id,
-          req.user!.userId
+          reviewerId
         );
         await logAction(
-          req.user!.userId,
+          reviewerId,
           "REDEMPTION_REJECTED",
           "REDEMPTION",
-          redemption.id
+          redemption.id,
+          reviewerNote ? { reviewerNote } : undefined
         );
         prisma.notification
           .create({
             data: {
               userId: redemption.userId,
               title: "Redemption Rejected",
-              message: `Your redemption for "${redemption.perkItem.name}" was rejected. Your points have been refunded.`,
+              message: `Your redemption for "${redemption.perkItem.name}" was rejected. Your points have been refunded.${noteSuffix}`,
             },
           })
           .catch(() => {});
@@ -961,6 +1107,7 @@ router.get(
   requirePermission(["rubric:edit", "approvals:review", "import:sheets", "participation:view"]),
   async (_req: Request, res: Response): Promise<void> => {
     try {
+      await ensureDefaultRubricSeeded();
       const rubric = await prisma.pointsRubric.findMany({
         orderBy: [{ category: "asc" }, { activityKey: "asc" }],
       });

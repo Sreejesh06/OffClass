@@ -1,5 +1,6 @@
 import { PrismaClient, AchievementCategory, AchievementStatus, ComplaintCategory } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import { DEFAULT_DEPARTMENT_PERKS } from '../src/lib/defaultPerks.js';
 
 const prisma = new PrismaClient();
 
@@ -186,14 +187,12 @@ async function main() {
   await prisma.pointsTransaction.createMany({ data: txData });
 
   // 7. Create Perks & Redemptions
+  const [firstPerk, ...otherPerks] = DEFAULT_DEPARTMENT_PERKS;
   const perk = await prisma.perkItem.create({
-    data: { name: "Priority Workshop Registration", description: "Get guaranteed access to the next limited-seat workshop.", cost: 50, quantityRemaining: 49 }
+    data: { ...firstPerk! }
   });
   await prisma.perkItem.createMany({
-    data: [
-      { name: "Off-Duty Pass", description: "Get a half-day OD for CTF preparation.", cost: 1500, quantityRemaining: 10 },
-      { name: "Exclusive Hoodie", description: "Official OffClass Hacker Hoodie.", cost: 5000, quantityRemaining: 5 },
-    ]
+    data: otherPerks.map((p) => ({ ...p }))
   });
 
   await prisma.redemption.create({

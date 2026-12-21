@@ -69,6 +69,30 @@ router.get("/house/:house", async (req: Request, res: Response): Promise<void> =
   }
 });
 
+router.get("/houses", async (req: Request, res: Response): Promise<void> => {
+  try {
+    const yearQuery = resolveYearQuery(req.query.year);
+    if (!yearQuery.ok) {
+      res.status(400).json({ error: "Invalid year filter. Use 1, 2, 3, or 4." });
+      return;
+    }
+    const fair = await getFairHouseStandings({ year: yearQuery.year });
+    res.json({
+      year: yearQuery.year ?? null,
+      bestHouse: fair.bestHouse,
+      houseStandings: fair.standings,
+      houseNormalization: {
+        totalStudents: fair.totalStudents,
+        populatedHouses: fair.populatedHouses,
+        avgHouseSize: fair.avgHouseSize,
+        method: fair.method,
+      },
+    });
+  } catch {
+    res.status(500).json({ error: "Failed to fetch house standings" });
+  }
+});
+
 router.get("/hall-of-fame", async (_req: Request, res: Response): Promise<void> => {
   try {
     const [topStudents, fair] = await Promise.all([
@@ -114,8 +138,10 @@ router.get("/hall-of-fame", async (_req: Request, res: Response): Promise<void> 
       houseStandings: fair.standings,
       houseNormalization: {
         totalStudents: fair.totalStudents,
+        populatedHouses: fair.populatedHouses,
         avgHouseSize: fair.avgHouseSize,
         method: fair.method,
+        bestHouse: fair.bestHouse,
       },
     });
   } catch {
@@ -201,7 +227,46 @@ router.get("/house-score", async (req: Request, res: Response): Promise<void> =>
       entry.netScore = round2(entry.grossScore - entry.penalties);
     }
 
-    res.json({ termName, standings: houseStandings });
+    const orderedHouses = (["RED", "BLUE", "GREEN", "PURPLE"] as House[])
+      .map((house) => ({ house, ...houseStandings[house] }))
+      .sort((a, b) => b.netScore - a.netScore || b.rawNetScore - a.rawNetScore);
+
+    const hasScoreActivity = orderedHouses.some(
+      (h) => h.netScore !== 0 || h.rawGrossScore > 0
+    );
+
+    const rankedHouses = orderedHouses.map((entry, idx) => {
+      if (!hasScoreActivity) {
+        return { ...entry, rank: 1 };
+      }
+      if (idx === 0) {
+        return { ...entry, rank: 1 };
+      }
+      const prev = orderedHouses[idx - 1]!;
+      const isSame =
+        entry.netScore === prev.netScore && entry.rawNetScore === prev.rawNetScore;
+      return { ...entry, rank: isSame ? idx : idx + 1 };
+    });
+
+    // Propagate exact shared ranks across 3+ way ties.
+    for (let i = 1; i < rankedHouses.length; i++) {
+      if (!hasScoreActivity) {
+        rankedHouses[i]!.rank = 1;
+        continue;
+      }
+      const prev = rankedHouses[i - 1]!;
+      const curr = rankedHouses[i]!;
+      if (curr.netScore === prev.netScore && curr.rawNetScore === prev.rawNetScore) {
+        curr.rank = prev.rank;
+      }
+    }
+
+    const bestHouse =
+      hasScoreActivity && (rankedHouses[0]?.netScore ?? 0) > 0
+        ? rankedHouses[0]!
+        : null;
+
+    res.json({ termName, standings: houseStandings, rankedHouses, bestHouse });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Failed to fetch weighted house scores" });
