@@ -9,7 +9,8 @@ router.get("/", requireAuth, async (req: Request, res: Response) => {
   try {
     const notifications = await prisma.notification.findMany({
       where: { userId: req.user!.userId },
-      orderBy: { createdAt: "desc" }
+      orderBy: { createdAt: "desc" },
+      take: 100,
     });
     res.json({ notifications });
   } catch (error) {

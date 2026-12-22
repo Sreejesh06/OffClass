@@ -8,6 +8,7 @@ import {
   fetchObjectMetadata,
 } from "../lib/minio.js";
 import { getQueue } from "../lib/queue.js";
+import { redis } from "../lib/redis.js";
 import { processSyncJob } from "../workers/syncWorker.js";
 import { prisma } from "../lib/db.js";
 import { hasPermission } from "../lib/iam.js";
@@ -96,6 +97,23 @@ router.post("/link", requireAuth, async (req: Request, res: Response): Promise<v
     if (claimedByOther) {
       res.status(409).json({
         error: `This ${provider} handle is already linked to another student account.`,
+      });
+      return;
+    }
+
+    const historicallyClaimedByOther = await prisma.pointsTransaction.findFirst({
+      where: {
+        referenceType: "PLATFORM_SYNC",
+        referenceId: { equals: externalHandle, mode: "insensitive" },
+        reason: { startsWith: `Platform sync: ${provider} (` },
+        userId: { not: userId },
+      },
+      select: { id: true },
+    });
+
+    if (historicallyClaimedByOther) {
+      res.status(409).json({
+        error: `This ${provider} handle has already been claimed by another student account.`,
       });
       return;
     }
@@ -190,13 +208,28 @@ router.post("/sync/:provider", requireAuth, async (req: Request, res: Response):
     }
 
     // Rate-limit check: 60-second cooldown after a successful sync (do not penalize immediate retry after fixing a typo)
+    const COOLDOWN_SECONDS = 60;
+    const cooldownKey = `sync:cd:${userId}:${provider}`;
+    try {
+      const ttlMs = await redis.pttl(cooldownKey);
+      if (ttlMs > 0) {
+        const remainingSecs = Math.ceil(ttlMs / 1000);
+        res.status(429).json({
+          error: `Please wait ${remainingSecs}s before syncing ${provider} again.`,
+        });
+        return;
+      }
+    } catch {
+      // Redis cooldown lookup is best effort; fall back to DB lastSyncedAt check
+    }
+
     const existingSync = await prisma.profileSync.findUnique({
       where: { userId_provider: { userId, provider } },
       select: { lastSyncedAt: true, status: true },
     });
 
     if (existingSync?.lastSyncedAt && existingSync.status === "SYNCED") {
-      const COOLDOWN_MS = 60 * 1000;
+      const COOLDOWN_MS = COOLDOWN_SECONDS * 1000;
       const timeSinceSync = Date.now() - existingSync.lastSyncedAt.getTime();
       if (timeSinceSync < COOLDOWN_MS) {
         const remainingSecs = Math.ceil((COOLDOWN_MS - timeSinceSync) / 1000);
@@ -218,6 +251,11 @@ router.post("/sync/:provider", requireAuth, async (req: Request, res: Response):
     ) {
       try {
         await processSyncJob({ data: jobData });
+        try {
+          await redis.set(cooldownKey, "1", "EX", COOLDOWN_SECONDS);
+        } catch {
+          // Ignore Redis write error so successful sync still completes
+        }
         res.json({ message: `${provider} synced` });
       } catch (err) {
         const message = err instanceof Error ? err.message : "Sync failed";
@@ -251,6 +289,11 @@ router.post("/sync/:provider", requireAuth, async (req: Request, res: Response):
         removeOnFail: true,
       }
     );
+    try {
+      await redis.set(cooldownKey, "1", "EX", COOLDOWN_SECONDS);
+    } catch {
+      // Ignore Redis write error so enqueue still succeeds
+    }
 
     res.json({ message: `Sync job enqueued for ${provider}` });
   } catch (err: any) {
@@ -418,17 +461,37 @@ router.delete("/certs/:id", requireAuth, async (req: Request, res: Response): Pr
       return;
     }
 
-    // If deleting an approved certificate, deduct the awarded points
+    // Atomically delete first so concurrent requests cannot trigger duplicate point clawbacks
+    const deleted = await prisma.certificate.deleteMany({
+      where: { id: certId, userId: req.user!.userId },
+    });
+    if (deleted.count === 0) {
+      res.status(404).json({ error: "Certificate already deleted" });
+      return;
+    }
+
+    // If deleting an approved certificate, deduct the actual awarded points from the ledger
     if (cert.status === "APPROVED") {
       const certUser = await prisma.user.findUnique({
         where: { id: cert.userId },
         select: { house: true },
       });
       if (certUser) {
+        const awardedTx = await prisma.pointsTransaction.findFirst({
+          where: {
+            userId: cert.userId,
+            referenceType: "CERTIFICATE",
+            referenceId: cert.id,
+            delta: { gt: 0 },
+          },
+          orderBy: { createdAt: "desc" },
+          select: { delta: true },
+        });
+        const clawback = awardedTx?.delta ?? 100;
         await awardPoints(
           cert.userId,
           certUser.house,
-          -100,
+          -clawback,
           `Certificate Removed: ${cert.name}`,
           "CERTIFICATE",
           cert.id
@@ -437,7 +500,6 @@ router.delete("/certs/:id", requireAuth, async (req: Request, res: Response): Pr
     }
 
     await deleteFile(cert.fileKey);
-    await prisma.certificate.delete({ where: { id: certId } });
     res.json({
       success: true,
       message:
