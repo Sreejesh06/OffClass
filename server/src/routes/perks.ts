@@ -11,9 +11,22 @@ import {
   getCurrentTermCutoffDate,
 } from "../lib/defaultPerks.js";
 import { z } from "zod";
+import rateLimit from "express-rate-limit";
+import { isSafeImageSource } from "shared";
 import { notifyAdminsAndTeachers } from "../lib/notifications.js";
+import { RedisRateLimitStore } from "../lib/rateLimitStore.js";
 
 const router = Router();
+
+const ticketVerifyLimiter = rateLimit({
+  store: new RedisRateLimitStore({ prefix: "perk-ticket" }),
+  passOnStoreError: true,
+  windowMs: 15 * 60 * 1000,
+  max: 45,
+  message: { error: "Too many ticket verification attempts, please try again later." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 const SCHEDULE_ERROR_MESSAGE =
   "Select a valid date, session slot, and brief reason to claim this pass.";
@@ -467,7 +480,11 @@ router.post(
 );
 
 // GET /api/perks/ticket/:ticketCode - Verifiable proof of redemption
-router.get("/ticket/:ticketCode", requireAuth, async (req: Request, res: Response): Promise<void> => {
+router.get(
+  "/ticket/:ticketCode",
+  requireAuth,
+  ticketVerifyLimiter,
+  async (req: Request, res: Response): Promise<void> => {
   try {
     const cleaned = ((req.params as { ticketCode: string }).ticketCode ?? "").trim();
     if (!cleaned) {
@@ -495,6 +512,11 @@ router.get("/ticket/:ticketCode", requireAuth, async (req: Request, res: Respons
         })
       : null;
 
+    const canViewPrivateNotes =
+      redemption.userId === req.user!.userId ||
+      hasPermission(req.user, "redemptions:fulfill") ||
+      hasPermission(req.user, "perks:manage");
+
     res.json({
       valid: redemption.status !== "REJECTED",
       ticket: {
@@ -507,10 +529,10 @@ router.get("/ticket/:ticketCode", requireAuth, async (req: Request, res: Respons
         cost: redemption.perkItem.cost,
         requestedDate: redemption.requestedDate,
         sessionSlot: redemption.sessionSlot,
-        claimNote: redemption.claimNote,
+        claimNote: canViewPrivateNotes ? redemption.claimNote : null,
         reviewedBy: redemption.reviewedBy ?? null,
         reviewerName: reviewer?.name ?? null,
-        reviewerNote: redemption.reviewerNote,
+        reviewerNote: canViewPrivateNotes ? redemption.reviewerNote : null,
         status: redemption.status,
         claimedAt: redemption.createdAt.toISOString(),
         fulfilledAt: redemption.fulfilledAt?.toISOString() ?? null,
@@ -528,7 +550,16 @@ const PerkSchema = z.object({
     .enum(["ON_DUTY", "LEAVE", "LAB_ACCESS", "CAREER", "GENERAL"])
     .optional()
     .default("GENERAL"),
-  imageUrl: z.string().trim().max(500).nullable().optional(),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (val) => !val || isSafeImageSource(val),
+      "Perk image must be a sanitized base64 image, local path, or HTTPS URL"
+    )
+    .nullable()
+    .optional(),
   requiresSchedule: z.boolean().optional().default(false),
   cost: z.number().int().min(0),
   quantityRemaining: z.number().int().min(0).nullable().optional(),
