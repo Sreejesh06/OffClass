@@ -44,6 +44,7 @@ router.get("/", requireAuth, async (req: Request, res: Response): Promise<void> 
 
     const opportunities = await prisma.opportunity.findMany({
       where: whereClause,
+      take: 100,
       include: {
         _count: {
           select: { bookmarks: { where: { lookingForTeammate: true } } },
@@ -55,7 +56,21 @@ router.get("/", requireAuth, async (req: Request, res: Response): Promise<void> 
       orderBy: [{ deadline: "asc" }, { createdAt: "desc" }],
     });
 
-    res.json({ opportunities });
+    const MAX_OPPORTUNITY_RESPONSE_IMAGE_CHARS = 3_000_000;
+    let cumulativeImageChars = 0;
+    const boundedOpportunities = opportunities.map((opp) => {
+      let image = opp.image;
+      if (image) {
+        if (cumulativeImageChars + image.length > MAX_OPPORTUNITY_RESPONSE_IMAGE_CHARS) {
+          image = null;
+        } else {
+          cumulativeImageChars += image.length;
+        }
+      }
+      return image === opp.image ? opp : { ...opp, image };
+    });
+
+    res.json({ opportunities: boundedOpportunities });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Failed to fetch opportunities" });

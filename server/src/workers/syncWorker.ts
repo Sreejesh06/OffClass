@@ -6,6 +6,7 @@ import type { SyncJobData } from "../lib/queue.js";
 import { QUEUE_CONFIGS } from "../lib/queue.js";
 import { startAnchorSchedule } from "../jobs/anchorPending.js";
 import { syncAllActiveSheets } from "../lib/googleSheetsSync.js";
+import { getCurrentTermCutoffDate } from "../lib/defaultPerks.js";
 
 import { fetchCodeforces, parseCodeforces } from "../lib/platforms/codeforces.js";
 import { fetchLeetCode, parseLeetCode } from "../lib/platforms/leetcode.js";
@@ -38,6 +39,8 @@ const SCORE_KEYS: Record<string, string> = {
   gfg: "totalProblemsSolved",
   github: "score",
 };
+
+export const MAX_PROVIDER_SYNC_POINTS_PER_TERM = 500;
 
 function computeProviderScore(
   providerKey: string,
@@ -72,7 +75,10 @@ export const processSyncJob = async (job: Pick<Job<SyncJobData>, "data">) => {
     const rawSnapshot = await fetchFn(handle);
     const parsedStats = parseFn(rawSnapshot);
 
-    const newScore = computeProviderScore(key, parsedStats);
+    const newScore = Math.min(
+      computeProviderScore(key, parsedStats),
+      MAX_PROVIDER_SYNC_POINTS_PER_TERM
+    );
 
     // Atomically compute idempotent delta against high-water mark, award points, and persist sync snapshot
     const txResult = await prisma.$transaction(async (tx) => {
@@ -84,10 +90,23 @@ export const processSyncJob = async (job: Pick<Job<SyncJobData>, "data">) => {
         where: { userId_provider: { userId, provider } },
       });
 
+      const termCutoff = await getCurrentTermCutoffDate(tx);
+      const ledgerAgg = await tx.pointsTransaction.aggregate({
+        where: {
+          userId,
+          referenceType: "PLATFORM_SYNC",
+          reason: { startsWith: `Platform sync: ${provider} (` },
+          delta: { gt: 0 },
+          createdAt: { gt: termCutoff },
+        },
+        _sum: { delta: true },
+      });
+      const ledgerHighWater = ledgerAgg._sum.delta ?? 0;
+
       const prevStats = (prevSync?.parsedStats as Record<string, unknown> | null) ?? {};
       const prevScore = computeProviderScore(key, prevStats);
       const prevHighWater = Number(prevStats._highWaterScore ?? 0) || 0;
-      const highWaterBefore = Math.max(0, prevScore, prevHighWater);
+      const highWaterBefore = Math.max(0, prevScore, prevHighWater, ledgerHighWater);
       const nextHighWater = Math.max(highWaterBefore, newScore);
       const delta = newScore > highWaterBefore ? newScore - highWaterBefore : 0;
 

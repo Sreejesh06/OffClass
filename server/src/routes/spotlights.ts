@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/db.js";
 import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { z } from "zod";
-import { deriveStudentBatch } from "shared";
+import { deriveStudentBatch, isSafeHttpUrl, isSafeImageSource } from "shared";
 import { ensureDefaultSpotlightsSeeded } from "../lib/defaultSpotlights.js";
 
 const router = Router();
@@ -36,13 +36,26 @@ function formatPublicStudent<
 
 const SpotlightLinkSchema = z.object({
   label: z.string().trim().min(1).max(120),
-  url: z.string().trim().url().max(2048),
+  url: z
+    .string()
+    .trim()
+    .url()
+    .max(2048)
+    .refine(isSafeHttpUrl, "Link URL must use http:// or https://"),
 });
 
 const SpotlightSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().min(1).max(5000),
-  image: z.string().max(5_000_000).nullable().optional(),
+  image: z
+    .string()
+    .max(750_000, "Spotlight image exceeds 750KB limit")
+    .refine(
+      (val) => !val.trim() || isSafeImageSource(val),
+      "Image must be a sanitized base64 image, local path, or HTTPS URL"
+    )
+    .nullable()
+    .optional(),
   cashPrize: z.string().max(200).nullable().optional(),
   department: z.string().max(200).nullable().optional(),
   year: z.string().max(100).nullable().optional(),
@@ -50,11 +63,14 @@ const SpotlightSchema = z.object({
   taggedStudentIds: z.array(z.string()).max(50).optional().default([]),
 });
 
+const MAX_SPOTLIGHT_RESPONSE_IMAGE_CHARS = 3_000_000;
+
 router.get("/", async (_req: Request, res: Response) => {
   try {
     await ensureDefaultSpotlightsSeeded();
     const spotlights = await prisma.spotlight.findMany({
       orderBy: { createdAt: "desc" },
+      take: 50,
       include: {
         author: { select: { name: true, house: true, role: true } },
         taggedStudents: {
@@ -70,11 +86,23 @@ router.get("/", async (_req: Request, res: Response) => {
         },
       },
     });
+    let cumulativeImageChars = 0;
     res.json({
-      spotlights: spotlights.map((s) => ({
-        ...s,
-        taggedStudents: s.taggedStudents.map(formatPublicStudent),
-      })),
+      spotlights: spotlights.map((s) => {
+        let image = s.image;
+        if (image) {
+          if (cumulativeImageChars + image.length > MAX_SPOTLIGHT_RESPONSE_IMAGE_CHARS) {
+            image = null;
+          } else {
+            cumulativeImageChars += image.length;
+          }
+        }
+        return {
+          ...s,
+          image,
+          taggedStudents: s.taggedStudents.map(formatPublicStudent),
+        };
+      }),
     });
   } catch {
     res.status(500).json({ error: "Failed to fetch spotlights" });

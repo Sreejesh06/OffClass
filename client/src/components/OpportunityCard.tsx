@@ -17,6 +17,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import type { OpportunityType, House } from 'shared';
 import { InterestedStudentsModal } from './InterestedStudentsModal';
+import { toSafeExternalHref } from '../lib/safeUrl';
 import { cn } from '../lib/utils';
 
 export interface OpportunityCardProps {
@@ -169,6 +170,7 @@ export function OpportunityCard({
     )}&backgroundColor=transparent`;
   };
 
+  const safeExternalHref = toSafeExternalHref(opportunity.externalUrl);
   const canDelete =
     user?.id === opportunity.postedById || hasPermission('opportunities:manage');
   const typeStyle = TYPE_STYLES[opportunity.type] ?? TYPE_STYLES.OTHER;
@@ -374,9 +376,16 @@ export function OpportunityCard({
 
           {/* External Link Card */}
           <a
-            href={opportunity.externalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={safeExternalHref ?? '#'}
+            target={safeExternalHref ? '_blank' : undefined}
+            rel={safeExternalHref ? 'noopener noreferrer' : undefined}
+            onClick={
+              safeExternalHref
+                ? undefined
+                : (e) => {
+                    e.preventDefault();
+                  }
+            }
             className="group/link flex flex-col overflow-hidden rounded-xl border border-border bg-secondary/30 transition-colors duration-150 ease-[var(--ease-out)] hover-fine:hover:border-[#FF5400]/45 hover-fine:hover:bg-secondary/60"
           >
             {opportunity.image ? (

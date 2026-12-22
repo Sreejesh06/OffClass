@@ -57,6 +57,15 @@ router.get(
 
       const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase() : "";
 
+      let limit = 500;
+      const rawLimit = req.query.limit;
+      if (rawLimit !== undefined && rawLimit !== "") {
+        const parsedLimit = Number.parseInt(String(rawLimit), 10);
+        if (Number.isFinite(parsedLimit) && parsedLimit > 0) {
+          limit = Math.min(1000, parsedLimit);
+        }
+      }
+
       const students = await prisma.user.findMany({
         where: {
           role: "STUDENT",
@@ -111,7 +120,8 @@ router.get(
             (s.rollNo ?? "").toLowerCase().includes(q) ||
             (s.batchLabel ?? "").toLowerCase().includes(q)
           );
-        });
+        })
+        .slice(0, limit);
 
       res.json({ students: enriched });
     } catch (e) {
@@ -454,8 +464,22 @@ router.patch("/me/profile", requireAuth, async (req: Request, res: Response): Pr
 /**
  * PATCH /api/users/me/avatar
  */
+const AVATAR_PRESET_REGEX = /^[a-zA-Z0-9_-]{1,40}$/;
+const AVATAR_DATA_URL_REGEX =
+  /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;
+const AVATAR_LOCAL_PATH_REGEX = /^\/(?!\/)[A-Za-z0-9/_.-]+$/;
+
 const AvatarSchema = z.object({
-  avatar: z.string().max(100_000, "Avatar is too large"),
+  avatar: z
+    .string()
+    .max(100_000, "Avatar is too large")
+    .refine(
+      (val) =>
+        AVATAR_PRESET_REGEX.test(val) ||
+        AVATAR_DATA_URL_REGEX.test(val) ||
+        AVATAR_LOCAL_PATH_REGEX.test(val),
+      "Avatar must be a valid preset seed, local path, or base64 image"
+    ),
 });
 
 router.post("/me/avatar/presign", requireAuth, async (req: Request, res: Response): Promise<void> => {
@@ -569,11 +593,29 @@ router.post("/me/house-transfer", requireAuth, async (req: Request, res: Respons
       return;
     }
 
-    const existingPending = await prisma.houseTransferRequest.findFirst({
-      where: { userId, status: "PENDING" },
+    const txResult = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`house_transfer:${userId}`}))`;
+      const existingPending = await tx.houseTransferRequest.findFirst({
+        where: { userId, status: "PENDING" },
+      });
+
+      if (existingPending) {
+        return { conflict: true as const, request: null };
+      }
+
+      const created = await tx.houseTransferRequest.create({
+        data: {
+          userId,
+          currentHouse: user.house,
+          targetHouse,
+          reason,
+        },
+      });
+
+      return { conflict: false as const, request: created };
     });
 
-    if (existingPending) {
+    if (txResult.conflict) {
       res.status(400).json({
         error:
           "You already have a pending house transfer request awaiting teacher review",
@@ -581,18 +623,9 @@ router.post("/me/house-transfer", requireAuth, async (req: Request, res: Respons
       return;
     }
 
-    const request = await prisma.houseTransferRequest.create({
-      data: {
-        userId,
-        currentHouse: user.house,
-        targetHouse,
-        reason,
-      },
-    });
-
     res.status(201).json({
       message: "House transfer request submitted for teacher approval",
-      request,
+      request: txResult.request,
     });
   } catch (e: any) {
     if (e.name === "ZodError" || e.issues) {
@@ -608,12 +641,10 @@ router.post("/me/house-transfer", requireAuth, async (req: Request, res: Respons
 
 const EvidenceImageSchema = z
   .string()
-  .max(2_500_000, "Evidence image exceeds 2.5MB limit")
+  .max(450_000, "Evidence image exceeds 450KB limit")
   .refine(
-    (val) =>
-      /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(val) ||
-      /^https?:\/\//i.test(val),
-    "Evidence image must be a valid base64 image or HTTPS URL"
+    (val) => /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(val),
+    "Evidence image must be a valid base64 image"
   );
 
 router.get("/rubric", optionalAuth, async (_req: Request, res: Response): Promise<void> => {
@@ -694,6 +725,18 @@ const AchievementSubmitSchema = z.object({
       .nullable()
       .optional()
   ),
+}).superRefine((data, ctx) => {
+  const combinedLength = (data.images ?? []).reduce(
+    (sum, img) => sum + img.length,
+    0
+  );
+  if (combinedLength > 1_200_000) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Combined evidence images exceed 1.2MB limit",
+      path: ["images"],
+    });
+  }
 });
 
 router.post("/me/achievements", requireAuth, async (req: Request, res: Response): Promise<void> => {

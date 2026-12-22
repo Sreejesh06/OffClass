@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink } from 'react-router-dom';
 import { AlertCircle, ArrowUpRight, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
+import { toSafeExternalHref } from '../lib/safeUrl';
 import { formatBatchBadge } from 'shared';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -601,19 +602,24 @@ export function HallOfFame() {
                 </div>
 
                 {/* External Proof Links */}
-                {selectedSpotlight.links &&
-                  selectedSpotlight.links.length > 0 && (
+                {(() => {
+                  const safeLinks = (selectedSpotlight.links ?? []).flatMap((link) => {
+                    const href = toSafeExternalHref(link.url);
+                    return href ? [{ ...link, href }] : [];
+                  });
+                  if (safeLinks.length === 0) return null;
+                  return (
                     <div>
                       <h3 className="mb-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         External Links &amp; Proof
                       </h3>
                       <div className="flex flex-wrap gap-2.5">
-                        {selectedSpotlight.links.map((link, idx) => (
+                        {safeLinks.map((link, idx) => (
                           <a
-                            key={`${idx}-${link.url}`}
-                            href={link.url}
+                            key={`${idx}-${link.href}`}
+                            href={link.href}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-sans text-xs font-semibold text-foreground transition-colors duration-150 hover-fine:hover:border-foreground/30 hover-fine:hover:bg-secondary/60"
                           >
                             <span>{link.label}</span>
@@ -622,7 +628,8 @@ export function HallOfFame() {
                         ))}
                       </div>
                     </div>
-                  )}
+                  );
+                })()}
 
                 {/* Admin / Teacher Delete */}
                 {canManage && (

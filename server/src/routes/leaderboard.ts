@@ -4,6 +4,7 @@ import { getFairHouseStandings } from "../lib/houseStandings.js";
 import { pollLinkedSheetsIfDue } from "../lib/googleSheetsSync.js";
 import { redis } from "../lib/redis.js";
 import { prisma } from "../lib/db.js";
+import { logAction } from "../lib/audit.js";
 import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { z } from "zod";
 import type { House } from "@prisma/client";
@@ -377,13 +378,16 @@ router.post(
         return;
       }
 
-      // Fetch all active users
+      // Fetch all students so accounts redeemed down to 0 points are still snapshotted
       const users = await prisma.user.findMany({
-        where: { points: { gt: 0 } },
+        where: { role: "STUDENT" },
         select: { id: true, house: true, points: true },
       });
 
       if (users.length === 0) {
+        await logAction(req.user!.userId, "TERM_RESET", "SYSTEM", termName, {
+          affectedStudents: users.length,
+        });
         res.json({ message: "No active users to snapshot." });
         return;
       }
@@ -432,6 +436,10 @@ router.post(
       wipePipeline.del(getHouseKey("GREEN"));
       wipePipeline.del(getHouseKey("PURPLE"));
       await wipePipeline.exec();
+
+      await logAction(req.user!.userId, "TERM_RESET", "SYSTEM", termName, {
+        affectedStudents: users.length,
+      });
 
       res.json({ message: `Term '${termName}' snapshotted and active points zeroed.` });
     } catch {

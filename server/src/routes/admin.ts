@@ -5,7 +5,12 @@ import type { Prisma } from "@prisma/client";
 import { requireAuth, requirePermission } from "../middlewares/requireAuth.js";
 import { prisma } from "../lib/db.js";
 import { logAction } from "../lib/audit.js";
-import { ImportRequestSchema, parseGoogleSheetUrl, SUPPORTED_PROVIDERS } from "shared";
+import {
+  ImportRequestSchema,
+  isSafeHttpUrl,
+  parseGoogleSheetUrl,
+  SUPPORTED_PROVIDERS,
+} from "shared";
 import { runImport } from "../lib/participationImport.js";
 import { getParticipation, getStudentEntries, type ParticipationFilter } from "../lib/participation.js";
 import {
@@ -74,14 +79,17 @@ router.get(
       const [certs, houseTransfers, achievements, certRubric] = await Promise.all([
         prisma.certificate.findMany({
           where: { status: "UPLOADED" },
+          take: 50,
           include: { user: { select: { name: true, house: true } } },
         }),
         prisma.houseTransferRequest.findMany({
           where: { status: "PENDING" },
+          take: 50,
           include: { user: { select: { name: true, house: true } } },
         }),
         prisma.achievement.findMany({
           where: { status: "PENDING_VERIFICATION" },
+          take: 50,
           include: {
             user: { select: { name: true, house: true } },
             rubric: { select: { points: true, isActive: true, activityKey: true } },
@@ -94,6 +102,20 @@ router.get(
       ]);
 
       const certPoints = certRubric?.isActive ? certRubric.points : 100;
+      const MAX_APPROVAL_IMAGE_CHARS = 3_000_000;
+      let cumulativeAchievementImageChars = 0;
+      const boundedAchievements = achievements.map((a) => {
+        const rowChars = Array.isArray(a.images)
+          ? a.images.reduce((sum, img) => sum + (typeof img === "string" ? img.length : 0), 0)
+          : 0;
+        if (rowChars > 0) {
+          if (cumulativeAchievementImageChars + rowChars > MAX_APPROVAL_IMAGE_CHARS) {
+            return { ...a, images: [] };
+          }
+          cumulativeAchievementImageChars += rowChars;
+        }
+        return a;
+      });
 
       const approvals = [
         ...certs.map((c) => ({
@@ -118,7 +140,7 @@ router.get(
           date: ht.createdAt.toISOString(),
           reason: ht.reason,
         })),
-        ...achievements.map((a) => ({
+        ...boundedAchievements.map((a) => ({
           id: a.id,
           userId: a.userId,
           type: "ACHIEVEMENT",
@@ -250,23 +272,36 @@ router.post(
 
       for (const tr of transferRequests) {
         if (action === "approve") {
-          await prisma.$transaction([
-            prisma.user.update({
+          const outcome = await prisma.$transaction(async (tx) => {
+            const claimed = await tx.houseTransferRequest.updateMany({
+              where: { id: tr.id, status: "PENDING" },
+              data: { status: "APPROVED", reviewedBy: reviewerId },
+            });
+            if (claimed.count === 0) return null;
+
+            const currentUser = await tx.user.findUnique({
+              where: { id: tr.userId },
+              select: { house: true, points: true },
+            });
+            if (!currentUser) {
+              throw new Error("Transfer user not found");
+            }
+
+            await tx.user.update({
               where: { id: tr.userId },
               data: { house: tr.targetHouse },
-            }),
-            prisma.houseTransferRequest.update({
-              where: { id: tr.id },
-              data: { status: "APPROVED", reviewedBy: reviewerId },
-            }),
-          ]);
+            });
+
+            return { fromHouse: currentUser.house, points: currentUser.points };
+          });
+          if (!outcome) continue;
 
           try {
             await transferHouseLeaderboard(
               tr.userId,
-              tr.currentHouse,
+              outcome.fromHouse,
               tr.targetHouse,
-              tr.user.points
+              outcome.points
             );
           } catch (err) {
             console.error("Redis leaderboard transfer error:", err);
@@ -278,15 +313,18 @@ router.post(
             "USER",
             tr.userId,
             {
-              from: tr.currentHouse,
+              from: outcome.fromHouse,
               to: tr.targetHouse,
             }
           );
         } else {
-          await prisma.houseTransferRequest.update({
-            where: { id: tr.id },
-            data: { status: "REJECTED", reviewedBy: reviewerId },
+          const claimed = await prisma.$transaction(async (tx) => {
+            return tx.houseTransferRequest.updateMany({
+              where: { id: tr.id, status: "PENDING" },
+              data: { status: "REJECTED", reviewedBy: reviewerId },
+            });
           });
+          if (claimed.count === 0) continue;
 
           await logAction(
             reviewerId,
@@ -412,27 +450,44 @@ router.post(
       const reviewerId = req.user!.userId;
 
       if (action === "approve") {
-        await prisma.$transaction([
-          prisma.user.update({
-            where: { id: transferReq.userId },
-            data: { house: transferReq.targetHouse },
-          }),
-          prisma.houseTransferRequest.update({
-            where: { id },
+        const outcome = await prisma.$transaction(async (tx) => {
+          const claimed = await tx.houseTransferRequest.updateMany({
+            where: { id, status: "PENDING" },
             data: {
               status: "APPROVED",
               reviewedBy: reviewerId,
               reviewNotes: notes || null,
             },
-          }),
-        ]);
+          });
+          if (claimed.count === 0) return null;
+
+          const currentUser = await tx.user.findUnique({
+            where: { id: transferReq.userId },
+            select: { house: true, points: true },
+          });
+          if (!currentUser) {
+            throw new Error("Transfer user not found");
+          }
+
+          await tx.user.update({
+            where: { id: transferReq.userId },
+            data: { house: transferReq.targetHouse },
+          });
+
+          return { fromHouse: currentUser.house, points: currentUser.points };
+        });
+
+        if (!outcome) {
+          res.status(400).json({ error: "This request has already been processed" });
+          return;
+        }
 
         try {
           await transferHouseLeaderboard(
             transferReq.userId,
-            transferReq.currentHouse,
+            outcome.fromHouse,
             transferReq.targetHouse,
-            transferReq.user.points
+            outcome.points
           );
         } catch (redisErr) {
           console.error(
@@ -447,20 +502,27 @@ router.post(
           "USER",
           transferReq.userId,
           {
-            from: transferReq.currentHouse,
+            from: outcome.fromHouse,
             to: transferReq.targetHouse,
             notes,
           }
         );
       } else {
-        await prisma.houseTransferRequest.update({
-          where: { id },
-          data: {
-            status: "REJECTED",
-            reviewedBy: reviewerId,
-            reviewNotes: notes || null,
-          },
+        const claimed = await prisma.$transaction(async (tx) => {
+          return tx.houseTransferRequest.updateMany({
+            where: { id, status: "PENDING" },
+            data: {
+              status: "REJECTED",
+              reviewedBy: reviewerId,
+              reviewNotes: notes || null,
+            },
+          });
         });
+
+        if (claimed.count === 0) {
+          res.status(400).json({ error: "This request has already been processed" });
+          return;
+        }
 
         await logAction(
           reviewerId,
@@ -672,6 +734,7 @@ router.get(
       if (statusFilter === "PENDING") {
         where = { status: "PENDING" };
         orderBy = { createdAt: "asc" };
+        take = 100;
       } else if (statusFilter === "FULFILLED") {
         where = { status: "FULFILLED" };
         orderBy = { fulfilledAt: "desc" };
@@ -964,6 +1027,18 @@ router.post(
         return;
       }
 
+      const normalizedEvidence =
+        typeof evidence === "string" && evidence.trim() ? evidence.trim() : null;
+      if (
+        normalizedEvidence !== null &&
+        (normalizedEvidence.length > 500 || !isSafeHttpUrl(normalizedEvidence))
+      ) {
+        res.status(400).json({
+          error: "Evidence must be a valid http:// or https:// URL",
+        });
+        return;
+      }
+
       const student = await prisma.user.findUnique({
         where: { id: userId },
         select: { id: true, name: true, house: true },
@@ -982,10 +1057,7 @@ router.post(
           userId,
           violation: violation.trim(),
           pointsDeducted: penaltyPoints,
-          evidence:
-            typeof evidence === "string" && evidence.trim()
-              ? evidence.trim()
-              : null,
+          evidence: normalizedEvidence,
           reportedBy: reviewerId,
           termName: termName || null,
         },

@@ -6,6 +6,7 @@ import {
   requirePermission,
 } from "../middlewares/requireAuth.js";
 import { z } from "zod";
+import { isSafeHttpUrl } from "shared";
 
 const router = Router();
 
@@ -45,7 +46,15 @@ router.get("/", async (_req: Request, res: Response): Promise<void> => {
 const CreateBadgeSchema = z.object({
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().min(1).max(500),
-  imageUrl: z.string().url().optional(),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine(
+      (val) => isSafeHttpUrl(val) || /^\/(?!\/)/.test(val),
+      "Badge image URL must use http://, https://, or a local path"
+    )
+    .optional(),
 });
 
 router.post(
