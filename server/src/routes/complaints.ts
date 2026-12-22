@@ -15,6 +15,17 @@ import { RedisRateLimitStore } from "../lib/rateLimitStore.js";
 
 const router: IRouter = Router();
 
+const submitLimiter = rateLimit({
+  store: new RedisRateLimitStore({ prefix: "complaint-submit" }),
+  // A Redis outage should skip limiting rather than block anonymous submissions.
+  passOnStoreError: true,
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: { error: "Too many complaint submissions, please try again later." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 const statusLimiter = rateLimit({
   store: new RedisRateLimitStore({ prefix: "complaint-status" }),
   // A Redis outage should skip limiting, not lock everyone out of login.
@@ -38,21 +49,35 @@ router.get("/challenge", async (_req: Request, res: Response): Promise<void> => 
 
 const AttachmentImageSchema = z
   .string()
-  .max(2_500_000, "Attachment exceeds 2.5MB limit")
+  .max(450_000, "Attachment exceeds 450KB limit")
   .refine(
     (val) => /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(val),
     "Attachments must be canvas-sanitized base64 images"
   );
 
-const SubmitSchema = z.object({
-  seed: z.string().min(1).max(64),
-  nonce: z.string().min(1).max(64),
-  category: z.enum(["GRADING", "HARASSMENT", "PLATFORM_BUG", "OTHER"]),
-  content: z.string().trim().min(10).max(2000),
-  attachments: z.array(AttachmentImageSchema).max(5).optional().default([]),
-});
+const SubmitSchema = z
+  .object({
+    seed: z.string().min(1).max(64),
+    nonce: z.string().min(1).max(64),
+    category: z.enum(["GRADING", "HARASSMENT", "PLATFORM_BUG", "OTHER"]),
+    content: z.string().trim().min(10).max(2000),
+    attachments: z.array(AttachmentImageSchema).max(5).optional().default([]),
+  })
+  .superRefine((data, ctx) => {
+    const totalLength = data.attachments.reduce(
+      (sum, item) => sum + item.length,
+      0
+    );
+    if (totalLength > 1_200_000) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["attachments"],
+        message: "Combined attachments exceed 1.2MB limit",
+      });
+    }
+  });
 
-router.post("/submit", async (req: Request, res: Response): Promise<void> => {
+router.post("/submit", submitLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
     const config = await getSystemConfig();
     if (!config.complaintsEnabled) {
@@ -148,10 +173,25 @@ router.get(
   async (_req: Request, res: Response): Promise<void> => {
     try {
       const complaints = await prisma.complaint.findMany({
-        take: 50,
+        take: 25,
         orderBy: { reportedDay: "desc" },
       });
-      res.json({ complaints });
+      const MAX_BATCH_ATTACHMENT_CHARS = 3_000_000;
+      let cumulativeAttachmentChars = 0;
+      const boundedComplaints = complaints.map((row) => {
+        const rowChars = Array.isArray(row.attachments)
+          ? row.attachments.reduce(
+              (sum, item) => sum + (typeof item === "string" ? item.length : 0),
+              0
+            )
+          : 0;
+        if (cumulativeAttachmentChars + rowChars > MAX_BATCH_ATTACHMENT_CHARS) {
+          return { ...row, attachments: [] };
+        }
+        cumulativeAttachmentChars += rowChars;
+        return row;
+      });
+      res.json({ complaints: boundedComplaints });
     } catch {
       res.status(500).json({ error: "Failed to fetch complaints" });
     }

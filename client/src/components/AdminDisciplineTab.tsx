@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/cn";
 import { getHousePalette } from "@/lib/houses";
 import { api } from "../lib/api";
+import { toSafeExternalHref } from "../lib/safeUrl";
 
 const HOUSE_FILTERS = [
   { id: "ALL", label: "All houses" },
@@ -376,17 +377,20 @@ export function AdminDisciplineTab() {
                         <p className="m-0 max-w-md text-sm text-foreground [text-wrap:pretty]">
                           {record.violation}
                         </p>
-                        {record.evidence ? (
-                          <a
-                            href={record.evidence}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#FF5400] underline-offset-4 transition-colors duration-100 hover-fine:hover:underline"
-                          >
-                            <span>Inspect evidence</span>
-                            <ArrowUpRight size={12} />
-                          </a>
-                        ) : null}
+                        {(() => {
+                          const safeEvidenceHref = toSafeExternalHref(record.evidence);
+                          return safeEvidenceHref ? (
+                            <a
+                              href={safeEvidenceHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#FF5400] underline-offset-4 transition-colors duration-100 hover-fine:hover:underline"
+                            >
+                              <span>Inspect evidence</span>
+                              <ArrowUpRight size={12} />
+                            </a>
+                          ) : null;
+                        })()}
                       </td>
                       <td className="px-4 py-3.5">
                         <span className="inline-flex rounded-md border border-border bg-secondary/70 px-2 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
