@@ -17,7 +17,6 @@ import {
   UploadCloud,
   X,
 } from "lucide-react";
-import { api } from "../lib/api";
 import {
   CopyButton,
   CryptidStrobeSpinner,
@@ -33,15 +32,6 @@ interface LookupComplaintResponse {
   reportedDay: string;
   status: string;
   adminNotes?: string | null;
-}
-
-interface ApiErrorShape {
-  response?: {
-    status?: number;
-    data?: {
-      error?: string;
-    };
-  };
 }
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -186,34 +176,50 @@ export function Complaints() {
     setErrorMsg("");
 
     try {
-      const { data: challengeData } = await api.get("/complaints/challenge", {
-        withCredentials: false,
+      const challengeRes = await fetch("/api/complaints/challenge", {
+        method: "GET",
+        credentials: "omit",
       });
+      const challengeData = await challengeRes.json().catch(() => ({}));
+      if (!challengeRes.ok) {
+        throw new Error(
+          challengeData?.error ||
+            "Could not send your report right now. Check your connection and try again.",
+        );
+      }
       const nonce = await computeAntiSpamProof(
         challengeData.seed,
         challengeData.difficulty,
       );
 
-      const { data: submitData } = await api.post(
-        "/complaints/submit",
-        {
+      const submitRes = await fetch("/api/complaints/submit", {
+        method: "POST",
+        credentials: "omit",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           seed: challengeData.seed,
           nonce,
           category,
           content,
           attachments,
-        },
-        { withCredentials: false },
-      );
+        }),
+      });
+      const submitData = await submitRes.json().catch(() => ({}));
+      if (!submitRes.ok) {
+        throw new Error(
+          submitData?.error ||
+            "Could not send your report right now. Check your connection and try again.",
+        );
+      }
 
       setTrackingCode(submitData.trackingCode);
       setSubmitStatus("success");
     } catch (err: unknown) {
-      const apiErr = err as ApiErrorShape;
       setSubmitStatus("error");
       setErrorMsg(
-        apiErr?.response?.data?.error ||
-          "Could not send your report right now. Check your connection and try again.",
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not send your report right now. Check your connection and try again.",
       );
     }
   };
@@ -313,19 +319,29 @@ export function Complaints() {
     setLookupStatus("loading");
 
     try {
-      const { data } = await api.get(`/complaints/status/${cleaned}`, {
-        withCredentials: false,
-      });
+      const res = await fetch(
+        `/api/complaints/status/${encodeURIComponent(cleaned)}`,
+        {
+          method: "GET",
+          credentials: "omit",
+        },
+      );
+      if (res.status === 404) {
+        setLookupResult(null);
+        setLookupStatus("not_found");
+        return;
+      }
+      if (!res.ok) {
+        setLookupResult(null);
+        setLookupStatus("error");
+        return;
+      }
+      const data = await res.json();
       setLookupResult(data as LookupComplaintResponse);
       setLookupStatus("found");
-    } catch (err: unknown) {
-      const status = (err as ApiErrorShape)?.response?.status;
+    } catch {
       setLookupResult(null);
-      if (status === 404) {
-        setLookupStatus("not_found");
-      } else {
-        setLookupStatus("error");
-      }
+      setLookupStatus("error");
     }
   };
 
@@ -456,7 +472,7 @@ export function Complaints() {
                 Never stored or sent
               </p>
               <ul className="space-y-1 text-muted-foreground">
-                <li>&bull; Your Cryptid login session or cookies (<code className="font-mono text-[11px]">withCredentials: false</code>)</li>
+                <li>&bull; Your Cryptid login session or cookies (<code className="font-mono text-[11px]">credentials: &quot;omit&quot;</code>)</li>
                 <li>&bull; IP address, roll number, name, or college email</li>
                 <li>&bull; Exact submission clock time (only the calendar day)</li>
                 <li>&bull; Camera EXIF, GPS location, and file names on photos</li>

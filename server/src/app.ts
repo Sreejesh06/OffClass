@@ -41,12 +41,17 @@ app.set("trust proxy", trustProxyHops);
 // Security Headers (explicitly deny framing)
 app.use(helmet({ frameguard: { action: "deny" } }));
 
-// Structured JSON Logging — redact auth cookies/tokens and skip logging anonymous complaint routes (zero-trace airgap) + healthchecks
+// Structured JSON Logging: redact auth cookies/tokens and skip logging anonymous complaint routes (zero-trace airgap) + healthchecks
 const ANONYMOUS_AIRGAP_PATHS = [
   "/api/complaints/challenge",
   "/api/complaints/submit",
   "/api/complaints/status",
 ];
+
+function isAnonymousAirgapRequest(req: express.Request): boolean {
+  const url = req.originalUrl || req.url || "";
+  return ANONYMOUS_AIRGAP_PATHS.some((prefix) => url.startsWith(prefix));
+}
 
 app.use(
   (pinoHttp as unknown as (opts: Record<string, unknown>) => express.RequestHandler)({
@@ -60,9 +65,9 @@ app.use(
     },
     autoLogging: {
       ignore: (req: express.Request) => {
-        const url = req.url || "";
+        const url = req.originalUrl || req.url || "";
         if (url === "/health" || url === "/api/health") return true;
-        return ANONYMOUS_AIRGAP_PATHS.some((prefix) => url.startsWith(prefix));
+        return isAnonymousAirgapRequest(req);
       },
     },
     transport:
@@ -114,12 +119,15 @@ app.use(
   })
 );
 
-// Allow up to 10MB JSON payloads for canvas-compressed base64 images (Spotlights, Opportunities, Achievements, Complaints)
-app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+// Cap JSON payloads at 3.5MB for canvas-compressed base64 images (Spotlights, Opportunities, Achievements, Complaints)
+app.use(express.json({ limit: "3.5mb" }));
+app.use(express.urlencoded({ extended: true, limit: "3.5mb" }));
 app.use(cookieParser());
 
 function getRateLimitUserId(req: express.Request): string | null {
+  if (isAnonymousAirgapRequest(req)) {
+    return null;
+  }
   const token = req.cookies?.access_token;
   if (typeof token !== "string" || !token || !process.env.JWT_SECRET) {
     return null;
@@ -209,7 +217,9 @@ app.use((_req, res) => {
 
 // Centralized Global Error Handler (prevents stack trace disclosure)
 app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  if ((req as any).log?.error) {
+  if (isAnonymousAirgapRequest(req)) {
+    console.error("Anonymous route error");
+  } else if ((req as any).log?.error) {
     (req as any).log.error(err);
   } else {
     console.error("Unhandled request error:", err);
@@ -227,7 +237,7 @@ app.use((err: any, req: express.Request, res: express.Response, _next: express.N
         : 500;
 
   if (statusCode === 413 || err?.type === "entity.too.large") {
-    res.status(413).json({ error: "Payload too large (maximum 10MB allowed)" });
+    res.status(413).json({ error: "Payload too large (maximum 3.5MB allowed)" });
     return;
   }
 

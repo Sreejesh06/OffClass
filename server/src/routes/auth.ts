@@ -20,6 +20,7 @@ import {
   buildVerificationEmail,
 } from "../lib/emailTemplates.js";
 import { logAction } from "../lib/audit.js";
+import { invalidateIamUserCache } from "../lib/iam.js";
 import { getSystemConfig } from "../lib/systemConfig.js";
 import {
   getEmailCooldownSeconds,
@@ -35,6 +36,46 @@ import type { House } from "@prisma/client";
 const router: IRouter = Router();
 
 const ALL_HOUSES: readonly House[] = ["RED", "BLUE", "GREEN", "PURPLE"];
+
+// Precomputed dummy hash to equalize bcrypt latency when login identifier does not exist.
+const DUMMY_BCRYPT_HASH = bcrypt.hashSync("cryptid-timing-placeholder-key", 10);
+
+async function recordFailedLoginAttempt(
+  userId: string,
+  reason: string
+): Promise<{
+  failedLoginAttempts: number;
+  lockedUntil: Date | null;
+  isLocked: boolean;
+}> {
+  const rows = await prisma.$queryRaw<
+    Array<{ failedLoginAttempts: number; lockedUntil: Date | null }>
+  >`
+    UPDATE "User" SET "failedLoginAttempts" = CASE WHEN "lockedUntil" IS NOT NULL AND "lockedUntil" <= NOW() THEN 1 ELSE "failedLoginAttempts" + 1 END, "lockedUntil" = CASE WHEN (CASE WHEN "lockedUntil" IS NOT NULL AND "lockedUntil" <= NOW() THEN 1 ELSE "failedLoginAttempts" + 1 END) >= 5 THEN NOW() + INTERVAL '15 minutes' ELSE "lockedUntil" END WHERE id = ${userId} RETURNING "failedLoginAttempts", "lockedUntil"
+  `;
+  const updated = rows[0] ?? { failedLoginAttempts: 1, lockedUntil: null };
+  const isLocked = Boolean(
+    updated.lockedUntil && updated.lockedUntil > new Date()
+  );
+
+  if (updated.failedLoginAttempts === 5 && isLocked) {
+    await logAction(userId, "ACCOUNT_LOCKED", "USER", userId, {
+      attempts: updated.failedLoginAttempts,
+      lockoutDurationMinutes: 15,
+    });
+  }
+
+  await logAction(userId, "LOGIN_FAILED", "USER", userId, {
+    reason,
+    failedAttempts: updated.failedLoginAttempts,
+  });
+
+  return {
+    failedLoginAttempts: updated.failedLoginAttempts,
+    lockedUntil: updated.lockedUntil,
+    isLocked,
+  };
+}
 
 function getFrontendBaseUrl(): string {
   const raw =
@@ -284,6 +325,7 @@ router.post("/login", ...authGuards, async (req: Request, res: Response): Promis
     });
 
     if (!user) {
+      await bcrypt.compare(payload.password, DUMMY_BCRYPT_HASH);
       res.status(401).json({ error: "Invalid credentials" });
       return;
     }
@@ -318,35 +360,21 @@ router.post("/login", ...authGuards, async (req: Request, res: Response): Promis
 
     const isValid = await bcrypt.compare(payload.password, user.passwordHash);
     if (!isValid) {
-      // Reset stale expired lockout counter before incrementing
-      const baseAttempts =
-        user.lockedUntil && user.lockedUntil <= new Date()
-          ? 0
-          : user.failedLoginAttempts;
-      const newAttempts = baseAttempts + 1;
-      let lockedUntil: Date | null = null;
-      if (newAttempts >= 5) {
-        lockedUntil = new Date(Date.now() + 15 * 60 * 1000); // 15-minute lockout
-        await logAction(user.id, "ACCOUNT_LOCKED", "USER", user.id, {
-          attempts: newAttempts,
-          lockoutDurationMinutes: 15,
+      // Exempt 2FA-protected IAM accounts from password-stage lockout DoS.
+      if (user.role === "IAM" && user.isTotpEnabled) {
+        await logAction(user.id, "LOGIN_FAILED", "USER", user.id, {
+          reason: "INVALID_CREDENTIALS",
         });
+        res.status(401).json({ error: "Invalid credentials" });
+        return;
       }
 
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          failedLoginAttempts: newAttempts,
-          lockedUntil,
-        },
-      });
+      const failure = await recordFailedLoginAttempt(
+        user.id,
+        "INVALID_CREDENTIALS"
+      );
 
-      await logAction(user.id, "LOGIN_FAILED", "USER", user.id, {
-        reason: "INVALID_CREDENTIALS",
-        failedAttempts: newAttempts,
-      });
-
-      if (lockedUntil) {
+      if (failure.isLocked) {
         res.status(423).json({
           error:
             "Account locked for 15 minutes due to 5 consecutive failed login attempts.",
@@ -354,7 +382,7 @@ router.post("/login", ...authGuards, async (req: Request, res: Response): Promis
         return;
       }
 
-      const attemptsLeft = 5 - newAttempts;
+      const attemptsLeft = Math.max(1, 5 - failure.failedLoginAttempts);
       res.status(401).json({
         error: `Invalid credentials. ${attemptsLeft} attempt${attemptsLeft > 1 ? "s" : ""} remaining before temporary lockout.`,
       });
@@ -364,7 +392,12 @@ router.post("/login", ...authGuards, async (req: Request, res: Response): Promis
     // Require TOTP for elevated roles
     if (user.role !== "STUDENT" && user.isTotpEnabled) {
       const tempToken = jwt.sign(
-        { userId: user.id, role: user.role, requireTotp: true },
+        {
+          userId: user.id,
+          role: user.role,
+          tokenVersion: user.tokenVersion,
+          requireTotp: true,
+        },
         process.env.JWT_SECRET!,
         { expiresIn: "5m" }
       );
@@ -577,8 +610,31 @@ router.post("/login/totp", ...authGuards, async (req: Request, res: Response): P
       return;
     }
 
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      res.status(423).json({
+        error: "Account temporarily locked due to consecutive failed attempts.",
+      });
+      return;
+    }
+
+    if (
+      payload.tokenVersion !== undefined &&
+      payload.tokenVersion !== user.tokenVersion
+    ) {
+      res.status(401).json({ error: "Session revoked. Please sign in again." });
+      return;
+    }
+
     const isValid = await verify({ token: code.trim(), secret: user.totpSecret });
     if (!isValid) {
+      const failure = await recordFailedLoginAttempt(user.id, "INVALID_TOTP");
+      if (failure.isLocked) {
+        res.status(423).json({
+          error:
+            "Account locked for 15 minutes due to 5 consecutive failed attempts.",
+        });
+        return;
+      }
       res.status(401).json({ error: "Invalid 2FA code" });
       return;
     }
@@ -782,18 +838,25 @@ router.post("/verify-email", ...authGuards, async (req: Request, res: Response):
       return;
     }
 
-    await prisma.$transaction([
-      prisma.user.update({
+    await prisma.$transaction(async (tx) => {
+      const consumed = await tx.verificationToken.deleteMany({
+        where: { id: verificationToken.id },
+      });
+      if (consumed.count === 0) {
+        throw new Error("TOKEN_ALREADY_USED");
+      }
+      await tx.user.update({
         where: { email: verificationToken.email },
         data: { emailVerified: new Date() },
-      }),
-      prisma.verificationToken.delete({
-        where: { id: verificationToken.id },
-      }),
-    ]);
+      });
+    });
 
     res.json({ message: "Email verified successfully" });
-  } catch {
+  } catch (error: any) {
+    if (error?.message === "TOKEN_ALREADY_USED") {
+      res.status(400).json({ error: "Invalid or already used token" });
+      return;
+    }
     res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -912,28 +975,38 @@ router.post("/reset-password", ...authGuards, async (req: Request, res: Response
 
     const passwordHash = await bcrypt.hash(password, 10);
 
-    await prisma.$transaction([
-      prisma.user.update({
+    await prisma.$transaction(async (tx) => {
+      const consumed = await tx.passwordResetToken.deleteMany({
+        where: { id: resetToken.id },
+      });
+      if (consumed.count === 0) {
+        throw new Error("TOKEN_ALREADY_USED");
+      }
+      await tx.user.update({
         where: { id: user.id },
         data: {
           passwordHash,
           failedLoginAttempts: 0,
           lockedUntil: null,
+          tokenVersion: { increment: 1 },
         },
-      }),
-      prisma.passwordResetToken.delete({
-        where: { id: resetToken.id },
-      }),
-      prisma.refreshToken.updateMany({
+      });
+      await tx.refreshToken.updateMany({
         where: { userId: user.id },
         data: { isRevoked: true },
-      }),
-    ]);
+      });
+    });
+
+    invalidateIamUserCache(user.id);
 
     await logAction(user.id, "PASSWORD_RESET", "USER", user.id);
 
     res.json({ message: "Password reset successfully" });
   } catch (error: any) {
+    if (error?.message === "TOKEN_ALREADY_USED") {
+      res.status(400).json({ error: "Invalid or already used token" });
+      return;
+    }
     if (error.name === "ZodError" || error.issues) {
       const msg =
         error.issues?.[0]?.message ||
